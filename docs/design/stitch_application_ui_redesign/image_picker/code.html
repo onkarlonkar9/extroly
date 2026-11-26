@@ -1,0 +1,222 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Extroly — Image Picker</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#0037B0',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1D4ED8',
+        'light-on-primary-container': '#CAD3FF',
+        'light-secondary': '#00677F',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#8EE0FD',
+        'light-on-secondary-container': '#00647B',
+        'light-tertiary': '#7F2500',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A73400',
+        'light-on-tertiary-container': '#FFC9B7',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F6FAFE',
+        'light-on-background': '#171C1F',
+        'light-surface': '#F6FAFE',
+        'light-surface-dim': '#D6DADE',
+        'light-surface-bright': '#F6FAFE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F0F4F8',
+        'light-surface-container': '#EAEEF2',
+        'light-surface-container-high': '#E4E9ED',
+        'light-surface-container-highest': '#DFE3E7',
+        'light-on-surface': '#171C1F',
+        'light-surface-variant': '#E0E1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#747686',
+        'light-outline-variant': '#C4C5D7',
+        'light-inverse-surface': '#2C3134',
+        'light-inverse-on-surface': '#EDF1F5',
+        'light-inverse-primary': '#B7C4FF',
+        'dark-primary': '#B7C4FF',
+        'dark-on-primary': '#002682',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#CAD3FF',
+        'dark-secondary': '#80D2EE',
+        'dark-on-secondary': '#003543',
+        'dark-secondary-container': '#01728B',
+        'dark-on-secondary-container': '#C6EFFF',
+        'dark-tertiary': '#FFB59C',
+        'dark-on-tertiary': '#5C1900',
+        'dark-tertiary-container': '#A73400',
+        'dark-on-tertiary-container': '#FFC9B7',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1417',
+        'dark-on-background': '#DFE3E7',
+        'dark-surface': '#0F1417',
+        'dark-surface-dim': '#0F1417',
+        'dark-surface-bright': '#353A3D',
+        'dark-surface-container-lowest': '#0A0F12',
+        'dark-surface-container-low': '#171C1F',
+        'dark-surface-container': '#1B2023',
+        'dark-surface-container-high': '#262B2E',
+        'dark-surface-container-highest': '#313539',
+        'dark-on-surface': '#DFE3E7',
+        'dark-surface-variant': '#434655',
+        'dark-on-surface-variant': '#C4C5D7',
+        'dark-outline': '#8E90A0',
+        'dark-outline-variant': '#434655',
+        'dark-inverse-surface': '#DFE3E7',
+        'dark-inverse-on-surface': '#2C3134',
+        'dark-inverse-primary': '#2151DA',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '14px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sora"', 'sans-serif'],
+        'headline': ['"Sora"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['17px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Sora:wght@600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col justify-between max-w-md mx-auto bg-light-surface pb-8" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-4 py-3.5 flex items-center justify-between">
+      <a href="../edit-profile/EditProfile.html" aria-label="Close" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </a>
+      <button type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant">
+        <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Recents</span>
+        <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+      </button>
+      <a href="../media-crop/ImageCrop.html" class="px-4 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md">
+        Next
+      </a>
+    </header>
+
+    <!-- Grid -->
+    <main class="flex-1 p-3 flex flex-col gap-3">
+      <div class="grid grid-cols-3 gap-1.5 overflow-hidden">
+        <!-- Camera Tile -->
+        <a href="../media-camera/CameraCapture.html" class="aspect-square rounded-xl bg-light-secondary-container text-light-on-secondary-container flex flex-col items-center justify-center gap-1.5">
+          <span class="material-symbols-outlined text-[28px]" aria-hidden="true">photo_camera</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Camera</span>
+        </a>
+
+        <!-- Selected Photo -->
+        <button type="button" class="relative aspect-square rounded-xl overflow-hidden border-2 border-light-primary">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDYbmkU6tkTLUhRMgp4rooHy_fb3wDWcZkYi12zrw6Tjn-k84b0zuEYVzRUn455sZ8L-VZqd1VjOKatO8C5usRhXWPtqaYk7plfPHgT8ijt4M-D8-6ZgZCO8P8hnva1q2XmhPYGSj4riy6YTz4L7Rp2IRQqM8MlC7HHDF9bxFO84eQRqY_VAskvfplvATYmsO1VGcPY02oXdhrWE1cVpc2h989pw7KTmJ03ngFq3KyQ9sqXcQicmW0D2GNWCKAC4Bs" alt="Coffee and sketch walk" class="w-full h-full object-cover">
+          <span class="absolute top-2 right-2 w-6 h-6 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>
+          </span>
+        </button>
+
+        <button type="button" class="aspect-square rounded-xl overflow-hidden bg-light-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAl7n-ewPUnsLwhYSS2Xo_6bc9Dadmey_k9ooQIPidOOctyVRmn8hJhV_UmIHxfpDUl68fTPhz8hITvPrhhIq4C1ZbGMO0bTcbMJgIUGyeEwn-VFBeHeX-Ra81MNFgKHaSTGB1S6p9fZGBz17V6Raki0ksMxDzD8WhQFlFDOe1lb3T6gQo-220CYi1jHV6zPJ5WReHMH-cvveG_hFEwXTSMJf_UG-ou_0jpyTCddXWbOCl7-0YFCJ_Ivatww8Q" alt="Badminton court" class="w-full h-full object-cover">
+        </button>
+
+        <button type="button" class="aspect-square rounded-xl overflow-hidden bg-light-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBMoEtuy7eInAgDSkKn_bJkwLUmI9aDWgBfpyXyORmZpAbIX38n8OTyVlmdVrRAFntes2JV0n7k1XW5LluB_bjRnp3shvaHT1-rGPl6WVGG-IvtkbYJ0sXPECo31WNXZNxBTVsEj_8djoSufNB_LGpFsXjyV-km-smGJJCwJR0ya6kcBEx40-b_zQKL2uoUoppfSQbHSRjvKaEJcylFGtyh_Tqk4HO-mn5BIFPKcZWsXeKCRXCwla9SQfIA" alt="Morning birding" class="w-full h-full object-cover">
+        </button>
+
+        <button type="button" class="aspect-square rounded-xl overflow-hidden bg-light-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBII5_Lme1kxSOIRSnIyxb5ubCilj4oyMwlLgk3nAeRTDft88pq5BUT_2HMb3ZXXFrKY3ZF6AXR7_SEBuY6N3rZ6kuZiV1W6HPpjqE52dqvDJ80eL8rHpuw82DzqF2sX7rlS6KNOBN9-wYN2tsQaeRq4aqZpypSJ92viBz9hDyrDBPiMeql3e0Dme-vQLJdBFS0MX0u-zPkXXnupIhZG-dpIHlmP-j5rv8YSzjPbsV-pfdEetkMP4YS8YVa_2R5" alt="Sunrise breathwork" class="w-full h-full object-cover">
+        </button>
+
+        <button type="button" class="aspect-square rounded-xl overflow-hidden bg-light-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCjy5yO_E-qg5zgbxT_e7zfY6kMPIHet-y8iMtQljI_0GfdaCg0KXPMkYolATum9xmJOeeDgH5CbgIPtTg1bKMuW6LunhPFN19ntM3RTIloJrNPadhzo4DKcFW1lKtsAsmMpurMXjoT8Gcw1E53ww0nm1F9lIu_R8adyu6ClIQRka10H_K2qYvhAeDmrdwuTr5OnBUPcPUQSvWxVT6tpz3BVJ0UQ12-ml7Qff1by2gX5RfCvaaYdFNbbjNbpQ" alt="Park meetup" class="w-full h-full object-cover">
+        </button>
+
+        <button type="button" class="aspect-square rounded-xl overflow-hidden bg-light-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDCTFVTZO6xqfUI6car5DuvluT0494bBfgdLP7I9xvhiW2aubA7CGNUfQduQZ-ruv3rbgbI4CziX7BqnzSOIkVia3Hh6ikHV34efWleYi9rWyXG1XOfkuImx1zrlNMZRJ1s3usm9zT4JL-vGKM9aDRT6oPtfbtgM31nnSg7lV5hy9jpBTyLEqe76M8E9I7zXGA9tK8l8MqtGFLT9Jm-E87knERT_sYUY5yOl0LFWFr2SDoljw" alt="Portrait" class="w-full h-full object-cover">
+        </button>
+
+        <button type="button" class="aspect-square rounded-xl overflow-hidden bg-light-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBcQPSyMA5hAhfuI0TPESdZ9U9xKVZkb1BG-X-SrYZH_C25BdMncfjUsGHA1JwKsur6yV8-ANazbvASvqoP1k5Rtrw_K7S_xwlMHLr63CteGsGssNSwn6eh6kquoivSzA4Jy44snugmwBFJIyYIVEvs_aK9MyLEHYRqvckR9CR9q_1IxPYLbv_iwOdEvP_sZktsm094e7kApvQs1aKMt8OIhs-BE5U2dlAqmcc36asvtKv9C6g" alt="Portrait" class="w-full h-full object-cover">
+        </button>
+
+        <button type="button" class="aspect-square rounded-xl overflow-hidden bg-light-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDGqj_68ug_J7Ty4-SJzlXODIzT1lMDICbGpXx5Ci0pnQcGr5uYmnOq40lkf0Z8yvlQo7zrH2hN6bJtborW5iBMlqPwb0I7C1zw31Avnp1_ENa4L49JF3RBgS4M8Wzj6gkG4KfjbJEWrOPMX9yzL9BC-pO5DV2nmQIc1ralS9WDgh97gwMV4Rj2H6ne83x7j3lsSlMl1vi1NsUoauDJ2squLDMMd9yQtNMFouZx-CFLosj8ZbnWnZdB_Xk" alt="Community gathering" class="w-full h-full object-cover">
+        </button>
+      </div>
+    </main>
+
+    <!-- Footer Hint -->
+    <footer class="px-4 pt-2 flex items-center justify-between">
+      <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">1 photo selected</span>
+      <a href="../media-crop/ImageCrop.html" class="px-5 py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg">
+        Continue to crop
+      </a>
+    </footer>
+
+  </div>
+
+
+</body></html>

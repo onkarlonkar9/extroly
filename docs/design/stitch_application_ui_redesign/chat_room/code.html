@@ -1,0 +1,240 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Extroly — Chat Room</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#0037B0',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1D4ED8',
+        'light-on-primary-container': '#CAD3FF',
+        'light-secondary': '#00677F',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#8EE0FD',
+        'light-on-secondary-container': '#00647B',
+        'light-tertiary': '#7F2500',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A73400',
+        'light-on-tertiary-container': '#FFC9B7',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F6FAFE',
+        'light-on-background': '#171C1F',
+        'light-surface': '#F6FAFE',
+        'light-surface-dim': '#D6DADE',
+        'light-surface-bright': '#F6FAFE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F0F4F8',
+        'light-surface-container': '#EAEEF2',
+        'light-surface-container-high': '#E4E9ED',
+        'light-surface-container-highest': '#DFE3E7',
+        'light-on-surface': '#171C1F',
+        'light-surface-variant': '#E0E1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#747686',
+        'light-outline-variant': '#C4C5D7',
+        'light-inverse-surface': '#2C3134',
+        'light-inverse-on-surface': '#EDF1F5',
+        'light-inverse-primary': '#B7C4FF',
+        'dark-primary': '#B7C4FF',
+        'dark-on-primary': '#002682',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#CAD3FF',
+        'dark-secondary': '#80D2EE',
+        'dark-on-secondary': '#003543',
+        'dark-secondary-container': '#01728B',
+        'dark-on-secondary-container': '#C6EFFF',
+        'dark-tertiary': '#FFB59C',
+        'dark-on-tertiary': '#5C1900',
+        'dark-tertiary-container': '#A73400',
+        'dark-on-tertiary-container': '#FFC9B7',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1417',
+        'dark-on-background': '#DFE3E7',
+        'dark-surface': '#0F1417',
+        'dark-surface-dim': '#0F1417',
+        'dark-surface-bright': '#353A3D',
+        'dark-surface-container-lowest': '#0A0F12',
+        'dark-surface-container-low': '#171C1F',
+        'dark-surface-container': '#1B2023',
+        'dark-surface-container-high': '#262B2E',
+        'dark-surface-container-highest': '#313539',
+        'dark-on-surface': '#DFE3E7',
+        'dark-surface-variant': '#434655',
+        'dark-on-surface-variant': '#C4C5D7',
+        'dark-outline': '#8E90A0',
+        'dark-outline-variant': '#434655',
+        'dark-inverse-surface': '#DFE3E7',
+        'dark-inverse-on-surface': '#2C3134',
+        'dark-inverse-primary': '#2151DA',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '14px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sora"', 'sans-serif'],
+        'headline': ['"Sora"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['17px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Sora:wght@600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col max-w-md mx-auto bg-light-surface-container-lowest" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Chat Header -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <a href="../messages/Messages.html" aria-label="Back to Messages" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrCjy5yO_E-qg5zgbxT_e7zfY6kMPIHet-y8iMtQljI_0GfdaCg0KXPMkYolATum9xmJOeeDgH5CbgIPtTg1bKMuW6LunhPFN19ntM3RTIloJrNPadhzo4DKcFW1lKtsAsmMpurMXjoT8Gcw1E53ww0nm1F9lIu_R8adyu6ClIQRka10H_K2qYvhAeDmrdwuTr5OnBUPcPUQSvWxVT6tpz3BVJ0UQ12-ml7Qff1by2gX5RfCvaaYdFNbbjNbpQ" alt="Sunrise Breathwork" class="w-9 h-9 rounded-full object-cover shrink-0 border border-light-outline-variant">
+        <div class="flex flex-col min-w-0">
+          <h1 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Sunrise Breathwork</h1>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">6 going · Sat 6:30 AM</span>
+        </div>
+      </div>
+
+      <a href="../activity-detail/ActivityDetail.html" aria-label="View plan details" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant shrink-0">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>
+      </a>
+    </header>
+
+    <!-- Pinned Plan Context Banner -->
+    <div class="px-4 py-2.5 bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="material-symbols-outlined text-[16px] text-light-secondary shrink-0" aria-hidden="true">location_on</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Osho Teerth Park, Bamboo Gate</span>
+      </div>
+      <a href="../activity-detail/ActivityDetail.html" class="shrink-0">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Details</span>
+      </a>
+    </div>
+
+    <!-- Messages Thread -->
+    <main id="chat-thread" class="flex-1 flex flex-col gap-3.5 px-4 py-4 pb-24">
+
+      <div class="text-center">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm px-3 py-1 rounded-full bg-light-surface-container-low text-light-on-surface-variant">Today</span>
+      </div>
+
+      <!-- Host Message -->
+      <div class="flex items-end gap-2 max-w-[85%]">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBcQPSyMA5hAhfuI0TPESdZ9U9xKVZkb1BG-X-SrYZH_C25BdMncfjUsGHA1JwKsur6yV8-ANazbvASvqoP1k5Rtrw_K7S_xwlMHLr63CteGsGssNSwn6eh6kquoivSzA4Jy44snugmwBFJIyYIVEvs_aK9MyLEHYRqvckR9CR9q_1IxPYLbv_iwOdEvP_sZktsm094e7kApvQs1aKMt8OIhs-BE5U2dlAqmcc36asvtKv9C6g" alt="Aarav Mehta" class="w-7 h-7 rounded-full object-cover shrink-0">
+        <div class="flex flex-col gap-1 p-3 rounded-2xl rounded-bl-sm bg-light-surface-container-low border border-light-outline-variant">
+          <div class="flex items-center gap-1">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">Aarav Mehta · Host</span>
+            <span class="material-symbols-outlined text-[12px] text-light-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">verified</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface text-pretty">
+            Good morning everyone! Let’s meet near the bamboo gate at 6:25 AM so we can start right on time.
+          </p>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">9:12 AM</span>
+        </div>
+      </div>
+
+      <!-- Attendee Message -->
+      <div class="flex items-end gap-2 max-w-[85%]">
+        <div class="w-7 h-7 rounded-full bg-light-surface-variant text-light-primary flex items-center justify-center shrink-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">SR</span>
+        </div>
+        <div class="flex flex-col gap-1 p-3 rounded-2xl rounded-bl-sm bg-light-surface-container-low border border-light-outline-variant">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Sneha Rao</span>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface text-pretty">
+            Sounds great! Should I bring an extra mat?
+          </p>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">9:14 AM</span>
+        </div>
+      </div>
+
+      <!-- Self Message -->
+      <div class="flex items-end justify-end self-end max-w-[85%]">
+        <div class="flex flex-col gap-1 p-3 rounded-2xl rounded-br-sm bg-light-primary-container text-light-on-primary">
+          <p data-design-text-token="body-md" class="font-body text-body-md text-pretty">
+            I’m bringing mine—looking forward to it!
+          </p>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-primary-container self-end">9:15 AM</span>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Sticky Message Composer -->
+    <footer class="fixed bottom-0 left-0 right-0 z-30 max-w-md mx-auto bg-light-surface-container-lowest border-t border-light-outline-variant px-4 py-2.5">
+      <form onsubmit="event.preventDefault(); const inp=document.getElementById(&#39;chat-input&#39;); if(!inp.value.trim())return; const d=document.createElement(&#39;div&#39;); d.className=&#39;flex items-end justify-end self-end max-w-[85%]&#39;; d.innerHTML=&#39;&lt;div class=\&#39;flex flex-col gap-1 p-3 rounded-2xl rounded-br-sm bg-light-primary-container text-light-on-primary\&#39;&gt;&lt;p class=\&#39;font-body text-body-md text-pretty\&#39;&gt;&#39;+inp.value+&#39;&lt;/p&gt;&lt;span class=\&#39;font-mono text-mono-sm tabular-nums text-light-on-primary-container self-end\&#39;&gt;Just now&lt;/span&gt;&lt;/div&gt;&#39;; document.getElementById(&#39;chat-thread&#39;).appendChild(d); inp.value=&#39;&#39;;" class="flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-light-surface-container-low border border-light-outline-variant focus-within:border-light-primary">
+        <input id="chat-input" type="text" aria-label="Write a message" placeholder="Message the group..." class="w-full bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0">
+        <button type="submit" aria-label="Send message" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary-container text-light-on-primary shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+        </button>
+      </form>
+    </footer>
+
+  </div>
+
+
+</body></html>
