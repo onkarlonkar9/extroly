@@ -1,0 +1,120 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { getTextStyle, useTheme } from '../theme';
+import { AppIcon, type AppIconName } from './AppIcon';
+
+export interface FilterChipProps {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+  tone?: 'primary' | 'secondary';
+  iconName?: AppIconName;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}
+
+/**
+ * Interactive filter/interest chip guaranteeing >= 44dp touch height via vertical hitSlop
+ * and dynamic OS font scaling without clipping labels.
+ */
+export function FilterChip({
+  label,
+  selected = false,
+  onPress,
+  tone = 'primary',
+  iconName,
+  disabled = false,
+  style,
+  testID,
+}: FilterChipProps): React.JSX.Element {
+  const { colors, fontsLoaded, radii } = useTheme();
+
+  const resolveStyle = (pressed: boolean) => {
+    if (disabled) {
+      return {
+        bg: colors.disabledContainer,
+        border: colors.disabledOutline,
+        text: colors.onDisabled,
+      };
+    }
+    if (selected) {
+      if (tone === 'secondary') {
+        return {
+          bg: colors.secondaryContainer,
+          border: colors.primary,
+          text: colors.onSecondaryContainer,
+        };
+      }
+      return {
+        bg: pressed ? colors.primary : colors.primaryContainer,
+        border: pressed ? colors.primary : colors.primaryContainer,
+        text: colors.onPrimary,
+      };
+    }
+    return {
+      bg: pressed ? colors.surfaceVariant : colors.surfaceContainerLow,
+      border: colors.outlineVariant,
+      text: colors.onSurface,
+    };
+  };
+
+  return (
+    <Pressable
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
+      hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+      onPress={disabled ? undefined : onPress}
+      testID={testID}
+      style={({ pressed }) => {
+        const palette = resolveStyle(pressed && !disabled);
+        return [
+          styles.chip,
+          {
+            borderRadius: radii.full,
+            backgroundColor: palette.bg,
+            borderColor: palette.border,
+          },
+          style,
+        ];
+      }}
+    >
+      {({ pressed }) => {
+        const palette = resolveStyle(pressed && !disabled);
+        return (
+          <>
+            {iconName ? (
+              <AppIcon name={iconName} size={15} filled={selected} color={palette.text} />
+            ) : null}
+            <Text
+              allowFontScaling
+              maxFontSizeMultiplier={1.35}
+              style={[getTextStyle('label-md', fontsLoaded), styles.label, { color: palette.text }]}
+            >
+              {label}
+            </Text>
+          </>
+        );
+      }}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  chip: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+  },
+  label: {
+    flexShrink: 1,
+  },
+});

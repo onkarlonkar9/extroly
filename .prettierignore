@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+.expo/
+coverage/
+docs/
+prompts/
+package-lock.json

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120" fill="none" role="img" aria-label="Offline network state spot illustration">
+  <rect width="160" height="120" fill="#FEF3C7"/>
+  <circle cx="80" cy="60" r="34" fill="#FFFFFF"/>
+  <path d="M52 52 Q80 30 108 52" fill="none" stroke="#9A5000" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M56 84 L104 36" fill="none" stroke="#BA1A1A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

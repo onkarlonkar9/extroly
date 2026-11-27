@@ -1,0 +1,308 @@
+/**
+ * Canonical domain enumerations and tuple allowlists shared between @extroly/mobile and @extroly/api.
+ * Every string literal matches PostgreSQL CHECK constraints in BACKEND_SCHEMA_API.md character-for-character.
+ */
+
+export const USER_ROLES = ['MEMBER', 'COMMUNITY_ADMIN', 'MODERATOR', 'ADMIN'] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+export const USER_STATUSES = ['UNVERIFIED', 'ACTIVE', 'SUSPENDED', 'BANNED', 'DELETED'] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
+export const CLIENT_PLATFORMS = ['IOS', 'ANDROID', 'WEB_ADMIN', 'UNKNOWN'] as const;
+export type ClientPlatform = (typeof CLIENT_PLATFORMS)[number];
+
+export const PUSH_PLATFORMS = ['IOS', 'ANDROID'] as const;
+export type PushPlatform = (typeof PUSH_PLATFORMS)[number];
+
+export const SESSION_REVOKE_REASONS = [
+  'ROTATED',
+  'LOGOUT',
+  'PASSWORD_RESET',
+  'TOKEN_REUSE',
+  'SUSPENDED',
+  'DELETED',
+] as const;
+export type SessionRevokeReason = (typeof SESSION_REVOKE_REASONS)[number];
+
+export const OTP_PURPOSES = ['VERIFY_EMAIL', 'RESET_PASSWORD'] as const;
+export type OtpPurpose = (typeof OTP_PURPOSES)[number];
+
+export const PUNE_ZONES = ['EAST', 'WEST', 'CENTRAL', 'NORTH', 'SOUTH'] as const;
+export type PuneZone = (typeof PUNE_ZONES)[number];
+
+export const DISCOVERY_RADIUS_OPTIONS = [2, 5, 10, 20] as const;
+export type DiscoveryRadiusKm = (typeof DISCOVERY_RADIUS_OPTIONS)[number];
+
+export const PREFERRED_GROUP_SIZES = ['ANY', 'SMALL_2_4', 'MEDIUM_5_10', 'LARGE_10_PLUS'] as const;
+export type PreferredGroupSize = (typeof PREFERRED_GROUP_SIZES)[number];
+
+export const COMFORT_TAGS = [
+  'beginner_friendly',
+  'alcohol_free',
+  'pet_friendly',
+  'early_morning',
+] as const;
+export type ComfortTag = (typeof COMFORT_TAGS)[number];
+
+export const ACTIVITY_VIBE_TAGS = [
+  'beginner_friendly',
+  'alcohol_free',
+  'pet_friendly',
+  'women_only',
+] as const;
+export type ActivityVibeTag = (typeof ACTIVITY_VIBE_TAGS)[number];
+
+export const AVAILABILITY_SLOTS = [
+  'weekday_mornings',
+  'weekday_evenings',
+  'weekend_mornings',
+  'weekend_evenings',
+] as const;
+export type AvailabilitySlot = (typeof AVAILABILITY_SLOTS)[number];
+
+export const PROFILE_VISIBILITIES = ['CITY_MEMBERS', 'SHARED_CONTEXT_ONLY'] as const;
+export type ProfileVisibility = (typeof PROFILE_VISIBILITIES)[number];
+
+export const MEDIA_PURPOSES = [
+  'AVATAR',
+  'ACTIVITY_COVER',
+  'COMMUNITY_COVER',
+  'REPORT_EVIDENCE',
+] as const;
+export type MediaPurpose = (typeof MEDIA_PURPOSES)[number];
+
+export const UPLOADABLE_MEDIA_PURPOSES = ['AVATAR', 'ACTIVITY_COVER'] as const;
+export type UploadableMediaPurpose = (typeof UPLOADABLE_MEDIA_PURPOSES)[number];
+
+export const MEDIA_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export type MediaMimeType = (typeof MEDIA_MIME_TYPES)[number];
+
+export const MEDIA_ASSET_STATUSES = ['PENDING', 'ACTIVE', 'ORPHANED', 'PURGED'] as const;
+export type MediaAssetStatus = (typeof MEDIA_ASSET_STATUSES)[number];
+
+export const ACTIVITY_STATUSES = [
+  'DRAFT',
+  'PUBLISHED',
+  'FULL',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
+export type ActivityStatus = (typeof ACTIVITY_STATUSES)[number];
+
+export const CREATABLE_ACTIVITY_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
+export type CreatableActivityStatus = (typeof CREATABLE_ACTIVITY_STATUSES)[number];
+
+export const JOIN_RULES = ['OPEN', 'APPROVAL_REQUIRED'] as const;
+export type JoinRule = (typeof JOIN_RULES)[number];
+
+export const SKILL_LEVELS = ['ALL_LEVELS', 'BEGINNER', 'INTERMEDIATE', 'ADVANCED'] as const;
+export type SkillLevel = (typeof SKILL_LEVELS)[number];
+
+export const COST_TYPES = ['FREE', 'SHARED_VENUE'] as const;
+export type CostType = (typeof COST_TYPES)[number];
+
+export const CANCELLATION_REASONS = [
+  'WEATHER',
+  'EMERGENCY',
+  'VENUE_UNAVAILABLE',
+  'LOW_TURNOUT',
+  'MODERATION_TAKEDOWN',
+] as const;
+export type CancellationReason = (typeof CANCELLATION_REASONS)[number];
+
+export const HOST_CANCELLATION_REASONS = [
+  'WEATHER',
+  'EMERGENCY',
+  'VENUE_UNAVAILABLE',
+  'LOW_TURNOUT',
+] as const;
+export type HostCancellationReason = (typeof HOST_CANCELLATION_REASONS)[number];
+
+export const PARTICIPANT_ROLES = ['HOST', 'PARTICIPANT'] as const;
+export type ParticipantRole = (typeof PARTICIPANT_ROLES)[number];
+
+export const PARTICIPANT_STATUSES = ['CONFIRMED', 'LEFT', 'REMOVED'] as const;
+export type ParticipantStatus = (typeof PARTICIPANT_STATUSES)[number];
+
+export const ATTENDANCE_STATUSES = ['UNKNOWN', 'ATTENDED', 'NO_SHOW'] as const;
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+
+export const HOST_ATTENDANCE_MARKS = ['ATTENDED', 'NO_SHOW'] as const;
+export type HostAttendanceMark = (typeof HOST_ATTENDANCE_MARKS)[number];
+
+export const PARTICIPANT_REMOVAL_REASONS = [
+  'DISRUPTIVE',
+  'UNRESPONSIVE',
+  'DUPLICATE',
+  'OTHER',
+] as const;
+export type ParticipantRemovalReason = (typeof PARTICIPANT_REMOVAL_REASONS)[number];
+
+export const JOIN_REQUEST_STATUSES = [
+  'PENDING',
+  'APPROVED',
+  'DECLINED',
+  'WITHDRAWN',
+  'EXPIRED_FULL',
+  'EXPIRED_TIME',
+] as const;
+export type JoinRequestStatus = (typeof JOIN_REQUEST_STATUSES)[number];
+
+export const FEEDBACK_DID_HAPPEN_OPTIONS = ['YES', 'HOST_NO_SHOW', 'CANCELLED_LATE'] as const;
+export type FeedbackDidHappen = (typeof FEEDBACK_DID_HAPPEN_OPTIONS)[number];
+
+export const FEEDBACK_MATCH_OPTIONS = ['YES', 'SOMEWHAT', 'NO'] as const;
+export type FeedbackMatchedDescription = (typeof FEEDBACK_MATCH_OPTIONS)[number];
+
+export const FEEDBACK_WELCOMING_OPTIONS = ['YES', 'NEUTRAL', 'UNCOMFORTABLE'] as const;
+export type FeedbackGroupWelcoming = (typeof FEEDBACK_WELCOMING_OPTIONS)[number];
+
+export const CONNECTION_REQUEST_STATUSES = [
+  'PENDING',
+  'ACCEPTED',
+  'DECLINED',
+  'WITHDRAWN',
+] as const;
+export type ConnectionRequestStatus = (typeof CONNECTION_REQUEST_STATUSES)[number];
+
+export const CONVERSATION_TYPES = ['ACTIVITY_GROUP', 'DIRECT'] as const;
+export type ConversationType = (typeof CONVERSATION_TYPES)[number];
+
+export const CONVERSATION_STATUSES = ['ACTIVE', 'READ_ONLY', 'ARCHIVED', 'LOCKED'] as const;
+export type ConversationStatus = (typeof CONVERSATION_STATUSES)[number];
+
+export const CONVERSATION_MEMBER_ROLES = ['HOST', 'MEMBER'] as const;
+export type ConversationMemberRole = (typeof CONVERSATION_MEMBER_ROLES)[number];
+
+export const CONVERSATION_MEMBERSHIP_STATUSES = ['ACTIVE', 'LEFT', 'REMOVED'] as const;
+export type ConversationMembershipStatus = (typeof CONVERSATION_MEMBERSHIP_STATUSES)[number];
+
+export const MESSAGE_KINDS = ['TEXT', 'SYSTEM'] as const;
+export type MessageKind = (typeof MESSAGE_KINDS)[number];
+
+export const SYSTEM_EVENT_TYPES = [
+  'JOINED',
+  'LEFT',
+  'REMOVED',
+  'SCHEDULE_UPDATED',
+  'VENUE_UPDATED',
+  'CANCELLED',
+  'CONNECTED',
+] as const;
+export type SystemEventType = (typeof SYSTEM_EVENT_TYPES)[number];
+
+export const MUTE_DURATIONS = ['8H', '1W', 'FOREVER', 'UNMUTE'] as const;
+export type MuteDuration = (typeof MUTE_DURATIONS)[number];
+
+export const COMMUNITY_JOIN_POLICIES = ['OPEN', 'APPROVAL_REQUIRED'] as const;
+export type CommunityJoinPolicy = (typeof COMMUNITY_JOIN_POLICIES)[number];
+
+export const COMMUNITY_STATUSES = ['ACTIVE', 'PAUSED', 'ARCHIVED'] as const;
+export type CommunityStatus = (typeof COMMUNITY_STATUSES)[number];
+
+export const COMMUNITY_MEMBER_ROLES = ['ADMIN', 'MODERATOR', 'MEMBER'] as const;
+export type CommunityMemberRole = (typeof COMMUNITY_MEMBER_ROLES)[number];
+
+export const NOTIFICATION_CATEGORIES = [
+  'ACTIVITIES',
+  'REQUESTS',
+  'SOCIAL',
+  'COMMUNITIES',
+  'SAFETY',
+] as const;
+export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
+
+export const NOTIFICATION_TARGET_TYPES = [
+  'ACTIVITY',
+  'CONVERSATION',
+  'PROFILE',
+  'COMMUNITY',
+  'REPORT',
+] as const;
+export type NotificationTargetType = (typeof NOTIFICATION_TARGET_TYPES)[number];
+
+export const REPORT_TARGET_TYPES = ['USER', 'ACTIVITY', 'MESSAGE', 'COMMUNITY'] as const;
+export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
+
+export const REPORT_REASONS = [
+  'HARASSMENT_FLIRTING',
+  'PRIVATE_RESIDENCE',
+  'FAKE_SCAM',
+  'COMMERCIAL_SPAM',
+  'INAPPROPRIATE_MESSAGE',
+  'NO_SHOW_MISLEADING',
+  'SUSPECTED_UNDERAGE',
+  'OFFLINE_INCIDENT',
+  'OTHER',
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export const REPORT_SEVERITY_TIERS = ['P0', 'P1', 'P2'] as const;
+export type ReportSeverityTier = (typeof REPORT_SEVERITY_TIERS)[number];
+
+export const REPORT_STATUSES = [
+  'SUBMITTED',
+  'UNDER_REVIEW',
+  'ACTION_TAKEN',
+  'CLOSED_NO_VIOLATION',
+] as const;
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+
+export const MODERATION_ACTION_TYPES = [
+  'AUTO_PAUSE_VISIBILITY',
+  'WARNING',
+  'HIDE_ACTIVITY',
+  'CANCEL_ACTIVITY',
+  'SUSPEND_USER',
+  'BAN_USER',
+  'RESTORE',
+  'DISMISS',
+] as const;
+export type ModerationActionType = (typeof MODERATION_ACTION_TYPES)[number];
+
+export const MODERATION_RESOLVE_DECISIONS = [
+  'WARNING',
+  'HIDE_ACTIVITY',
+  'CANCEL_ACTIVITY',
+  'SUSPEND_USER',
+  'BAN_USER',
+  'DISMISS',
+] as const;
+export type ModerationResolveDecision = (typeof MODERATION_RESOLVE_DECISIONS)[number];
+
+export const EXPLORE_DATE_WINDOWS = [
+  'any',
+  'today',
+  'tonight',
+  'tomorrow',
+  'weekend',
+  'custom',
+] as const;
+export type ExploreDateWindow = (typeof EXPLORE_DATE_WINDOWS)[number];
+
+export const EXPLORE_COST_FILTERS = ['all', 'free', 'shared'] as const;
+export type ExploreCostFilter = (typeof EXPLORE_COST_FILTERS)[number];
+
+export const EXPLORE_JOIN_RULE_FILTERS = ['all', 'open'] as const;
+export type ExploreJoinRuleFilter = (typeof EXPLORE_JOIN_RULE_FILTERS)[number];
+
+export const EXPLORE_SORTS = ['recommended', 'soonest', 'nearest', 'filling_fast'] as const;
+export type ExploreSort = (typeof EXPLORE_SORTS)[number];
+
+export const MY_ACTIVITIES_TABS = ['upcoming', 'created', 'past'] as const;
+export type MyActivitiesTab = (typeof MY_ACTIVITIES_TABS)[number];
+
+export const MAP_RESPONSE_MODES = ['PINS', 'CLUSTERS'] as const;
+export type MapResponseMode = (typeof MAP_RESPONSE_MODES)[number];
+
+export const CONNECTION_DIRECTIONS = ['received', 'sent'] as const;
+export type ConnectionDirection = (typeof CONNECTION_DIRECTIONS)[number];
+
+export const INBOX_FILTERS = ['all', 'activity_group', 'direct'] as const;
+export type InboxFilter = (typeof INBOX_FILTERS)[number];
+
+export const NOTIFICATION_FILTERS = ['all', 'activities', 'requests', 'communities'] as const;
+export type NotificationFilter = (typeof NOTIFICATION_FILTERS)[number];

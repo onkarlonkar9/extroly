@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Build Artifacts & Caches
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.expo/
+.expo-shared/
+
+# Native build outputs (generated cleanly via expo prebuild)
+apps/mobile/ios/
+apps/mobile/android/
+
+# Logs & OS Files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

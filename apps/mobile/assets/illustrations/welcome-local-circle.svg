@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" fill="none" role="img" aria-label="Illustration of four neighbors connecting over shared hobbies">
+  <rect width="320" height="200" fill="#F0F4F8"/>
+  <circle cx="160" cy="100" r="74" fill="#8EE0FD" opacity="0.45"/>
+  <circle cx="124" cy="96" r="28" fill="#0037B0"/>
+  <circle cx="196" cy="96" r="28" fill="#00677F"/>
+  <circle cx="160" cy="62" r="24" fill="#1D4ED8"/>
+  <circle cx="160" cy="132" r="24" fill="#A73400"/>
+  <path d="M124 96 Q160 62 196 96 Q160 132 124 96" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

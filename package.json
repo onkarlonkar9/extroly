@@ -1,0 +1,29 @@
+{
+  "name": "extroly-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "EXTROLY — Social activity discovery and real-world community platform (Create your own circle.)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "scripts": {
+    "typecheck": "npm run --workspaces --if-present typecheck",
+    "lint": "eslint . && npm run --workspaces --if-present lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json}\" \"!package-lock.json\"",
+    "test": "npm run --workspaces --if-present test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "prettier": "^3.10.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" fill="none" role="img" aria-label="Specialty cafe meetup category artwork">
+  <rect width="160" height="160" fill="#FFF3E8"/>
+  <circle cx="80" cy="84" r="44" fill="#FFC9B7"/>
+  <rect x="52" y="66" width="52" height="42" rx="14" fill="#A73400"/>
+  <path d="M66 54 Q70 42 74 54 M86 54 Q90 42 94 54" fill="none" stroke="#7F2500" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

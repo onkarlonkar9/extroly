@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" fill="none" role="img" aria-label="Illustration of a public park shield badge representing Pune meetup safety">
+  <rect width="320" height="200" fill="#F0F4F8"/>
+  <circle cx="160" cy="100" r="70" fill="#E0E1F4"/>
+  <path d="M160 36 L216 58 V102 C216 138 192 162 160 172 C128 162 104 138 104 102 V58 Z" fill="#00677F"/>
+  <path d="M140 104 L154 118 L184 86" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="238" cy="148" r="16" fill="#8EE0FD"/>
+</svg>
