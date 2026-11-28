@@ -1,3 +1,4 @@
+export * from './auth.types.js';
 export * from './envelopes.js';
 export * from './enums.js';
 export * from './errors.js';

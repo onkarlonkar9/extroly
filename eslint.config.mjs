@@ -36,6 +36,13 @@ export default tseslint.config(
     },
   },
   {
+    // NestJS modules, controllers, and DTO-less stubs are decorated classes by design.
+    files: ['apps/api/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
+    },
+  },
+  {
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': [

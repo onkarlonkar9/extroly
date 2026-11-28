@@ -52,6 +52,7 @@ export const APP_ICON_NAMES = [
   'palette',
   'menu_book',
   'terminal',
+  'mail',
 ] as const;
 
 export type AppIconName = (typeof APP_ICON_NAMES)[number];
@@ -274,6 +275,12 @@ const ICON_GLYPHS: Record<AppIconName, IconGlyphSpec> = {
   terminal: {
     outlined:
       'M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16c1.1 0 2-.9 2-2V6a2 2 0 0 0-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zM7.5 17l-1.41-1.41L8.67 13l-2.59-2.59L7.5 9l4 4-4 4z',
+  },
+  mail: {
+    outlined:
+      'M22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6zm-2 0l-8 5-8-5h16zm0 12H4V8l8 5 8-5v10z',
+    filled:
+      'M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z',
   },
 };
 

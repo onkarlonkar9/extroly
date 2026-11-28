@@ -11,10 +11,8 @@ import {
 } from 'expo-router/testing-library';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { EXTROLY_LAUNCH_CITY } from '@extroly/contracts';
-import {
-  resolveAuthRedirectHref,
-  useAuthSessionStore,
-} from '../features/auth/store/authSession.store';
+import { resolveAuthRedirect } from '../features/auth/routing';
+import { useAuthStore, type AuthStatus } from '../features/auth/store/authStore';
 import { readPublicEnv } from '../shared/config/env';
 import { RootErrorBoundary } from '../shared/components/RootErrorBoundary';
 import { useKeyboardAndSafeArea } from '../shared/hooks/useKeyboardAndSafeArea';
@@ -22,7 +20,7 @@ import { useKeyboardAndSafeArea } from '../shared/hooks/useKeyboardAndSafeArea';
 describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
   beforeEach(async () => {
     await act(async () => {
-      useAuthSessionStore.setState({ status: 'authenticated', pendingDeepLink: null });
+      useAuthStore.setState({ status: 'authenticated', pendingDeepLinkPath: null });
     });
   });
 
@@ -82,15 +80,19 @@ describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
   });
 
   it('resolves protected route redirects deterministically without redirect loops', () => {
-    expect(resolveAuthRedirectHref('loading', [])).toBeNull();
-    expect(resolveAuthRedirectHref('unauthenticated', ['(tabs)'])).toBe('/(auth)/welcome');
-    expect(resolveAuthRedirectHref('unauthenticated', ['(auth)', 'sign-in'])).toBeNull();
-    expect(resolveAuthRedirectHref('unverified', ['(tabs)'])).toBe('/(auth)/verify-otp');
-    expect(resolveAuthRedirectHref('unverified', ['(auth)', 'verify-otp'])).toBeNull();
-    expect(resolveAuthRedirectHref('onboarding', ['(tabs)'])).toBe('/(onboarding)/about-you');
-    expect(resolveAuthRedirectHref('onboarding', ['(onboarding)', 'interests'])).toBeNull();
-    expect(resolveAuthRedirectHref('authenticated', ['(auth)', 'welcome'])).toBe('/(tabs)');
-    expect(resolveAuthRedirectHref('authenticated', ['(tabs)'])).toBeNull();
+    const redirect = (status: AuthStatus, segments: string[]) =>
+      resolveAuthRedirect({ status, segments, pathname: '/', pendingDeepLinkPath: null })
+        .redirectTo;
+
+    expect(redirect('bootstrapping', [])).toBeNull();
+    expect(redirect('unauthenticated', ['(tabs)'])).toBe('/(auth)/welcome');
+    expect(redirect('unauthenticated', ['(auth)', 'sign-in'])).toBeNull();
+    expect(redirect('needs_verification', ['(tabs)'])).toBe('/(auth)/verify-otp');
+    expect(redirect('needs_verification', ['(auth)', 'verify-otp'])).toBeNull();
+    expect(redirect('needs_onboarding', ['(tabs)'])).toBe('/(onboarding)/about-you');
+    expect(redirect('needs_onboarding', ['(onboarding)', 'interests'])).toBeNull();
+    expect(redirect('authenticated', ['(auth)', 'welcome'])).toBe('/(tabs)');
+    expect(redirect('authenticated', ['(tabs)'])).toBeNull();
   });
 
   it('validates EXPO_PUBLIC env config and resolves @extroly/contracts cleanly', () => {

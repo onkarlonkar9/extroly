@@ -1,0 +1,49 @@
+{
+  "name": "@extroly/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "EXTROLY NestJS modular monolith REST API (/api/v1)",
+  "main": "dist/main.js",
+  "scripts": {
+    "build:contracts": "npm run build --workspace=@extroly/contracts",
+    "build": "npm run build:contracts && tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "db:migrate": "npm run build && node dist/infrastructure/database/migrate.cli.js",
+    "db:seed": "npm run build && node dist/infrastructure/database/seeds/run-seed.js",
+    "typecheck": "npm run build:contracts && tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src test",
+    "jest": "node --experimental-vm-modules --disable-warning=ExperimentalWarning ../../node_modules/jest/bin/jest.js",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "npm run jest -- --testPathIgnorePatterns=/test/integration/",
+    "test:integration": "npm run jest -- --runInBand test/integration"
+  },
+  "dependencies": {
+    "@extroly/contracts": "*",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "@node-rs/argon2": "^2.2.2",
+    "drizzle-orm": "^0.45.4",
+    "ioredis": "^6.1.0",
+    "jose": "^6.2.18",
+    "nestjs-pino": "^5.3.2",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^12.6.3",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "jest": "^30.5.2",
+    "supertest": "^7.3.2",
+    "ts-jest": "^29.4.15"
+  }
+}

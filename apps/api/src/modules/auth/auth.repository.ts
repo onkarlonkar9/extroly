@@ -1,0 +1,230 @@
+import { Injectable } from '@nestjs/common';
+import type { ClientPlatform, SessionRevokeReason } from '@extroly/contracts';
+import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { type Database, DatabaseService } from '../../infrastructure/database/database.service';
+import {
+  neighborhoods,
+  notificationPreferences,
+  pushTokens,
+  userProfiles,
+  users,
+  userSessions,
+} from '../../infrastructure/database/schema';
+
+export type DbTransaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+export type DbExecutor = Database | DbTransaction;
+
+/** Everything auth flows need about an account, in one row. Never includes the DOB. */
+export interface AuthAccount {
+  id: string;
+  email: string;
+  passwordHash: string;
+  role: (typeof users.$inferSelect)['role'];
+  status: (typeof users.$inferSelect)['status'];
+  statusReason: string | null;
+  suspendedUntil: Date | null;
+  deletedAt: Date | null;
+  emailVerifiedAt: Date | null;
+  displayName: string;
+  neighborhoodId: string | null;
+  onboardingCompletedAt: Date | null;
+  lifetimeJoinsCount: number;
+}
+
+export interface NewAccount {
+  email: string;
+  passwordHash: string;
+  dob: string;
+  displayName: string;
+  neighborhoodId: string;
+  acceptedAt: Date;
+}
+
+export interface NewSession {
+  userId: string;
+  tokenFamilyId: string;
+  refreshTokenHash: string;
+  deviceName: string | null;
+  platform: ClientPlatform;
+  ipPrefix: string | null;
+  expiresAt: Date;
+}
+
+export type StoredSession = typeof userSessions.$inferSelect;
+
+const accountColumns = {
+  id: users.id,
+  email: users.email,
+  passwordHash: users.passwordHash,
+  role: users.role,
+  status: users.status,
+  statusReason: users.statusReason,
+  suspendedUntil: users.suspendedUntil,
+  deletedAt: users.deletedAt,
+  emailVerifiedAt: users.emailVerifiedAt,
+  displayName: userProfiles.displayName,
+  neighborhoodId: userProfiles.neighborhoodId,
+  onboardingCompletedAt: userProfiles.onboardingCompletedAt,
+  lifetimeJoinsCount: userProfiles.lifetimeJoinsCount,
+};
+
+/** Queries owned by AuthModule. Every value is bound as a parameter by Drizzle. */
+@Injectable()
+export class AuthRepository {
+  constructor(private readonly database: DatabaseService) {}
+
+  get db(): Database {
+    return this.database.db;
+  }
+
+  transaction<T>(work: (tx: DbTransaction) => Promise<T>): Promise<T> {
+    return this.database.db.transaction(work);
+  }
+
+  async isActiveNeighborhood(id: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ id: neighborhoods.id })
+      .from(neighborhoods)
+      .where(and(eq(neighborhoods.id, id), eq(neighborhoods.isActive, true)))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  /** Live (not DELETED) account for an already-normalized email. */
+  async findByEmail(email: string, db: DbExecutor = this.db): Promise<AuthAccount | undefined> {
+    const rows = await db
+      .select(accountColumns)
+      .from(users)
+      .innerJoin(userProfiles, eq(userProfiles.userId, users.id))
+      .where(and(sql`LOWER(${users.email}) = ${email}`, ne(users.status, 'DELETED')))
+      .limit(1);
+    return rows[0];
+  }
+
+  async findById(userId: string, db: DbExecutor = this.db): Promise<AuthAccount | undefined> {
+    const rows = await db
+      .select(accountColumns)
+      .from(users)
+      .innerJoin(userProfiles, eq(userProfiles.userId, users.id))
+      .where(eq(users.id, userId))
+      .limit(1);
+    return rows[0];
+  }
+
+  /** users + user_profiles + notification_preferences, inside the caller's transaction. */
+  async createUnverifiedAccount(tx: DbTransaction, account: NewAccount): Promise<string> {
+    const [user] = await tx
+      .insert(users)
+      .values({
+        email: account.email,
+        passwordHash: account.passwordHash,
+        dobDate: account.dob,
+        status: 'UNVERIFIED',
+        tosAcceptedAt: account.acceptedAt,
+        privacyAcceptedAt: account.acceptedAt,
+      })
+      .returning({ id: users.id });
+    if (!user) {
+      throw new Error('User insert returned no row');
+    }
+    await tx.insert(userProfiles).values({
+      userId: user.id,
+      displayName: account.displayName,
+      neighborhoodId: account.neighborhoodId,
+    });
+    await tx.insert(notificationPreferences).values({ userId: user.id });
+    return user.id;
+  }
+
+  async markEmailVerified(userId: string, db: DbExecutor = this.db): Promise<void> {
+    await db
+      .update(users)
+      .set({ status: 'ACTIVE', emailVerifiedAt: sql`NOW()` })
+      .where(and(eq(users.id, userId), eq(users.status, 'UNVERIFIED')));
+  }
+
+  async updatePassword(userId: string, passwordHash: string, db: DbExecutor): Promise<void> {
+    await db
+      .update(users)
+      .set({ passwordHash, passwordChangedAt: sql`NOW()` })
+      .where(eq(users.id, userId));
+  }
+
+  async insertSession(session: NewSession, db: DbExecutor = this.db): Promise<void> {
+    await db.insert(userSessions).values(session);
+  }
+
+  /** Lock the session row so concurrent refreshes of the same token serialize. */
+  async findSessionForUpdate(
+    refreshTokenHash: string,
+    tx: DbTransaction,
+  ): Promise<StoredSession | undefined> {
+    const rows = await tx
+      .select()
+      .from(userSessions)
+      .where(eq(userSessions.refreshTokenHash, refreshTokenHash))
+      .limit(1)
+      .for('update');
+    return rows[0];
+  }
+
+  async findSessionByHash(refreshTokenHash: string): Promise<StoredSession | undefined> {
+    const rows = await this.db
+      .select()
+      .from(userSessions)
+      .where(eq(userSessions.refreshTokenHash, refreshTokenHash))
+      .limit(1);
+    return rows[0];
+  }
+
+  async revokeSession(id: string, reason: SessionRevokeReason, db: DbExecutor): Promise<void> {
+    await db
+      .update(userSessions)
+      .set({ revokedAt: sql`NOW()`, revokeReason: reason })
+      .where(and(eq(userSessions.id, id), isNull(userSessions.revokedAt)));
+  }
+
+  async revokeFamily(
+    userId: string,
+    tokenFamilyId: string,
+    reason: SessionRevokeReason,
+    db: DbExecutor = this.db,
+  ): Promise<void> {
+    await db
+      .update(userSessions)
+      .set({ revokedAt: sql`NOW()`, revokeReason: reason })
+      .where(
+        and(
+          eq(userSessions.userId, userId),
+          eq(userSessions.tokenFamilyId, tokenFamilyId),
+          isNull(userSessions.revokedAt),
+        ),
+      );
+  }
+
+  /** Revoke every live session of a user, optionally keeping one login (session family). */
+  async revokeAllSessions(
+    userId: string,
+    reason: SessionRevokeReason,
+    db: DbExecutor,
+    exceptFamilyId?: string,
+  ): Promise<void> {
+    await db
+      .update(userSessions)
+      .set({ revokedAt: sql`NOW()`, revokeReason: reason })
+      .where(
+        and(
+          eq(userSessions.userId, userId),
+          isNull(userSessions.revokedAt),
+          exceptFamilyId ? ne(userSessions.tokenFamilyId, exceptFamilyId) : undefined,
+        ),
+      );
+  }
+
+  async deactivatePushToken(userId: string, token: string): Promise<void> {
+    await this.db
+      .update(pushTokens)
+      .set({ isActive: false })
+      .where(and(eq(pushTokens.userId, userId), eq(pushTokens.token, token)));
+  }
+}

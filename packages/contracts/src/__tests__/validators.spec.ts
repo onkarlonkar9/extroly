@@ -2,6 +2,7 @@ import {
   ACTIVITY_STATUSES,
   ACTIVITY_VIBE_TAGS,
   AVAILABILITY_SLOTS,
+  AuthRegisterRequestSchema,
   COMFORT_TAGS,
   CONVERSATION_TYPES,
   COST_TYPES,
@@ -138,15 +139,21 @@ describe('18+ IST age verification & auth registration bounds', () => {
       expect(valid.data.email).toBe('rohan.joshi@example.in');
     }
 
-    const underAge = schema.safeParse({
+    const underAgePayload = {
       fullName: 'Aarav',
       email: 'aarav@example.in',
       password: 'StrongPassword1',
       dob: '2009-01-01',
       neighborhoodId: SAMPLE_UUID,
       acceptedTerms: true,
-    });
-    expect(underAge.success).toBe(false);
+    };
+    expect(schema.safeParse(underAgePayload).success).toBe(false);
+    // The API request schema leaves the age rule to the server (422 AGE_UNDER_18) but still
+    // rejects malformed dates.
+    expect(AuthRegisterRequestSchema.safeParse(underAgePayload).success).toBe(true);
+    expect(
+      AuthRegisterRequestSchema.safeParse({ ...underAgePayload, dob: '2001-02-30' }).success,
+    ).toBe(false);
 
     const handleName = schema.safeParse({
       fullName: '@rohan_pune',

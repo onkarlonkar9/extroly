@@ -21,29 +21,44 @@ import {
   sanitizedTextSchema,
 } from './zod-helpers.js';
 
+const DobFormatSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) => parseStrictIsoDate(value) !== null,
+    'Date of birth must be a valid calendar date in YYYY-MM-DD format.',
+  );
+
+const registerShape = {
+  fullName: DisplayNameSchema,
+  email: NormalizedEmailSchema,
+  password: PasswordSchema,
+  dob: DobFormatSchema,
+  neighborhoodId: UuidSchema,
+  acceptedTerms: z.literal(true, {
+    errorMap: () => ({ message: 'You must accept the Terms of Service and Privacy Policy.' }),
+  }),
+};
+
+/**
+ * Server-side request shape: validates the DOB format only. The API applies the 18+ rule
+ * itself so it can answer `422 AGE_UNDER_18` (BACKEND_SCHEMA_API §12 Example 1) rather than
+ * a generic `400 VALIDATION_ERROR`.
+ */
+export const AuthRegisterRequestSchema = z.object(registerShape);
+export type AuthRegisterRequestInput = z.infer<typeof AuthRegisterRequestSchema>;
+
 /**
  * Factory creating AuthRegisterSchema with an injectable clock for deterministic IST 18+ unit tests.
+ * Mobile forms use this full schema so under-18 users are stopped before any request is sent.
  */
 export function createAuthRegisterSchema(now: () => Date = () => new Date()) {
   return z.object({
-    fullName: DisplayNameSchema,
-    email: NormalizedEmailSchema,
-    password: PasswordSchema,
-    dob: z
-      .string()
-      .trim()
-      .refine(
-        (value) => parseStrictIsoDate(value) !== null,
-        'Date of birth must be a valid calendar date in YYYY-MM-DD format.',
-      )
-      .refine(
-        (value) => ageIsAtLeast18InIst(value, now()),
-        'Extroly requires members to be at least 18 years old.',
-      ),
-    neighborhoodId: UuidSchema,
-    acceptedTerms: z.literal(true, {
-      errorMap: () => ({ message: 'You must accept the Terms of Service and Privacy Policy.' }),
-    }),
+    ...registerShape,
+    dob: DobFormatSchema.refine(
+      (value) => ageIsAtLeast18InIst(value, now()),
+      'Extroly requires members to be at least 18 years old.',
+    ),
   });
 }
 

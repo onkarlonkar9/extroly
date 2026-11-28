@@ -4,6 +4,10 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 jest.mock('expo-font', () => ({
   useFonts: jest.fn(() => [true, null]),
   loadAsync: jest.fn().mockResolvedValue(undefined),
