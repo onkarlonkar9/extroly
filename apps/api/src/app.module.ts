@@ -6,7 +6,9 @@ import {
   RequestMethod,
 } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { LoggerModule } from 'nestjs-pino';
+import { ScheduleModule } from '@nestjs/schedule';
 import type { DestinationStream } from 'pino';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
@@ -45,6 +47,8 @@ export class AppModule implements NestModule {
         DatabaseModule,
         RedisModule,
         GuardsModule,
+        EventEmitterModule.forRoot(),
+        ScheduleModule.forRoot(),
         HealthModule,
         ...DOMAIN_MODULES,
       ],

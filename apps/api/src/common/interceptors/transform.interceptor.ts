@@ -8,6 +8,7 @@ import { type ApiSuccessResponse, buildApiSuccess } from '@extroly/contracts';
 import type { ServerResponse } from 'node:http';
 import { map, type Observable } from 'rxjs';
 import { type RequestWithId, resolveRequestId } from '../request-id/request-id';
+import { isApiPageResult } from '../pagination/api-page';
 
 /** Wraps every HTTP handler result in `{ success: true, data, meta: { requestId } }`. */
 @Injectable()
@@ -23,12 +24,17 @@ export class TransformInterceptor implements NestInterceptor {
       http.getResponse<ServerResponse>(),
     );
 
-    return next
-      .handle()
-      .pipe(
-        map((data: unknown): ApiSuccessResponse<unknown> =>
-          buildApiSuccess(data ?? null, { requestId }),
-        ),
-      );
+    return next.handle().pipe(
+      map((data: unknown): ApiSuccessResponse<unknown> => {
+        if (isApiPageResult(data)) {
+          return buildApiSuccess(data.items, {
+            requestId,
+            cursor: data.cursor,
+            hasMore: data.hasMore,
+          });
+        }
+        return buildApiSuccess(data ?? null, { requestId });
+      }),
+    );
   }
 }

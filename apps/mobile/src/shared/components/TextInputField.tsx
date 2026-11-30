@@ -7,6 +7,7 @@ import {
   type KeyboardTypeOptions,
   type ReturnKeyTypeOptions,
   type StyleProp,
+  type TextInputProps,
   type ViewStyle,
 } from 'react-native';
 import { getTextStyle, TABULAR_NUMS_STYLE, useTheme } from '../theme';
@@ -32,6 +33,9 @@ export interface TextInputFieldProps {
   returnKeyType?: ReturnKeyTypeOptions;
   onSubmitEditing?: () => void;
   onBlur?: () => void;
+  autoComplete?: TextInputProps['autoComplete'];
+  textContentType?: TextInputProps['textContentType'];
+  accessibilityHint?: string;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -60,6 +64,9 @@ export function TextInputField({
   returnKeyType,
   onSubmitEditing,
   onBlur,
+  autoComplete,
+  textContentType,
+  accessibilityHint,
   accessibilityLabel,
   style,
   testID,
@@ -121,6 +128,8 @@ export function TextInputField({
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoCorrect={autoCorrect}
+          autoComplete={autoComplete}
+          textContentType={textContentType}
           returnKeyType={returnKeyType}
           onSubmitEditing={onSubmitEditing}
           onFocus={() => setFocused(true)}
@@ -129,6 +138,7 @@ export function TextInputField({
             onBlur?.();
           }}
           accessibilityLabel={accessibilityLabel ?? label}
+          accessibilityHint={accessibilityHint}
           accessibilityState={{ disabled: !editable }}
           textAlignVertical={multiline ? 'top' : 'center'}
           style={[

@@ -85,7 +85,7 @@ export function BottomTabBar({
                   </View>
                   <Text
                     allowFontScaling
-                    maxFontSizeMultiplier={1.15}
+                    maxFontSizeMultiplier={1.35}
                     style={[
                       getTextStyle('label-sm', fontsLoaded),
                       { color: colors.onSurfaceVariant },
@@ -142,7 +142,7 @@ export function BottomTabBar({
             </View>
             <Text
               allowFontScaling
-              maxFontSizeMultiplier={1.15}
+              maxFontSizeMultiplier={1.35}
               style={[
                 getTextStyle('label-sm', fontsLoaded),
                 {

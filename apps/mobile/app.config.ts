@@ -37,6 +37,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     'expo-dev-client',
     '@rnmapbox/maps',
+    '@react-native-community/datetimepicker',
+    [
+      'expo-image-picker',
+      {
+        photosPermission:
+          'EXTROLY lets you choose a profile photo. You can continue setup without one.',
+        cameraPermission: false,
+        microphonePermission: false,
+      },
+    ],
     [
       'expo-secure-store',
       {

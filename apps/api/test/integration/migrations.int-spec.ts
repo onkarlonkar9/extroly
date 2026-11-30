@@ -15,11 +15,12 @@ import { freshMigratedDatabase, insertNeighborhoods } from './support/integratio
 
 jest.setTimeout(30_000);
 
-/** The 27 MVP tables of BACKEND_SCHEMA_API §4, sorted. */
+/** Application tables of BACKEND_SCHEMA_API §4 plus internal delivery ledgers, sorted. */
 const ALL_TABLES = [
   'activities',
   'activity_categories',
   'activity_feedback',
+  'activity_host_cancellations',
   'activity_join_requests',
   'activity_participants',
   'admin_audit_logs',
@@ -28,6 +29,7 @@ const ALL_TABLES = [
   'connection_requests',
   'conversation_members',
   'conversations',
+  'expo_push_receipts',
   'interests',
   'media_assets',
   'messages',
@@ -52,13 +54,17 @@ const ALL_MIGRATIONS = [
   '0003_communities_activities.sql',
   '0004_connections_messaging.sql',
   '0005_notifications_safety.sql',
+  '0006_discovery_search_indexes.sql',
+  '0007_host_cancellation_history.sql',
+  '0008_expo_push_receipts.sql',
+  '0009_account_deletion_retention.sql',
 ];
 
 const BANER = { lat: 18.559, lng: 73.7868 };
 const point = (p: { lat: number; lng: number }) =>
   `ST_SetSRID(ST_MakePoint(${p.lng}, ${p.lat}), 4326)::geography`;
 
-describe('Migrations 0001-0005 on PostgreSQL + PostGIS', () => {
+describe('Database migrations on PostgreSQL + PostGIS', () => {
   let pool: Pool;
   let firstRun: MigrationRunResult;
   const tempDirs: string[] = [];
@@ -80,7 +86,7 @@ describe('Migrations 0001-0005 on PostgreSQL + PostGIS', () => {
     return dir;
   }
 
-  it('applies 0001 through 0005 cleanly to a fresh database', () => {
+  it('applies every migration cleanly to a fresh database', () => {
     expect(firstRun).toEqual({ applied: ALL_MIGRATIONS, alreadyApplied: [] });
   });
 
@@ -91,7 +97,7 @@ describe('Migrations 0001-0005 on PostgreSQL + PostGIS', () => {
     });
   });
 
-  it('creates exactly the 27 MVP tables (plus PostGIS and migration bookkeeping)', async () => {
+  it('creates all application tables (plus PostGIS and migration bookkeeping)', async () => {
     const { rows } = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
@@ -99,7 +105,7 @@ describe('Migrations 0001-0005 on PostgreSQL + PostGIS', () => {
     expect(rows.map((row) => row.table_name).sort()).toEqual(
       [...ALL_TABLES, 'schema_migrations', 'spatial_ref_sys'].sort(),
     );
-    expect(ALL_TABLES).toHaveLength(27);
+    expect(ALL_TABLES).toHaveLength(29);
   });
 
   it('uses the functional geometry GIST index for map viewport queries', async () => {

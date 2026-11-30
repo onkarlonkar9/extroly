@@ -15,7 +15,7 @@ export interface FilterChipProps {
 }
 
 /**
- * Interactive filter/interest chip guaranteeing >= 44dp touch height via vertical hitSlop
+ * Interactive filter/interest chip guaranteeing >= 48dp touch targets via hitSlop
  * and dynamic OS font scaling without clipping labels.
  */
 export function FilterChip({
@@ -66,7 +66,7 @@ export function FilterChip({
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
-      hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
       onPress={disabled ? undefined : onPress}
       testID={testID}
       style={({ pressed }) => {
@@ -106,6 +106,7 @@ export function FilterChip({
 const styles = StyleSheet.create({
   chip: {
     minHeight: 36,
+    minWidth: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

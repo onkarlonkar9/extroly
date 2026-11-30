@@ -1,13 +1,767 @@
-import React from 'react';
-import { PlaceholderShell } from '../../src/shared/components/PlaceholderShell';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ListRenderItem,
+} from 'react-native';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { ActivitySummary } from '../../src/shared/models/activity';
+import {
+  ActivityCard,
+  AppIcon,
+  Button,
+  EmptyState,
+  FilterBottomSheet,
+  FilterChip,
+  SearchBar,
+  SegmentedTabPills,
+  SkeletonLoader,
+  SortBottomSheet,
+} from '../../src/shared/components';
+import { getTextStyle, useTheme } from '../../src/shared/theme';
+import type {
+  ExploreDateWindow,
+  ExploreFilterValues,
+  ExploreRadiusKm,
+  ExploreSort,
+  ExploreViewMode,
+} from '../../src/shared/models/explore';
+import { useExploreFilterStore } from '../../src/features/explore/store/exploreFilterStore';
+import { useExploreSearch } from '../../src/features/explore/hooks/useExploreSearch';
+import { useToggleSaveMutation } from '../../src/features/discovery/hooks/useToggleSaveMutation';
+import { selectIsOffline, useNetworkStore } from '../../src/shared/store/networkStore';
 
-export default function ExploreTabScreen(): React.JSX.Element {
+const CATEGORY_QUICK_FILTERS = [
+  { slug: 'wellness', label: 'Wellness' },
+  { slug: 'cafes', label: 'Cafes' },
+  { slug: 'sports', label: 'Sports' },
+  { slug: 'outdoors', label: 'Outdoors' },
+] as const;
+
+const VIEW_ITEMS = [
+  { key: 'list', label: 'List', iconName: 'list' },
+  { key: 'map', label: 'Map', iconName: 'map' },
+] as const;
+
+const LazyExploreMapView = lazy(() => import('../../src/features/map/components/ExploreMapView'));
+
+const DATE_LABELS: Record<ExploreDateWindow, string> = {
+  any: 'Anytime',
+  today: 'Today',
+  tonight: 'Tonight',
+  tomorrow: 'Tomorrow',
+  weekend: 'This weekend',
+  custom: 'Custom dates',
+};
+
+const RADIUS_LABELS: Record<ExploreRadiusKm, string> = {
+  '2': 'Within 2 km',
+  '5': 'Within 5 km',
+  '10': 'Within 10 km',
+  '15': 'Within 15 km',
+  '20': 'Within 20 km',
+  city: 'All Pune',
+};
+
+const SORT_LABELS: Record<ExploreSort, string> = {
+  recommended: 'Recommended',
+  soonest: 'Soonest',
+  nearest: 'Nearest',
+  filling_fast: 'Spots filling fast',
+};
+
+function getFirstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function isExploreRadius(value: string | undefined): value is ExploreRadiusKm {
   return (
-    <PlaceholderShell
-      screenId="SCR-EXP-01"
-      title="Explore Pune"
-      subtitle="Explore activity list and Mapbox viewport discovery shell."
-      hasBottomTabs
-    />
+    value === '2' ||
+    value === '5' ||
+    value === '10' ||
+    value === '15' ||
+    value === '20' ||
+    value === 'city'
   );
 }
+
+function createDraftHref(query: string, categorySlug?: string): Href {
+  const params = new URLSearchParams();
+  if (query.trim()) params.set('title', query.trim().slice(0, 70));
+  if (categorySlug) params.set('categorySlug', categorySlug);
+  const serialized = params.toString();
+  const suffix = serialized ? `?${serialized}` : '';
+  return `/activities/create/step-1${suffix}` as Href;
+}
+
+export default function ExploreTabScreen(): React.JSX.Element {
+  const { colors, fontsLoaded, radii } = useTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const params = useLocalSearchParams<{
+    categorySlug?: string | string[];
+    radiusKm?: string | string[];
+  }>();
+  const filterState = useExploreFilterStore();
+  const isOffline = useNetworkStore(selectIsOffline);
+  const listRef = useRef<FlatList<ActivitySummary> | null>(null);
+  const lastFilterSignature = useRef('');
+  const lastEntrySignature = useRef('');
+  const [searchText, setSearchText] = useState(filterState.q);
+  const [filterSheetVisible, setFilterSheetVisible] = useState(false);
+  const [sortSheetVisible, setSortSheetVisible] = useState(false);
+  const [mapActivated, setMapActivated] = useState(false);
+
+  const categoryParam = getFirstParam(params.categorySlug);
+  const radiusParam = getFirstParam(params.radiusKm);
+  const entrySignature = `${categoryParam ?? ''}|${radiusParam ?? ''}`;
+
+  useEffect(() => {
+    if (lastEntrySignature.current === entrySignature) return;
+    lastEntrySignature.current = entrySignature;
+    if (categoryParam && /^[a-z0-9-]{1,40}$/.test(categoryParam)) {
+      filterState.setFilter('categorySlug', categoryParam);
+    }
+    if (isExploreRadius(radiusParam)) {
+      filterState.setFilter('radiusKm', radiusParam);
+    }
+  }, [categoryParam, entrySignature, filterState, radiusParam]);
+
+  useEffect(() => {
+    setSearchText(filterState.q);
+  }, [filterState.q]);
+
+  const filters = useMemo<ExploreFilterValues>(
+    () => ({
+      q: filterState.q,
+      categorySlug: filterState.categorySlug,
+      dateWindow: filterState.dateWindow,
+      fromDate: filterState.fromDate,
+      toDate: filterState.toDate,
+      radiusKm: filterState.radiusKm,
+      costType: filterState.costType,
+      vibe: filterState.vibe,
+      matchInterests: filterState.matchInterests,
+      sort: filterState.sort,
+    }),
+    [
+      filterState.q,
+      filterState.categorySlug,
+      filterState.dateWindow,
+      filterState.fromDate,
+      filterState.toDate,
+      filterState.radiusKm,
+      filterState.costType,
+      filterState.vibe,
+      filterState.matchInterests,
+      filterState.sort,
+    ],
+  );
+  const query = useExploreSearch(filters);
+  const savedMutation = useToggleSaveMutation();
+  const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  const filterSignature = JSON.stringify(filters);
+  const activeFilterCount =
+    Number(Boolean(filters.categorySlug)) +
+    Number(filters.dateWindow !== 'any') +
+    Number(filters.radiusKm !== 'city') +
+    Number(filters.costType !== 'all') +
+    Number(filters.matchInterests) +
+    filters.vibe.length;
+
+  useEffect(() => {
+    if (lastFilterSignature.current === '') {
+      lastFilterSignature.current = filterSignature;
+      return;
+    }
+    if (lastFilterSignature.current === filterSignature) return;
+    lastFilterSignature.current = filterSignature;
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [filterSignature]);
+
+  const categoryName =
+    CATEGORY_QUICK_FILTERS.find((category) => category.slug === filters.categorySlug)?.label ??
+    filters.categorySlug;
+
+  const activeChips = [
+    ...(filters.q ? [{ key: 'q', label: `Search: ${filters.q}` }] : []),
+    ...(filters.categorySlug ? [{ key: 'categorySlug', label: categoryName ?? 'Category' }] : []),
+    ...(filters.dateWindow !== 'any'
+      ? [
+          {
+            key: 'dateWindow',
+            label:
+              filters.dateWindow === 'custom' && filters.fromDate && filters.toDate
+                ? `${filters.fromDate} – ${filters.toDate}`
+                : DATE_LABELS[filters.dateWindow],
+          },
+        ]
+      : []),
+    ...(filters.radiusKm !== 'city'
+      ? [{ key: 'radiusKm', label: RADIUS_LABELS[filters.radiusKm] }]
+      : []),
+    ...(filters.costType !== 'all'
+      ? [{ key: 'costType', label: filters.costType === 'free' ? 'Free' : 'Shared cost' }]
+      : []),
+    ...(filters.matchInterests ? [{ key: 'matchInterests', label: 'My interests' }] : []),
+    ...filters.vibe.map((vibe) => ({
+      key: `vibe:${vibe}`,
+      label: vibe.replaceAll('_', ' '),
+    })),
+  ];
+
+  const updateSearch = useCallback((value: string) => setSearchText(value), []);
+  const commitSearch = useCallback(
+    (value: string) => filterState.setFilter('q', value.trim().slice(0, 80)),
+    [filterState.setFilter],
+  );
+
+  const removeChip = (key: string) => {
+    if (key === 'q') filterState.setFilter('q', '');
+    if (key === 'categorySlug') filterState.setFilter('categorySlug', undefined);
+    if (key === 'dateWindow') {
+      filterState.applyFilters({
+        ...filters,
+        dateWindow: 'any',
+        fromDate: undefined,
+        toDate: undefined,
+      });
+    }
+    if (key === 'radiusKm') filterState.setFilter('radiusKm', 'city');
+    if (key === 'costType') filterState.setFilter('costType', 'all');
+    if (key === 'matchInterests') filterState.setFilter('matchInterests', false);
+    if (key.startsWith('vibe:')) {
+      const vibe = key.slice('vibe:'.length);
+      filterState.setFilter(
+        'vibe',
+        filters.vibe.filter((tag) => tag !== vibe),
+      );
+    }
+  };
+
+  const toggleToday = () => {
+    filterState.applyFilters({
+      ...filters,
+      dateWindow: filters.dateWindow === 'today' ? 'any' : 'today',
+      fromDate: undefined,
+      toDate: undefined,
+    });
+  };
+  const toggleFree = () =>
+    filterState.setFilter('costType', filters.costType === 'free' ? 'all' : 'free');
+  const toggleCategory = (slug?: string) =>
+    filterState.setFilter('categorySlug', filters.categorySlug === slug ? undefined : slug);
+  const selectViewMode = useCallback(
+    (mode: ExploreViewMode) => {
+      if (mode === 'map') setMapActivated(true);
+      filterState.setViewMode(mode);
+    },
+    [filterState.setViewMode],
+  );
+
+  const openActivity = useCallback(
+    (id: string) => router.push(`/activities/${id}` as Href),
+    [router],
+  );
+  const startPlan = () => router.push(createDraftHref(filters.q, filters.categorySlug));
+  const retry = () => {
+    if (!isOffline) void query.refetch();
+  };
+  const loadMore = () => {
+    if (!isOffline && query.hasNextPage && !query.isFetchingNextPage) {
+      void query.fetchNextPage();
+    }
+  };
+
+  const renderItem = useCallback<ListRenderItem<ActivitySummary>>(
+    ({ item }) => (
+      <ActivityCard
+        activity={item}
+        variant="ExploreResultCard"
+        onPress={() => openActivity(item.id)}
+        onToggleSave={() => savedMutation.toggle(item)}
+        isSaving={savedMutation.isSaving(item.id)}
+        style={styles.activityCard}
+        testID={`explore-result-${item.id}`}
+      />
+    ),
+    [openActivity, savedMutation],
+  );
+
+  const listHeader = (
+    <View style={styles.resultsHeader}>
+      <Text
+        accessibilityLiveRegion="polite"
+        style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurfaceVariant }]}
+        testID="explore-result-count"
+      >
+        {query.isLoading
+          ? 'Finding plans…'
+          : `${items.length} ${items.length === 1 ? 'plan' : 'plans'} loaded`}
+      </Text>
+    </View>
+  );
+
+  const listEmpty = () => {
+    if (query.isLoading || (query.isPending && !isOffline)) {
+      return <SkeletonLoader variant="card" count={5} testID="explore-skeleton" />;
+    }
+    if (query.isPending && isOffline) {
+      return (
+        <EmptyState
+          title="You're offline"
+          message="Reconnect to load Explore plans. Your search and filters are still here."
+          illustration="empty_offline"
+          testID="explore-offline-empty"
+        />
+      );
+    }
+    if (query.isError) {
+      return (
+        <EmptyState
+          title={isOffline ? 'No saved Explore results yet' : 'Explore could not load'}
+          message={
+            isOffline
+              ? 'Reconnect to search Pune plans. Your search and filters are still here.'
+              : 'We could not load plans for this search. Your search and filters are still here.'
+          }
+          illustration={isOffline ? 'empty_offline' : 'empty_search'}
+          primaryActionLabel={isOffline ? undefined : 'Retry'}
+          onPrimaryAction={isOffline ? undefined : retry}
+          testID="explore-load-error"
+        />
+      );
+    }
+    return (
+      <EmptyState
+        title={filters.q ? `No plans match “${filters.q}”` : 'No plans match these filters'}
+        message="Try removing a filter or start this plan yourself."
+        illustration="empty_search"
+        primaryActionLabel="Clear all filters"
+        onPrimaryAction={filterState.resetFilters}
+        secondaryActionLabel="Start this plan yourself"
+        onSecondaryAction={startPlan}
+        testID="explore-empty-results"
+      />
+    );
+  };
+
+  const communityFooter = (
+    <Pressable
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel="Explore Pune communities"
+      onPress={() => router.push('/communities' as Href)}
+      style={({ pressed }) => [
+        styles.communityBanner,
+        {
+          borderColor: colors.outlineVariant,
+          borderRadius: radii.xl,
+          backgroundColor: colors.surfaceContainerLow,
+        },
+        pressed && styles.pressed,
+      ]}
+      testID="explore-communities-banner"
+    >
+      <View style={[styles.communityIcon, { backgroundColor: colors.secondaryContainer }]}>
+        <AppIcon name="groups" size={20} color={colors.onSecondaryContainer} />
+      </View>
+      <View style={styles.communityCopy}>
+        <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
+          Looking for recurring hobby groups?
+        </Text>
+        <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+          Browse Pune Communities
+        </Text>
+      </View>
+      <AppIcon name="arrow_forward" size={18} color={colors.primary} />
+    </Pressable>
+  );
+
+  const sortTitle = filters.sort === 'recommended' ? 'Sort' : SORT_LABELS[filters.sort];
+
+  return (
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <View
+        style={[
+          styles.stickyHeader,
+          {
+            paddingTop: insets.top + 8,
+            backgroundColor: colors.surfaceContainerLowest,
+            borderBottomColor: colors.outlineVariant,
+          },
+        ]}
+      >
+        <View style={styles.titleRow}>
+          <Text
+            accessibilityRole="header"
+            style={[
+              getTextStyle('headline-sm', fontsLoaded),
+              styles.title,
+              { color: colors.onSurface },
+            ]}
+          >
+            Explore Pune
+          </Text>
+          <SegmentedTabPills
+            items={VIEW_ITEMS}
+            selectedKey={filterState.viewMode}
+            onSelect={selectViewMode}
+            fullWidth={false}
+            style={styles.viewToggle}
+            testID="explore-view-toggle"
+          />
+        </View>
+        <SearchBar
+          value={searchText}
+          onChangeText={updateSearch}
+          onDebouncedChange={commitSearch}
+          debounceMs={300}
+          onSubmit={commitSearch}
+          placeholder="Search plans, cafes, Baner..."
+          accessibilityLabel="Search Pune plans"
+          testID="explore-search"
+        />
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.quickFilters}
+        style={[
+          styles.quickFilterBar,
+          {
+            backgroundColor: colors.surfaceContainerLowest,
+            borderBottomColor: colors.outlineVariant,
+          },
+        ]}
+        testID="explore-quick-filters"
+      >
+        <FilterChip
+          label={`Filters (${activeFilterCount})`}
+          selected={activeFilterCount > 0}
+          iconName="tune"
+          onPress={() => setFilterSheetVisible(true)}
+          testID="explore-open-filters"
+        />
+        <FilterChip
+          label={sortTitle}
+          selected={filters.sort !== 'recommended'}
+          iconName="swap_vert"
+          onPress={() => setSortSheetVisible(true)}
+          testID="explore-open-sort"
+        />
+        <FilterChip label="Today" selected={filters.dateWindow === 'today'} onPress={toggleToday} />
+        <FilterChip label="Free" selected={filters.costType === 'free'} onPress={toggleFree} />
+        <FilterChip
+          label="All"
+          selected={!filters.categorySlug}
+          onPress={() => toggleCategory(undefined)}
+          testID="explore-category-all"
+        />
+        {CATEGORY_QUICK_FILTERS.map((category) => (
+          <FilterChip
+            key={category.slug}
+            label={category.label}
+            selected={filters.categorySlug === category.slug}
+            onPress={() => toggleCategory(category.slug)}
+            testID={`explore-category-${category.slug}`}
+          />
+        ))}
+      </ScrollView>
+
+      {activeChips.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.activeChips}
+          style={[styles.activeChipBar, { backgroundColor: colors.surfaceContainerLowest }]}
+          testID="explore-active-filters"
+        >
+          {activeChips.map((chip) => (
+            <Pressable
+              key={chip.key}
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${chip.label} filter`}
+              onPress={() => removeChip(chip.key)}
+              style={({ pressed }) => [
+                styles.activeChip,
+                { borderRadius: radii.full, backgroundColor: colors.secondaryContainer },
+                pressed && styles.pressed,
+              ]}
+              testID={`explore-remove-${chip.key.replace(':', '-')}`}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  getTextStyle('label-md', fontsLoaded),
+                  { color: colors.onSecondaryContainer },
+                ]}
+              >
+                {chip.label}
+              </Text>
+              <AppIcon name="close" size={15} color={colors.onSecondaryContainer} />
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+
+      {query.isError && query.data ? (
+        <View
+          accessibilityRole="alert"
+          style={[styles.errorBanner, { backgroundColor: colors.errorContainer }]}
+          testID="explore-refresh-error"
+        >
+          <Text
+            style={[
+              getTextStyle('body-sm', fontsLoaded),
+              styles.errorText,
+              { color: colors.onErrorContainer },
+            ]}
+          >
+            Couldn’t refresh these results. Your current plans are still shown.
+          </Text>
+          <Button label="Retry" compact variant="tertiary" onPress={retry} />
+        </View>
+      ) : null}
+
+      <FlatList
+        ref={listRef}
+        data={items}
+        renderItem={renderItem}
+        keyExtractor={(item) => item.id}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        ListFooterComponent={
+          <View style={styles.listFooter}>
+            {query.isFetchingNextPage ? (
+              <View style={styles.paginationLoading} testID="explore-pagination-loading">
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text
+                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                >
+                  Loading more plans
+                </Text>
+              </View>
+            ) : null}
+            {communityFooter}
+          </View>
+        }
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        contentContainerStyle={[
+          styles.listContent,
+          items.length === 0 && styles.emptyListContent,
+          { paddingBottom: 104 },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={query.isRefetching && !query.isError && !isOffline}
+            onRefresh={() => {
+              if (!isOffline) void query.refetch();
+            }}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.45}
+        initialNumToRender={6}
+        windowSize={7}
+        showsVerticalScrollIndicator={false}
+        testID="explore-results-list"
+        style={[styles.list, filterState.viewMode === 'map' && styles.hiddenList]}
+      />
+
+      {mapActivated ? (
+        <View
+          pointerEvents={filterState.viewMode === 'map' ? 'auto' : 'none'}
+          style={[
+            styles.mapViewport,
+            filterState.viewMode === 'map' ? styles.mapVisible : styles.hiddenMap,
+          ]}
+          testID="explore-map-container"
+        >
+          <Suspense
+            fallback={
+              <View style={[styles.mapLoading, { backgroundColor: colors.background }]}>
+                <ActivityIndicator color={colors.primary} />
+                <Text
+                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                >
+                  Preparing the Pune map
+                </Text>
+              </View>
+            }
+          >
+            <LazyExploreMapView
+              filters={filters}
+              isActive={filterState.viewMode === 'map'}
+              onSwitchToList={() => filterState.setViewMode('list')}
+            />
+          </Suspense>
+        </View>
+      ) : null}
+
+      <FilterBottomSheet
+        visible={filterSheetVisible}
+        filters={filters}
+        onClose={() => setFilterSheetVisible(false)}
+        onApply={filterState.applyFilters}
+      />
+      <SortBottomSheet
+        visible={sortSheetVisible}
+        selectedSort={filters.sort}
+        onSelect={(sort) => filterState.setFilter('sort', sort)}
+        onClose={() => setSortSheetVisible(false)}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  stickyHeader: {
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    gap: 12,
+  },
+  titleRow: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  title: {
+    flex: 1,
+    flexShrink: 1,
+  },
+  viewToggle: {
+    minWidth: 145,
+  },
+  quickFilterBar: {
+    flexGrow: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: '#C4C5D7',
+  },
+  quickFilters: {
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  activeChipBar: {
+    flexGrow: 0,
+  },
+  activeChips: {
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 2,
+  },
+  activeChip: {
+    minHeight: 36,
+    maxWidth: 240,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  errorBanner: {
+    minHeight: 52,
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingLeft: 12,
+    paddingRight: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  errorText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  list: {
+    flex: 1,
+  },
+  hiddenList: {
+    display: 'none',
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  emptyListContent: {
+    flexGrow: 1,
+  },
+  resultsHeader: {
+    paddingBottom: 12,
+  },
+  activityCard: {
+    width: '100%',
+  },
+  separator: {
+    height: 12,
+  },
+  listFooter: {
+    paddingTop: 20,
+    gap: 20,
+  },
+  paginationLoading: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  communityBanner: {
+    minHeight: 84,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  communityIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  communityCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  mapViewport: {
+    flex: 1,
+  },
+  mapVisible: {
+    display: 'flex',
+  },
+  hiddenMap: {
+    display: 'none',
+  },
+  mapLoading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  pressed: {
+    opacity: 0.82,
+  },
+});

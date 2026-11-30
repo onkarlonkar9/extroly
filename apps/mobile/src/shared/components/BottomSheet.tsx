@@ -58,7 +58,7 @@ export function BottomSheet({
       toValue: 0,
       duration,
       easing: motion.easing.surfaceEnter,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
     }).start();
   }, [visible, motion, translateY]);
 

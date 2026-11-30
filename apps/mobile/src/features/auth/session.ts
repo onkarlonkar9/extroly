@@ -8,6 +8,7 @@ import {
 } from '../../shared/api/tokenStorage';
 import { ApiClientError, CLIENT_ERROR_CODES, isApiClientError } from '../../shared/api/types';
 import { useAuthStore } from './store/authStore';
+import { usePushTokenStore } from '../notifications/store/pushTokenStore';
 
 /** Cold-start budget before the splash gives way to a Retry screen. */
 export const BOOTSTRAP_TIMEOUT_MS = 10_000;
@@ -16,6 +17,7 @@ export const BOOTSTRAP_TIMEOUT_MS = 10_000;
 export async function clearLocalSession(options: { expired?: boolean } = {}): Promise<void> {
   await deleteRefreshToken();
   await clearQueryCache();
+  usePushTokenStore.getState().clearExpoToken();
   useAuthStore.getState().resetSession({ expired: options.expired === true });
 }
 
@@ -27,6 +29,14 @@ export const sessionBridge: SessionBridge = {
     useAuthStore.getState().setAccessToken(tokens.accessToken);
   },
   onSessionExpired: (reason) => clearLocalSession({ expired: reason === 'refresh_rejected' }),
+  onAccountSuspended: async () => {
+    await clearLocalSession();
+    useAuthStore
+      .getState()
+      .setAccountStandingNotice(
+        'Your account is suspended. You can’t use EXTROLY while this restriction is active. Contact support if you think this is a mistake.',
+      );
+  },
 };
 
 registerSessionBridge(sessionBridge);

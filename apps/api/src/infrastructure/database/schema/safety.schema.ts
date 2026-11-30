@@ -8,8 +8,10 @@ import type {
   ReportStatus,
   ReportTargetType,
 } from '@extroly/contracts';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
+  index,
   jsonb,
   pgTable,
   primaryKey,
@@ -28,8 +30,8 @@ export const notifications = pgTable('notifications', {
   id: uuid('id').primaryKey().defaultRandom(),
   recipientUserId: uuid('recipient_user_id')
     .notNull()
-    .references(() => users.id),
-  actorUserId: uuid('actor_user_id').references(() => users.id),
+    .references(() => users.id, { onDelete: 'cascade' }),
+  actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
   category: varchar('category', { length: 20 }).$type<NotificationCategory>().notNull(),
   type: varchar('type', { length: 40 }).notNull(),
   title: varchar('title', { length: 100 }).notNull(),
@@ -44,7 +46,7 @@ export const notifications = pgTable('notifications', {
 export const notificationPreferences = pgTable('notification_preferences', {
   userId: uuid('user_id')
     .primaryKey()
-    .references(() => users.id),
+    .references(() => users.id, { onDelete: 'cascade' }),
   pushReminders: boolean('push_reminders').notNull().default(true),
   pushJoinUpdates: boolean('push_join_updates').notNull().default(true),
   pushChatMessages: boolean('push_chat_messages').notNull().default(true),
@@ -58,17 +60,44 @@ export const notificationPreferences = pgTable('notification_preferences', {
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
 });
 
-export const pushTokens = pgTable('push_tokens', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  userId: uuid('user_id')
-    .notNull()
-    .references(() => users.id),
-  token: varchar('token', { length: 255 }).notNull(),
-  platform: varchar('platform', { length: 12 }).$type<PushPlatform>().notNull(),
-  isActive: boolean('is_active').notNull().default(true),
-  lastUsedAt: timestamptz('last_used_at').notNull().defaultNow(),
-  createdAt: timestamptz('created_at').notNull().defaultNow(),
-});
+export const pushTokens = pgTable(
+  'push_tokens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    token: varchar('token', { length: 255 }).notNull().unique('uq_push_tokens_token'),
+    platform: varchar('platform', { length: 12 }).$type<PushPlatform>().notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    lastUsedAt: timestamptz('last_used_at').notNull().defaultNow(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('idx_push_user_active')
+      .on(table.userId)
+      .where(sql`${table.isActive} = TRUE`),
+  ],
+);
+
+/** Pending Expo ticket receipts let the service disable tokens rejected by APNs/FCM. */
+export const expoPushReceipts = pgTable(
+  'expo_push_receipts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ticketId: varchar('ticket_id', { length: 64 }).notNull().unique('uq_expo_push_receipts_ticket'),
+    pushTokenId: uuid('push_token_id')
+      .notNull()
+      .references(() => pushTokens.id, { onDelete: 'cascade' }),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    processedAt: timestamptz('processed_at'),
+  },
+  (table) => [
+    index('idx_expo_push_receipts_pending')
+      .on(table.createdAt)
+      .where(sql`${table.processedAt} IS NULL`),
+  ],
+);
 
 export const userBlocks = pgTable(
   'user_blocks',

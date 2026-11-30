@@ -1,6 +1,12 @@
 import React from 'react';
 import { Tabs, useRouter, type Href } from 'expo-router';
 import { BottomTabBar, type CanonicalTabKey } from '../../src/shared/components/BottomTabBar';
+import { useHomeTabPressStore } from '../../src/features/home/store/homeTabPress.store';
+import { useInboxTabPressStore } from '../../src/features/messaging/store/inboxTabPress.store';
+import {
+  useConversationsQuery,
+  sumUnreadConversations,
+} from '../../src/features/messaging/hooks/useConversations';
 
 const VALID_TAB_KEYS = new Set<CanonicalTabKey>([
   'index',
@@ -19,6 +25,8 @@ const TAB_ROUTES: Record<Exclude<CanonicalTabKey, 'create-trigger'>, Href> = {
 
 export default function TabsLayout(): React.JSX.Element {
   const router = useRouter();
+  const conversationsQuery = useConversationsQuery('');
+  const inboxUnreadCount = sumUnreadConversations(conversationsQuery.data?.pages);
 
   return (
     <Tabs
@@ -33,7 +41,16 @@ export default function TabsLayout(): React.JSX.Element {
         return (
           <BottomTabBar
             activeTab={activeTab}
+            inboxUnreadCount={inboxUnreadCount}
             onSelectTab={(key) => {
+              if (key === 'index' && activeTab === 'index') {
+                useHomeTabPressStore.getState().signalRetap();
+                return;
+              }
+              if (key === 'inbox' && activeTab === 'inbox') {
+                useInboxTabPressStore.getState().signalRetap();
+                return;
+              }
               if (key === 'create-trigger') {
                 router.push('/activities/create/step-1');
                 return;

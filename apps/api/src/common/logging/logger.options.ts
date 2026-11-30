@@ -24,6 +24,20 @@ export const SENSITIVE_LOG_KEYS = [
 /** How many object levels below the root a sensitive key is redacted at. */
 const REDACT_DEPTH = 4;
 
+/** Keep useful server-side stack frames without persisting an error message that may echo input. */
+function serializeErrorWithoutMessage(error: unknown): Record<string, unknown> {
+  if (!(error instanceof Error)) {
+    return { type: typeof error };
+  }
+
+  return {
+    type: error.name,
+    stack: error.stack?.split('\n').slice(1).join('\n'),
+  };
+}
+
+const SAFE_LOG_SERIALIZERS = { err: serializeErrorWithoutMessage };
+
 function pathsForKey(key: string): string[] {
   return Array.from({ length: REDACT_DEPTH + 1 }, (_, depth) =>
     [...Array<string>(depth).fill('*'), key].join('.'),
@@ -44,6 +58,7 @@ export function buildBaseLoggerOptions(config: AppConfig): LoggerOptions {
     base: { service: 'extroly-api', env: config.NODE_ENV },
     timestamp: stdTimeFunctions.isoTime,
     redact: { paths: [...LOG_REDACT_PATHS], censor: LOG_REDACT_CENSOR },
+    serializers: SAFE_LOG_SERIALIZERS,
   };
 }
 
@@ -72,6 +87,7 @@ export function buildPinoHttpOptions(config: AppConfig): PinoHttpOptions {
       return res.statusCode >= 400 ? 'warn' : 'info';
     },
     serializers: {
+      ...SAFE_LOG_SERIALIZERS,
       req: (req: SerializedRequest) => ({
         id: req.id,
         method: req.method,

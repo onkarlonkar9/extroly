@@ -60,6 +60,12 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type QueryParamValue = string | number | boolean | null | undefined;
 
+export interface ApiPage<T> {
+  items: T[];
+  cursor: string | null;
+  hasMore: boolean;
+}
+
 export interface ApiRequestOptions {
   method?: HttpMethod;
   /** JSON-serialisable request body. */

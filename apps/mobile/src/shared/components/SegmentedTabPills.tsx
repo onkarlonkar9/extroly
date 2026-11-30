@@ -6,6 +6,7 @@ import { AppIcon, type AppIconName } from './AppIcon';
 export interface SegmentedTabItem<T extends string> {
   key: T;
   label: string;
+  accessibilityLabel?: string;
   iconName?: AppIconName;
 }
 
@@ -53,7 +54,7 @@ export function SegmentedTabPills<T extends string>({
             key={item.key}
             accessible
             accessibilityRole="tab"
-            accessibilityLabel={item.label}
+            accessibilityLabel={item.accessibilityLabel ?? item.label}
             accessibilityState={{ selected: isSelected }}
             hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }}
             onPress={() => onSelect(item.key)}

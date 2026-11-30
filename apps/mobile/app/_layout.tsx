@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useFonts } from 'expo-font';
-import { Stack, usePathname, useRouter, useSegments, type Href } from 'expo-router';
+import {
+  Stack,
+  useGlobalSearchParams,
+  usePathname,
+  useRouter,
+  useSegments,
+  type Href,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
@@ -10,17 +17,20 @@ import { resolveAuthRedirect } from '../src/features/auth/routing';
 import { bootstrapSession, clearLocalSession } from '../src/features/auth/session';
 import { useAuthStore } from '../src/features/auth/store/authStore';
 import { appQueryClient, queryPersistOptions } from '../src/shared/api/queryClient';
-import { EmptyState } from '../src/shared/components/EmptyState';
 import { OfflineStatusBanner } from '../src/shared/components/OfflineStatusBanner';
 import { RootErrorBoundary } from '../src/shared/components/RootErrorBoundary';
 import { ToastBanner } from '../src/shared/components/ToastBanner';
+import { ConfirmDialog } from '../src/shared/components/ConfirmDialog';
+import { StartupSplash } from '../src/features/auth/components/StartupSplash';
 import {
   selectIsOffline,
   startNetworkMonitoring,
   useNetworkStore,
 } from '../src/shared/store/networkStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-import { EXTROLY_FONTS, ThemeProvider, useTheme } from '../src/shared/theme';
+import { EXTROLY_FONTS, ThemeProvider } from '../src/shared/theme';
+import { usePushAndDeepLinks } from '../src/shared/hooks/usePushAndDeepLinks';
+import { PrePermissionModal } from '../src/features/notifications/components/PrePermissionModal';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
   // Ignore duplicate calls during Fast Refresh or unit tests.
@@ -36,6 +46,13 @@ function AuthRouteGate(): null {
   const setPendingDeepLinkPath = useAuthStore((state) => state.setPendingDeepLinkPath);
   const segments: readonly string[] = useSegments();
   const pathname = usePathname();
+  const { tab: rawTab } = useGlobalSearchParams<{ tab?: string | string[] }>();
+  const tab = Array.isArray(rawTab) ? rawTab[0] : rawTab;
+  const resumablePath =
+    (pathname === '/connections' && tab === 'received') ||
+    (pathname.endsWith('/participants') && tab === 'requests')
+      ? `${pathname}?tab=${tab}`
+      : pathname;
   const router = useRouter();
   const segmentKey = segments.slice(0, 2).join('/');
 
@@ -43,7 +60,7 @@ function AuthRouteGate(): null {
     const decision = resolveAuthRedirect({
       status,
       segments: segmentKey ? segmentKey.split('/') : [],
-      pathname,
+      pathname: resumablePath,
       pendingDeepLinkPath,
     });
     if (decision.stashPath) {
@@ -62,40 +79,13 @@ function AuthRouteGate(): null {
 /** Shown when a stored session could not be hydrated (offline, timeout, 5xx) instead of logging out. */
 function BootstrapRecoveryScreen(): React.JSX.Element {
   const bootstrapError = useAuthStore((state) => state.bootstrapError);
-  const { colors } = useTheme();
-  const retrying = bootstrapError === null;
-
   return (
-    <View
-      style={[styles.recovery, { backgroundColor: colors.background }]}
+    <StartupSplash
+      error={bootstrapError}
+      onRetry={() => void bootstrapSession()}
+      onSignOut={() => void clearLocalSession()}
       testID="bootstrap-recovery"
-    >
-      <EmptyState
-        illustration="empty_offline"
-        title={retrying ? 'Reconnecting…' : "Couldn't reach EXTROLY"}
-        message={
-          retrying
-            ? 'Restoring your session.'
-            : (bootstrapError?.message ?? 'Check your connection and try again.')
-        }
-        primaryActionLabel={retrying ? undefined : 'Retry'}
-        onPrimaryAction={
-          retrying
-            ? undefined
-            : () => {
-                void bootstrapSession();
-              }
-        }
-        secondaryActionLabel={retrying ? undefined : 'Sign out'}
-        onSecondaryAction={
-          retrying
-            ? undefined
-            : () => {
-                void clearLocalSession();
-              }
-        }
-      />
-    </View>
+    />
   );
 }
 
@@ -147,13 +137,40 @@ function SessionExpiredNotice(): null {
   return null;
 }
 
+function AccountStandingNotice(): React.JSX.Element | null {
+  const notice = useAuthStore((state) => state.accountStandingNotice);
+  const setNotice = useAuthStore((state) => state.setAccountStandingNotice);
+  if (!notice) return null;
+  return (
+    <ConfirmDialog
+      visible
+      title="Account suspended"
+      message={notice}
+      confirmLabel="Understood"
+      onConfirm={() => setNotice(null)}
+      onCancel={() => setNotice(null)}
+      testID="account-suspended-dialog"
+    />
+  );
+}
+
+function RootNotificationBridge(): React.JSX.Element {
+  const { promptVisible, enabling, enablePush, dismissPrompt } = usePushAndDeepLinks();
+  return (
+    <PrePermissionModal
+      visible={promptVisible}
+      loading={enabling}
+      onEnable={() => void enablePush()}
+      onDismiss={dismissPrompt}
+    />
+  );
+}
+
 export default function RootLayout(): React.JSX.Element | null {
   const [fontsLoaded, fontError] = useFonts(EXTROLY_FONTS);
   const status = useAuthStore((state) => state.status);
-  const bootstrapError = useAuthStore((state) => state.bootstrapError);
   const [splashHidden, setSplashHidden] = useState(false);
   const fontsReady = fontsLoaded || Boolean(fontError);
-  const sessionResolved = status !== 'bootstrapping' || bootstrapError !== null;
 
   useEffect(() => {
     // Tests and returning sessions may preset a resolved status; only cold starts hydrate.
@@ -165,17 +182,31 @@ export default function RootLayout(): React.JSX.Element | null {
   useEffect(() => startNetworkMonitoring(), []);
 
   useEffect(() => {
-    if (fontsReady && sessionResolved && !splashHidden) {
+    if (fontsReady && !splashHidden) {
       setSplashHidden(true);
       SplashScreen.hideAsync().catch(() => {
         // Ignore splash dismissal race in headless/test runs.
       });
     }
-  }, [fontsReady, sessionResolved, splashHidden]);
+  }, [fontsReady, splashHidden]);
 
-  // Keep the native splash up until fonts load and the first session check settles.
-  if (!fontsReady || (!splashHidden && !sessionResolved)) {
+  // Keep the native splash up until fonts load. The branded React splash stays visible while
+  // SecureStore and `/auth/me` are checked.
+  if (!fontsReady) {
     return null;
+  }
+
+  if (status === 'bootstrapping') {
+    return (
+      <RootErrorBoundary>
+        <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
+          <SafeAreaProvider>
+            <StatusBar style="light" />
+            <BootstrapRecoveryScreen />
+          </SafeAreaProvider>
+        </ThemeProvider>
+      </RootErrorBoundary>
+    );
   }
 
   return (
@@ -184,28 +215,43 @@ export default function RootLayout(): React.JSX.Element | null {
         <SafeAreaProvider>
           <PersistQueryClientProvider client={appQueryClient} persistOptions={queryPersistOptions}>
             <StatusBar style="dark" />
-            {status === 'bootstrapping' ? (
-              <BootstrapRecoveryScreen />
-            ) : (
-              <>
-                <AuthRouteGate />
-                <Stack screenOptions={{ headerShown: false }}>
-                  <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                  <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-                  <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
-                  <Stack.Screen name="activities/[id]/index" options={{ headerShown: false }} />
-                  <Stack.Screen
-                    name="activities/create"
-                    options={{ headerShown: false, presentation: 'modal' }}
-                  />
-                  <Stack.Screen name="chat/[threadId]" options={{ headerShown: false }} />
-                  <Stack.Screen name="communities/index" options={{ headerShown: false }} />
-                  <Stack.Screen name="safety/index" options={{ headerShown: false }} />
-                  <Stack.Screen name="settings/index" options={{ headerShown: false }} />
-                </Stack>
-              </>
-            )}
+            <AuthRouteGate />
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+              <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
+              <Stack.Screen name="activities/[id]/index" options={{ headerShown: false }} />
+              <Stack.Screen name="activities/[id]/edit" options={{ headerShown: false }} />
+              <Stack.Screen name="activities/[id]/participants" options={{ headerShown: false }} />
+              <Stack.Screen name="activities/[id]/recap" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="activities/create"
+                options={{ headerShown: false, presentation: 'modal' }}
+              />
+              <Stack.Screen
+                name="chat/new"
+                options={{ headerShown: false, presentation: 'modal' }}
+              />
+              <Stack.Screen name="chat/[threadId]" options={{ headerShown: false }} />
+              <Stack.Screen name="people/[userId]" options={{ headerShown: false }} />
+              <Stack.Screen name="connections/index" options={{ headerShown: false }} />
+              <Stack.Screen name="communities/index" options={{ headerShown: false }} />
+              <Stack.Screen name="communities/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="safety/index" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/index" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/notifications" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/privacy" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/change-password" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/delete-account" options={{ headerShown: false }} />
+              <Stack.Screen name="notifications/index" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="notifications/reminder/[activityId]"
+                options={{ headerShown: false }}
+              />
+            </Stack>
             <SessionExpiredNotice />
+            <AccountStandingNotice />
+            <RootNotificationBridge />
             <GlobalOfflineBanner />
             <GlobalToast />
           </PersistQueryClientProvider>
@@ -216,11 +262,6 @@ export default function RootLayout(): React.JSX.Element | null {
 }
 
 const styles = StyleSheet.create({
-  recovery: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
   offlineOverlay: {
     position: 'absolute',
     left: 0,

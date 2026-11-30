@@ -13,6 +13,7 @@ export interface PickerFieldProps {
   warningMessage?: string | null;
   disabled?: boolean;
   monospaceValue?: boolean;
+  accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -30,6 +31,7 @@ export function PickerField({
   warningMessage,
   disabled = false,
   monospaceValue = false,
+  accessibilityHint,
   style,
   testID,
 }: PickerFieldProps): React.JSX.Element {
@@ -62,6 +64,7 @@ export function PickerField({
         accessible
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${hasValue ? value : placeholder}`}
+        accessibilityHint={accessibilityHint}
         accessibilityState={{ disabled }}
         disabled={disabled}
         onPress={disabled ? undefined : onPress}

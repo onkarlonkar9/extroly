@@ -9,6 +9,7 @@ import {
   ApiClientError,
   CLIENT_ERROR_CODES,
   isApiClientError,
+  type ApiPage,
   type ApiClientErrorCode,
   type ApiRequestOptions,
   type QueryParamValue,
@@ -39,6 +40,8 @@ export interface SessionBridge {
   onTokensRefreshed(tokens: TokenPairResponse): Promise<void>;
   /** Refresh is impossible or was rejected: wipe the local session. */
   onSessionExpired(reason: SessionExpiryReason): Promise<void>;
+  /** A suspension is an account lockout, not a transient token-expiry message. */
+  onAccountSuspended?(): Promise<void>;
 }
 
 export interface ApiClientConfig {
@@ -54,6 +57,7 @@ type BodylessOptions = Omit<ApiRequestOptions, 'method' | 'body'>;
 export interface ApiClient {
   request<T>(path: string, options?: ApiRequestOptions): Promise<T>;
   get<T>(path: string, options?: BodylessOptions): Promise<T>;
+  getPage<T>(path: string, options?: BodylessOptions): Promise<ApiPage<T>>;
   post<T>(path: string, body?: unknown, options?: BodylessOptions): Promise<T>;
   put<T>(path: string, body?: unknown, options?: BodylessOptions): Promise<T>;
   patch<T>(path: string, body?: unknown, options?: BodylessOptions): Promise<T>;
@@ -185,6 +189,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     path: string,
     options: ApiRequestOptions,
     accessToken: string | null,
+    includeMeta = false,
   ): Promise<T> {
     const requestId = nextRequestId();
     const url = buildUrl(baseUrl, path, options.query);
@@ -252,6 +257,9 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     if (!response.ok) {
       const retryAfterSec = parseRetryAfter(response.headers.get('retry-after'));
       if (isErrorEnvelope(payload)) {
+        if (payload.error.code === 'ACCOUNT_SUSPENDED') {
+          await config.session.onAccountSuspended?.();
+        }
         throw new ApiClientError({
           status: response.status,
           code: payload.error.code,
@@ -274,7 +282,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       return undefined as T;
     }
     if (isSuccessEnvelope(payload)) {
-      return payload.data as T;
+      return (includeMeta ? payload : payload.data) as T;
     }
     throw new ApiClientError({
       status: response.status,
@@ -346,12 +354,16 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     return refreshInFlight;
   }
 
-  async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  async function request<T>(
+    path: string,
+    options: ApiRequestOptions = {},
+    includeMeta = false,
+  ): Promise<T> {
     const useAuth = options.auth !== false;
     const tokenUsed = useAuth ? config.session.getAccessToken() : null;
 
     try {
-      return await send<T>(path, options, tokenUsed);
+      return await send<T>(path, options, tokenUsed, includeMeta);
     } catch (error) {
       if (!useAuth || !isRefreshableAuthFailure(error)) {
         throw error;
@@ -362,13 +374,25 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       const replayToken =
         currentToken && currentToken !== tokenUsed ? currentToken : await refreshSession();
       // Exactly one replay per request; a second 401 is returned to the caller.
-      return send<T>(path, options, replayToken);
+      return send<T>(path, options, replayToken, includeMeta);
     }
   }
 
   return {
     request,
     get: (path, options) => request(path, { ...options, method: 'GET' }),
+    getPage: async <T>(path: string, options?: BodylessOptions): Promise<ApiPage<T>> => {
+      const response = await request<ApiSuccessResponse<T[]>>(
+        path,
+        { ...options, method: 'GET' },
+        true,
+      );
+      return {
+        items: response.data,
+        cursor: response.meta.cursor ?? null,
+        hasMore: response.meta.hasMore === true,
+      };
+    },
     post: (path, body, options) => request(path, { ...options, method: 'POST', body }),
     put: (path, body, options) => request(path, { ...options, method: 'PUT', body }),
     patch: (path, body, options) => request(path, { ...options, method: 'PATCH', body }),
@@ -399,5 +423,6 @@ export const apiClient: ApiClient = createApiClient({
     getRefreshToken: () => activeBridge.getRefreshToken(),
     onTokensRefreshed: (tokens) => activeBridge.onTokensRefreshed(tokens),
     onSessionExpired: (reason) => activeBridge.onSessionExpired(reason),
+    onAccountSuspended: async () => activeBridge.onAccountSuspended?.(),
   },
 });

@@ -28,6 +28,8 @@ import {
 
 export interface ActivityBoundsOptions {
   isSeedAdmin?: boolean;
+  /** The API maps these business rules to domain errors after authorization checks. */
+  deferVenueAndScheduleValidation?: boolean;
   now?: () => Date;
 }
 
@@ -123,6 +125,7 @@ export function validateActivityScheduleBounds(
  */
 export function createActivityBoundsSchema(options: ActivityBoundsOptions = {}) {
   const { isSeedAdmin = false, now = () => new Date() } = options;
+  const deferVenueAndScheduleValidation = options.deferVenueAndScheduleValidation ?? false;
   const maxCap = isSeedAdmin
     ? VALIDATION_LIMITS.ACTIVITY_CAPACITY_ADMIN_MAX
     : VALIDATION_LIMITS.ACTIVITY_CAPACITY_PEER_MAX;
@@ -196,19 +199,23 @@ export function createActivityBoundsSchema(options: ActivityBoundsOptions = {}) 
       communityId: UuidSchema.nullable().optional(),
     })
     .superRefine((data, ctx) => {
-      for (const field of RESIDENTIAL_CHECK_FIELDS) {
-        const value = data[field];
-        if (typeof value === 'string' && value.length > 0 && containsResidentialKeywords(value)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: [field],
-            message:
-              'RESIDENTIAL_VENUE_DETECTED: Private homes, flats, or PGs are not permitted. Choose a public cafe, park, or venue.',
-          });
+      if (!deferVenueAndScheduleValidation) {
+        for (const field of RESIDENTIAL_CHECK_FIELDS) {
+          const value = data[field];
+          if (typeof value === 'string' && value.length > 0 && containsResidentialKeywords(value)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: [field],
+              message:
+                'RESIDENTIAL_VENUE_DETECTED: Private homes, flats, or PGs are not permitted. Choose a public cafe, park, or venue.',
+            });
+          }
         }
       }
 
-      validateActivityScheduleBounds(data.startTime, data.endTime, now(), ctx);
+      if (!deferVenueAndScheduleValidation) {
+        validateActivityScheduleBounds(data.startTime, data.endTime, now(), ctx);
+      }
 
       if (data.costType === 'SHARED_VENUE') {
         const hasAmount = data.costAmountInr !== null && data.costAmountInr !== undefined;
@@ -232,7 +239,71 @@ export function createActivityBoundsSchema(options: ActivityBoundsOptions = {}) 
 
 export const CreateActivityBoundsSchema = createActivityBoundsSchema();
 export const CommunityAdminCreateActivitySchema = createActivityBoundsSchema({ isSeedAdmin: true });
+/** API shape: preserve field-level validation and defer safety/time decisions to domain errors. */
+export const CreateActivityWriteSchema = createActivityBoundsSchema({
+  isSeedAdmin: true,
+  deferVenueAndScheduleValidation: true,
+});
 export type CreateActivityInput = z.infer<typeof CreateActivityBoundsSchema>;
+export type CreateActivityWriteInput = z.infer<typeof CreateActivityWriteSchema>;
+
+/** Partial activity edit. Authorization and merged location/schedule rules run in the service. */
+export const UpdateActivitySchema = z
+  .object({
+    title: sanitizedTextSchema({ min: 5, max: 70, label: 'Activity title' }).optional(),
+    categoryId: UuidSchema.optional(),
+    description: sanitizedTextSchema({
+      min: 20,
+      max: 800,
+      multiline: true,
+      label: 'Description',
+    }).optional(),
+    guidelines: sanitizedTextSchema({ max: 300, multiline: true, label: 'Guidelines' })
+      .nullable()
+      .optional(),
+    joinRule: z.enum(JOIN_RULES).optional(),
+    startTime: z.string().datetime({ offset: true }).optional(),
+    endTime: z.string().datetime({ offset: true }).optional(),
+    neighborhoodId: UuidSchema.optional(),
+    venueName: sanitizedTextSchema({ min: 3, max: 100, label: 'Venue name' }).optional(),
+    venueAddress: sanitizedTextSchema({ min: 5, max: 200, label: 'Venue address' }).optional(),
+    lat: PuneLatSchema.optional(),
+    lng: PuneLngSchema.optional(),
+    meetingPointInstructions: sanitizedTextSchema({
+      max: 160,
+      label: 'Meeting point instructions',
+    })
+      .nullable()
+      .optional(),
+    isPublicVenueConfirmed: z.literal(true).optional(),
+    maxParticipants: z.number().int().min(2).max(50).optional(),
+    skillLevel: z.enum(SKILL_LEVELS).optional(),
+    costType: z.enum(COST_TYPES).optional(),
+    costAmountInr: z.number().int().min(1).max(10_000).nullable().optional(),
+    costNote: sanitizedTextSchema({ max: 80, label: 'Cost note' }).nullable().optional(),
+    vibeTags: z.array(z.enum(ACTIVITY_VIBE_TAGS)).max(ACTIVITY_VIBE_TAGS.length).optional(),
+    coverAssetId: UuidSchema.nullable().optional(),
+    communityId: UuidSchema.nullable().optional(),
+    confirmNotifyParticipants: z.boolean().optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (Object.keys(data).every((key) => key === 'confirmNotifyParticipants')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['root'],
+        message: 'At least one activity field must be updated.',
+      });
+    }
+    if ((data.lat === undefined) !== (data.lng === undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [data.lat === undefined ? 'lat' : 'lng'],
+        message: 'Latitude and longitude must be updated together.',
+      });
+    }
+  });
+export type UpdateActivityInput = z.infer<typeof UpdateActivitySchema>;
 
 export const JoinActivitySchema = z.object({
   introNote: sanitizedTextSchema({
@@ -307,20 +378,47 @@ export type ExploreActivitiesQuery = z.infer<typeof ExploreActivitiesQuerySchema
 
 export const MapDiscoveryQuerySchema = z
   .object({
-    north: z.coerce.number().min(-90).max(90),
-    south: z.coerce.number().min(-90).max(90),
-    east: z.coerce.number().min(-180).max(180),
-    west: z.coerce.number().min(-180).max(180),
-    zoom: z.coerce.number().min(8).max(20).default(13),
+    north: z.coerce.number().min(18).max(19),
+    south: z.coerce.number().min(18).max(19),
+    east: z.coerce.number().min(73).max(74.5),
+    west: z.coerce.number().min(73).max(74.5),
+    zoom: z.coerce.number().min(0).max(22).default(13),
     q: sanitizedTextSchema({
       max: VALIDATION_LIMITS.SEARCH_QUERY_MAX,
       label: 'Search query',
     }).optional(),
     categorySlug: z.string().trim().min(1).max(40).optional(),
+    neighborhoodId: UuidSchema.optional(),
     dateWindow: z.enum(EXPLORE_DATE_WINDOWS).default('any'),
+    fromDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    toDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
     costType: z.enum(EXPLORE_COST_FILTERS).default('all'),
-    vibe: z.string().trim().max(120).optional(),
+    vibe: z.preprocess(
+      (value) => {
+        if (typeof value === 'string') {
+          return value
+            .split(',')
+            .map((tag) => tag.trim())
+            .filter(Boolean);
+        }
+        return value;
+      },
+      z.array(z.enum(ACTIVITY_VIBE_TAGS)).max(ACTIVITY_VIBE_TAGS.length).default([]),
+    ),
+    matchInterests: z.preprocess((value) => {
+      if (value === 'true') return true;
+      if (value === 'false') return false;
+      return value;
+    }, z.boolean().default(false)),
+    joinRule: z.enum(EXPLORE_JOIN_RULE_FILTERS).default('all'),
   })
+  .strict()
   .superRefine((bbox, ctx) => {
     if (bbox.north <= bbox.south || bbox.north - bbox.south > 2) {
       ctx.addIssue({
@@ -335,6 +433,29 @@ export const MapDiscoveryQuerySchema = z
         path: ['east'],
         message: 'Map longitude bounds are invalid or exceed maximum 2-degree span.',
       });
+    }
+    if (bbox.dateWindow === 'custom') {
+      if (!bbox.fromDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['fromDate'],
+          message: 'fromDate is required for a custom date range.',
+        });
+      }
+      if (!bbox.toDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['toDate'],
+          message: 'toDate is required for a custom date range.',
+        });
+      }
+      if (bbox.fromDate && bbox.toDate && bbox.fromDate > bbox.toDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['fromDate'],
+          message: 'fromDate must be on or before toDate.',
+        });
+      }
     }
   });
 export type MapDiscoveryQuery = z.infer<typeof MapDiscoveryQuerySchema>;

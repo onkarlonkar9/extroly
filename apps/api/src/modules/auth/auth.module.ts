@@ -22,6 +22,6 @@ import { TokenService } from './token.service';
       useFactory: (config: AppConfig) => createEmailSender(config),
     },
   ],
-  exports: [TokenService],
+  exports: [TokenService, EMAIL_SENDER],
 })
 export class AuthModule {}

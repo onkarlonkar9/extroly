@@ -7,18 +7,32 @@ export const AUTH_ROUTES = {
   HOME: '/(tabs)',
 } as const;
 
-/** Deep-link roots that may be resumed after auth (TASK-011 §11). */
-export const DEEP_LINK_ALLOWLIST = /^\/(activities|chat|communities|connections|notifications)/;
+/** Route shapes notification and external app links may resume after auth. */
+export const DEEP_LINK_ALLOWLIST =
+  /^\/(activities|chat|communities|connections|notifications|people|safety)(\/|\?|$)/;
 
-/** Full shape accepted after the allowlist: path segments of safe characters only. */
-const SAFE_DEEP_LINK_PATH =
-  /^\/(activities|chat|communities|connections|notifications)(\/[A-Za-z0-9_-]+)*\/?$/;
+const SAFE_ID = '[A-Za-z0-9_-]+';
+const SAFE_DEEP_LINK_PATHS = [
+  /^\/activities\/?$/,
+  new RegExp(`^/activities/${SAFE_ID}$`),
+  new RegExp(`^/activities/${SAFE_ID}/(directions|recap)$`),
+  new RegExp(`^/activities/${SAFE_ID}/participants(?:\\?tab=requests)?$`),
+  new RegExp(`^/chat/${SAFE_ID}$`),
+  /^\/communities\/?$/,
+  new RegExp(`^/communities/${SAFE_ID}$`),
+  /^\/connections\/?$/,
+  /^\/connections\?tab=received$/,
+  /^\/notifications\/?$/,
+  new RegExp(`^/notifications/reminder/${SAFE_ID}$`),
+  new RegExp(`^/people/${SAFE_ID}$`),
+  /^\/safety\/?$/,
+];
 
 const MAX_DEEP_LINK_LENGTH = 200;
 
 /**
  * Return `path` if it is an in-app route we allow resuming, otherwise `null`.
- * Rejects schemes, protocol-relative URLs, traversal, query strings, and unknown roots.
+ * Rejects schemes, protocol-relative URLs, traversal, arbitrary query strings, and unknown routes.
  */
 export function sanitizeDeepLinkPath(path: unknown): string | null {
   if (typeof path !== 'string' || path.length === 0 || path.length > MAX_DEEP_LINK_LENGTH) {
@@ -27,7 +41,10 @@ export function sanitizeDeepLinkPath(path: unknown): string | null {
   if (path.includes('..') || path.includes('//') || path.includes('\\') || path.includes(':')) {
     return null;
   }
-  if (!DEEP_LINK_ALLOWLIST.test(path) || !SAFE_DEEP_LINK_PATH.test(path)) {
+  if (
+    !DEEP_LINK_ALLOWLIST.test(path) ||
+    !SAFE_DEEP_LINK_PATHS.some((pattern) => pattern.test(path))
+  ) {
     return null;
   }
   return path;

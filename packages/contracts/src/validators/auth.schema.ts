@@ -143,7 +143,9 @@ export const UpdateProfileSchema = z.object({
     max: VALIDATION_LIMITS.BIO_MAX,
     multiline: true,
     label: 'Bio',
-  }).optional(),
+  })
+    .nullable()
+    .optional(),
   avatarAssetId: UuidSchema.nullable().optional(),
   neighborhoodId: UuidSchema.optional(),
   discoveryRadiusKm: DiscoveryRadiusSchema.optional(),

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { lightColors } from '../theme/tokens';
 
@@ -20,6 +21,7 @@ export const APP_ICON_NAMES = [
   'send',
   'edit',
   'delete',
+  'logout',
   'directions',
   'help',
   'tune',
@@ -29,6 +31,8 @@ export const APP_ICON_NAMES = [
   'map',
   'list',
   'notifications',
+  'notifications_off',
+  'settings',
   'bookmark',
   'verified',
   'shield',
@@ -137,6 +141,10 @@ const ICON_GLYPHS: Record<AppIconName, IconGlyphSpec> = {
       'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4z',
     filled: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
   },
+  logout: {
+    outlined:
+      'M10 17l5-5-5-5v3H3v4h7v3zm9-14H5c-1.1 0-2 .9-2 2v4h2V5h14v14H5v-4H3v4c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z',
+  },
   directions: {
     outlined:
       'M21.71 11.29l-9-9a1 1 0 0 0-1.42 0l-9 9a1 1 0 0 0 0 1.41l9 9a1 1 0 0 0 1.42 0l9-9a1 1 0 0 0 0-1.41zM14 14.5V12h-4v3H8v-4c0-.55.45-1 1-1h5V7.5l3.5 3.5-3.5 3.5z',
@@ -175,6 +183,16 @@ const ICON_GLYPHS: Record<AppIconName, IconGlyphSpec> = {
       'M12 22c1.1 0 2-.9 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z',
     filled:
       'M12 22c1.1 0 2-.9 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
+  },
+  notifications_off: {
+    outlined:
+      'M2.1 3.51 3.51 2.1l18.38 18.38-1.41 1.41-3.25-3.25H4v-1l2-2v-5c0-2.44 1.06-4.52 2.85-5.74L2.1 3.51zM12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-.58-.08-1.13-.22-1.64l-7.75-7.75C10.73 2.21 11.35 2 12 2c.83 0 1.5.67 1.5 1.5v.68C16.36 4.92 18 7.48 18 10.55v5l2 2v1h-1.59L18 16z',
+    filled:
+      'M2.1 3.51 3.51 2.1l18.38 18.38-1.41 1.41-3.25-3.25H4v-1l2-2v-5c0-2.44 1.06-4.52 2.85-5.74L2.1 3.51zM12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-.58-.08-1.13-.22-1.64l-7.75-7.75C10.73 2.21 11.35 2 12 2c.83 0 1.5.67 1.5 1.5v.68C16.36 4.92 18 7.48 18 10.55v5l2 2v1h-1.59L18 16z',
+  },
+  settings: {
+    outlined:
+      'M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64L19.3 5.52a.5.5 0 0 0-.61-.22l-2.39.96a7.28 7.28 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.4H9.98a.49.49 0 0 0-.49.4l-.36 2.54c-.59.23-1.14.55-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.58 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.07.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.49.39 1.04.71 1.63.94l.36 2.54a.49.49 0 0 0 .49.4h3.84a.49.49 0 0 0 .49-.4l.36-2.54c.59-.23 1.14-.55 1.63-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z',
   },
   bookmark: {
     outlined: 'M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z',
@@ -306,6 +324,23 @@ export function AppIcon({
 }: AppIconProps): React.JSX.Element {
   const glyph = ICON_GLYPHS[name] ?? ICON_GLYPHS.help;
   const pathData = filled && glyph.filled ? glyph.filled : glyph.outlined;
+
+  if (Platform.OS === 'web') {
+    return React.createElement(
+      'svg',
+      {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        role: accessibilityLabel ? 'img' : undefined,
+        'aria-label': accessibilityLabel,
+        'aria-hidden': accessibilityLabel ? undefined : true,
+        'data-testid': testID ?? `app-icon-${name}`,
+      },
+      React.createElement('path', { d: pathData, fill: color }),
+    );
+  }
 
   return (
     <Svg

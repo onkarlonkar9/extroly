@@ -19,6 +19,7 @@ import type {
 } from '@extroly/contracts';
 import {
   boolean,
+  index,
   integer,
   pgTable,
   primaryKey,
@@ -198,4 +199,18 @@ export const savedActivities = pgTable(
     createdAt: timestamptz('created_at').notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.activityId] })],
+);
+
+export const activityHostCancellations = pgTable(
+  'activity_host_cancellations',
+  {
+    activityId: uuid('activity_id')
+      .primaryKey()
+      .references(() => activities.id, { onDelete: 'cascade' }),
+    hostUserId: uuid('host_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (table) => [index('idx_host_cancellations_recent').on(table.hostUserId, table.createdAt.desc())],
 );

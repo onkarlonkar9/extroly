@@ -110,6 +110,7 @@ export const CANCELLATION_REASONS = [
   'VENUE_UNAVAILABLE',
   'LOW_TURNOUT',
   'MODERATION_TAKEDOWN',
+  'HOST_ACCOUNT_DELETED',
 ] as const;
 export type CancellationReason = (typeof CANCELLATION_REASONS)[number];
 

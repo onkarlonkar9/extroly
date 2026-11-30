@@ -524,7 +524,7 @@ All five core design and architecture documents were audited side by side before
 | **Scope** | `ActivitiesService.create` (`Idempotency-Key` 5m Redis cache, `isPublicVenueConfirmed === true`, residential regex blocklist -> `422 RESIDENTIAL_VENUE_DETECTED`, Pune bounding-box check, schedule `>= +30m` & `<= +60d`, new-account `<7d` max 1 active plan, `late_cancel` restriction check, atomic `activities + HOST row + conversations + conversation_members` commit), `.update` (reject reducing `maxParticipants < joinedCount`, require `confirmNotifyParticipants: true` when editing time/venue with `joined > 1`, emit schedule update event & `SYSTEM` chat message), `.cancel` (`<4h` penalty tracking, archive chat `24h`, expire pending requests), `.deleteDraft`. |
 | **Exclusions** | Notification push dispatching (`TASK-037`), Map viewport discovery (`TASK-026`). |
 | **Mobile / Backend Files** | `apps/api/src/modules/activities/activities.service.ts`, `activities.controller.ts`, `dto/create-activity.dto.ts`, `update-activity.dto.ts`, `cancel-activity.dto.ts`. |
-| **DB / API Changes** | Mutates `activities`, `activity_participants`, `activity_join_requests`, `conversations`, `conversation_members`, `messages`, `user_profiles.late_cancel_count_30d`; adds `4` write endpoints. |
+| **DB / API Changes** | Mutates `activities`, `activity_participants`, `activity_join_requests`, `conversations`, `conversation_members`, `messages`, and `user_profiles.late_cancel_count_30d`; adds the rolling `activity_host_cancellations` ledger in migration `0007` and `4` write endpoints. |
 | **UI References** | Drives `SCR-CRT-01..05`. |
 | **Acceptance Criteria** | Publishing returns `joinedCount: 1` + valid `conversationId`; residential keyword (`"my flat in Wakad"`, `"3BHK"`) returns `422`; duplicate `Idempotency-Key` within 5m returns existing `200`/`201` without double creation; cancelling `<4h` with `>= 2` guests increments `late_cancel_count_30d`; third penalty in 30d sets `hosting_restricted_until`. |
 | **Tests** | Supertest + Postgres integration suite testing idempotency key deduplication, residential filter rejection, `joinedCount` capacity floor, `confirmNotifyParticipants` gate, and 3-strike late-cancel throttling. |
@@ -782,7 +782,7 @@ All five core design and architecture documents were audited side by side before
 | **Scope** | `NotificationsController`, `NotificationsService`, `PushDispatcherService` (Expo Push API + auto-disabling `DeviceNotRegistered` tokens + `23:00–07:00 IST` quiet hours suppression for non-urgent pings while allowing critical cancellation updates), `NotificationEventListener` (`@OnEvent` handlers for join request, approved/declined, edit/cancel, new chat push fallback for offline users, connection request/accept, new linked community activity), `ReminderSchedulerService` (`reminder_24h_sent_at`, `reminder_2h_sent_at`, `feedback_prompt_sent_at` atomic idempotency markers), transactional critical cancellation email hook. |
 | **Exclusions** | Promotional marketing blasts or digest streaks (`[Phase 2]`). |
 | **Mobile / Backend Files** | `apps/api/src/modules/notifications/*`. |
-| **DB / API Changes** | Uses `notifications`, `notification_preferences`, `push_tokens`, `activities.*_sent_at`; adds `7` REST endpoints (`BACKEND_SCHEMA_API §11.8`). |
+| **DB / API Changes** | Uses `notifications`, `notification_preferences`, `push_tokens`, `activities.*_sent_at`; adds `7` REST endpoints (`BACKEND_SCHEMA_API §11.8`) and the internal Expo receipt queue in migration `0008_expo_push_receipts.sql`. |
 | **UI References** | Powers `SCR-NOT-01`, `SCR-NOT-02`, `SCR-SET-02`. |
 | **Acceptance Criteria** | Running reminder scheduler twice at `T-2h` delivers **strictly `1` reminder per attendee** (`*_sent_at` idempotency); quiet hours (`11 PM–7 AM IST`) hold non-urgent pushes when enabled while `ACTIVITY_CANCELLED` delivers immediately; muted conversations suppress chat push pings cleanly; users see only their own notifications. |
 | **Tests** | Unit + integration suite checking quiet-hours IST timezone window math, mocked Expo Push error cleanup (`DeviceNotRegistered` -> `is_active = false`), reminder idempotency, and event listener notification row creation. |
@@ -805,7 +805,7 @@ All five core design and architecture documents were audited side by side before
 | **Tests** | RNTL tests covering category filtering, `Mark all read`, expired-target fallback, and deep-link pending redirect resume on auth completion. |
 | **Manual Verification** | Test Expo notification tap routing across foreground, background, and cold-boot states on Dev Build. |
 | **Definition of Done** | Notifications, reminders, and deep-link routing verified end-to-end. |
-| **Risks** | Deep-link loop on invalid route strings (sanitize against strict allowlist regex `/^\/(activities|chat|communities|connections|notifications)/`!). |
+| **Risks** | Deep-link loop or unintended navigation from invalid route strings; accept only explicitly supported internal paths and query parameters before routing or stashing auth redirects. |
 
 ---
 

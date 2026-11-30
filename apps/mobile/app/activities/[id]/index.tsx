@@ -1,17 +1,1038 @@
-import React from 'react';
-import { useLocalSearchParams } from 'expo-router';
-import { PlaceholderShell } from '../../../src/shared/components/PlaceholderShell';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ActivityDetail } from '../../../src/features/activities/api/activitiesApi';
+import type { ActivitySummary } from '../../../src/shared/models/activity';
+import { useToggleSaveMutation } from '../../../src/features/discovery/hooks/useToggleSaveMutation';
+import { MeetupGateCard } from '../../../src/features/activities/components/MeetupGateCard';
+import { RequestJoinSheet } from '../../../src/features/activities/components/RequestJoinSheet';
+import { SafetyChecklistSheet } from '../../../src/features/activities/components/SafetyChecklistSheet';
+import {
+  activityQueryKeys,
+  useActivityDetailQuery,
+  useActivityParticipantsQuery,
+  useJoinActivityMutation,
+  useLeaveActivityMutation,
+  useSubmitActivityFeedbackMutation,
+  useWithdrawActivityRequestMutation,
+} from '../../../src/features/activities/hooks/useActivityDetail';
+import { useOwnProfileQuery } from '../../../src/features/profile/hooks/useProfileQueries';
+import {
+  Avatar,
+  AvatarStack,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  IconButton,
+  PillBadge,
+  SkeletonLoader,
+} from '../../../src/shared/components';
+import { AppIcon } from '../../../src/shared/components/AppIcon';
+import { EditorialIllustration } from '../../../src/shared/components/EditorialIllustration';
+import { BottomSheet } from '../../../src/shared/components/BottomSheet';
+import { resolveCategoryCoverIllustration } from '../../../src/shared/assets/illustrations';
+import { isApiClientError } from '../../../src/shared/api/types';
+import { useNetworkStore } from '../../../src/shared/store/networkStore';
+import { useToastStore } from '../../../src/shared/store/toastStore';
+import { getTextStyle, useTheme } from '../../../src/shared/theme';
 
-export default function ActivityDetailScreen(): React.JSX.Element {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+type FeedbackAnswer = 'YES' | 'HOST_NO_SHOW' | 'CANCELLED_LATE';
+type InfoSheet = 'guide' | 'emergency' | null;
 
+function formatSchedule(start: string, end: string): { date: string; time: string } {
+  const startDate = new Date(start);
+  const endDate = new Date(end);
+  const date = new Intl.DateTimeFormat('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'Asia/Kolkata',
+  }).format(startDate);
+  const timeFormatter = new Intl.DateTimeFormat('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  });
+  return { date, time: `${timeFormatter.format(startDate)} – ${timeFormatter.format(endDate)}` };
+}
+
+function isUnavailableError(error: unknown): boolean {
   return (
-    <PlaceholderShell
-      screenId="SCR-ACT-01"
-      title={`Activity Detail (${id ?? 'plan'})`}
-      subtitle="Focused detail screen pushed above the tab bar (bottom bar hidden)."
-      showBack
-      actions={[{ label: 'Report Plan / Safety', href: '/safety' }]}
-    />
+    isApiClientError(error) &&
+    (error.status === 403 ||
+      error.status === 404 ||
+      error.code === 'ACTIVITY_UNAVAILABLE' ||
+      error.code === 'NOT_FOUND')
   );
 }
+
+function StatusBanner({
+  label,
+  tone,
+}: {
+  label: string;
+  tone: 'success' | 'warning' | 'error';
+}): React.JSX.Element {
+  const { colors, fontsLoaded, radii } = useTheme();
+  const backgroundColor =
+    tone === 'success'
+      ? colors.successContainer
+      : tone === 'error'
+        ? colors.errorContainer
+        : colors.warningContainer;
+  const textColor =
+    tone === 'success'
+      ? colors.onSuccessContainer
+      : tone === 'error'
+        ? colors.onErrorContainer
+        : colors.onWarningContainer;
+  const icon = tone === 'success' ? 'check_circle' : tone === 'error' ? 'warning' : 'event';
+
+  return (
+    <View style={[styles.statusBanner, { backgroundColor, borderRadius: radii.lg }]}>
+      <AppIcon name={icon} size={18} color={textColor} />
+      <Text style={[getTextStyle('label-md', fontsLoaded), styles.flexText, { color: textColor }]}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function SectionTitle({ children }: { children: string }): React.JSX.Element {
+  const { colors, fontsLoaded } = useTheme();
+  return (
+    <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
+      {children}
+    </Text>
+  );
+}
+
+function ActivityDetailContent({ activity }: { activity: ActivityDetail }): React.JSX.Element {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { colors, elevation, fontsLoaded, radii } = useTheme();
+  const queryClient = useQueryClient();
+  const offline = useNetworkStore((state) => state.isConnected === false);
+  const ownProfileQuery = useOwnProfileQuery();
+  const participantsQuery = useActivityParticipantsQuery(activity.id, true);
+  const joinMutation = useJoinActivityMutation(activity.id);
+  const withdrawMutation = useWithdrawActivityRequestMutation(activity.id);
+  const leaveMutation = useLeaveActivityMutation(activity.id);
+  const feedbackMutation = useSubmitActivityFeedbackMutation(activity.id);
+  const savedMutation = useToggleSaveMutation();
+  const showToast = useToastStore((state) => state.showToast);
+  const savedActivity = useMemo<ActivitySummary>(
+    () => ({
+      ...activity,
+      neighborhood: { id: activity.neighborhood.id, name: activity.neighborhood.name },
+      roundedDistanceKm: null,
+      sharedInterestMatches: 0,
+      recommendationScore: 0,
+    }),
+    [activity],
+  );
+
+  const [safetyVisible, setSafetyVisible] = useState(false);
+  const [requestVisible, setRequestVisible] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [infoSheet, setInfoSheet] = useState<InfoSheet>(null);
+  const [fullRaceVisible, setFullRaceVisible] = useState(false);
+  const [joinSuccessVisible, setJoinSuccessVisible] = useState(false);
+  const [leaveVisible, setLeaveVisible] = useState(false);
+  const [withdrawVisible, setWithdrawVisible] = useState(false);
+  const [feedbackVisible, setFeedbackVisible] = useState(false);
+  const [feedbackAnswer, setFeedbackAnswer] = useState<FeedbackAnswer | null>(null);
+
+  const isHost = activity.viewerStatus === 'HOST';
+  const isConfirmed = activity.viewerStatus === 'HOST' || activity.viewerStatus === 'JOINED';
+  const isTerminal = ['COMPLETED', 'EXPIRED'].includes(activity.status);
+  const schedule = useMemo(
+    () => formatSchedule(activity.startTime, activity.endTime),
+    [activity.endTime, activity.startTime],
+  );
+  const confirmedMembers = participantsQuery.data?.confirmed ?? [];
+  const coverIllustration = resolveCategoryCoverIllustration(activity.category.slug);
+  const hasRemoteCover = /^https?:\/\//i.test(activity.coverUrl);
+  const loadingMutation =
+    joinMutation.isPending || withdrawMutation.isPending || leaveMutation.isPending;
+  const lifetimeJoins = ownProfileQuery.data?.stats.lifetimeJoinsCount;
+
+  const navigateToExplore = (): void => router.push('/(tabs)/explore');
+
+  const openJoinFlow = (): void => {
+    if (offline) return;
+    if (activity.joinRule === 'APPROVAL_REQUIRED') {
+      setRequestVisible(true);
+      return;
+    }
+    if ((lifetimeJoins ?? 0) < 3) {
+      setSafetyVisible(true);
+      return;
+    }
+    void confirmJoin();
+  };
+
+  const confirmJoin = async (introNote?: string): Promise<void> => {
+    setSafetyVisible(false);
+    setRequestVisible(false);
+    try {
+      const result = await joinMutation.mutateAsync(introNote ? { introNote } : {});
+      if (result.outcome === 'JOINED') {
+        setJoinSuccessVisible(true);
+      } else {
+        showToast({
+          message: 'Your request is with the host. We’ll let you know when it’s reviewed.',
+        });
+      }
+    } catch (error) {
+      if (isApiClientError(error) && error.code === 'ACTIVITY_FULL') {
+        setFullRaceVisible(true);
+        await queryClient.invalidateQueries({ queryKey: activityQueryKeys.detail(activity.id) });
+        return;
+      }
+      showToast({ message: 'We couldn’t update your spot. Please try again.' });
+    }
+  };
+
+  const confirmLeave = async (): Promise<void> => {
+    try {
+      await leaveMutation.mutateAsync();
+      setLeaveVisible(false);
+      showToast({ message: 'You left this plan.' });
+    } catch {
+      showToast({ message: 'We couldn’t free your spot. Please try again.' });
+    }
+  };
+
+  const confirmWithdraw = async (): Promise<void> => {
+    try {
+      await withdrawMutation.mutateAsync();
+      setWithdrawVisible(false);
+      showToast({ message: 'Your request has been withdrawn.' });
+    } catch {
+      showToast({ message: 'We couldn’t withdraw your request. Please try again.' });
+    }
+  };
+
+  const openDirections = (): void => {
+    if (!isConfirmed || !activity.meetingPointInstructions) return;
+    router.push({ pathname: '/activities/[id]/directions', params: { id: activity.id } });
+  };
+
+  const openChat = (): void => {
+    if (!isConfirmed || !activity.conversationId) return;
+    router.push({ pathname: '/chat/[threadId]', params: { threadId: activity.conversationId } });
+  };
+
+  const shareActivity = async (): Promise<void> => {
+    try {
+      await Share.share({ message: `${activity.title} · ${activity.neighborhood.name}` });
+    } catch {
+      showToast({ message: 'Sharing is unavailable right now.' });
+    }
+  };
+
+  const submitFeedback = async (): Promise<void> => {
+    if (!feedbackAnswer) return;
+    try {
+      await feedbackMutation.mutateAsync({ didHappen: feedbackAnswer });
+      setFeedbackVisible(false);
+      setFeedbackAnswer(null);
+      showToast({ message: 'Thanks. Your feedback is private.' });
+    } catch {
+      showToast({ message: 'We couldn’t send your feedback. Please try again.' });
+    }
+  };
+
+  const startDiff = new Date(activity.startTime).getTime() - Date.now();
+  const leaveWarning = startDiff < 2 * 60 * 60 * 1000;
+
+  let footer: React.ReactNode;
+  if (activity.status === 'CANCELLED') {
+    footer = (
+      <Button label="Find another plan" iconName="explore" onPress={navigateToExplore} fullWidth />
+    );
+  } else if (isTerminal) {
+    footer =
+      activity.status === 'COMPLETED' && activity.viewerStatus === 'JOINED' ? (
+        <Button
+          label="Share private feedback"
+          variant="secondary"
+          iconName="chat_bubble"
+          onPress={() => setFeedbackVisible(true)}
+          fullWidth
+        />
+      ) : (
+        <Button label="This plan has ended" disabled fullWidth />
+      );
+  } else if (activity.viewerStatus === 'PENDING') {
+    footer = (
+      <Button
+        label="Withdraw request"
+        variant="secondary"
+        disabled={offline || loadingMutation}
+        loading={withdrawMutation.isPending}
+        onPress={() => setWithdrawVisible(true)}
+        fullWidth
+      />
+    );
+  } else if (isConfirmed) {
+    footer = (
+      <View style={styles.footerActions}>
+        <Button
+          label={isHost ? 'Manage requests' : 'Open activity chat'}
+          iconName={isHost ? 'groups' : 'chat_bubble'}
+          disabled={offline || (!isHost && !activity.conversationId)}
+          onPress={() => {
+            if (isHost) {
+              router.push({
+                pathname: '/activities/[id]/participants',
+                params: { id: activity.id },
+              });
+            } else {
+              openChat();
+            }
+          }}
+          fullWidth
+        />
+        {!isHost ? (
+          <Button
+            label="Leave plan"
+            variant="tertiary"
+            compact
+            disabled={offline || loadingMutation}
+            onPress={() => setLeaveVisible(true)}
+          />
+        ) : null}
+      </View>
+    );
+  } else if (activity.status === 'IN_PROGRESS') {
+    footer = <Button label="This plan is underway" disabled fullWidth />;
+  } else if (activity.isFull || activity.status === 'FULL') {
+    footer = (
+      <View style={styles.footerActions}>
+        <Button label="Activity full" disabled fullWidth />
+        <Button
+          label="Browse similar plans"
+          variant="tertiary"
+          compact
+          onPress={navigateToExplore}
+        />
+      </View>
+    );
+  } else if (activity.joinRule === 'APPROVAL_REQUIRED') {
+    footer = (
+      <Button
+        label="Request to join"
+        disabled={offline || loadingMutation}
+        onPress={openJoinFlow}
+        fullWidth
+      />
+    );
+  } else {
+    footer = (
+      <Button
+        label={`Join plan · ${activity.costLabel}`}
+        disabled={offline || loadingMutation}
+        loading={joinMutation.isPending}
+        onPress={openJoinFlow}
+        fullWidth
+      />
+    );
+  }
+
+  return (
+    <View style={[styles.root, { backgroundColor: colors.surfaceContainerLowest }]}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 132 + insets.bottom }}
+        showsVerticalScrollIndicator={false}
+        testID="activity-detail-scroll"
+      >
+        <View style={[styles.hero, { backgroundColor: colors.surfaceContainerHigh }]}>
+          {hasRemoteCover ? (
+            <Image
+              source={{ uri: activity.coverUrl }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={180}
+              accessibilityLabel={`${activity.category.name} activity cover`}
+            />
+          ) : (
+            <EditorialIllustration
+              name={coverIllustration.key}
+              width="100%"
+              height={300}
+              borderRadius={0}
+            />
+          )}
+          <View style={[styles.heroTop, { paddingTop: insets.top + 8 }]}>
+            <IconButton
+              iconName="arrow_back"
+              accessibilityLabel="Go back"
+              surface="elevated"
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace('/(tabs)/explore')
+              }
+            />
+            <View style={styles.heroActions}>
+              <IconButton
+                iconName="bookmark"
+                filled={activity.isSaved}
+                accessibilityLabel={`${activity.isSaved ? 'Remove' : 'Save'} ${activity.title} ${activity.isSaved ? 'from' : 'to'} saved plans`}
+                surface="elevated"
+                loading={savedMutation.isSaving(activity.id)}
+                onPress={() => savedMutation.toggle(savedActivity)}
+              />
+              <IconButton
+                iconName="share"
+                accessibilityLabel="Share activity"
+                surface="elevated"
+                onPress={() => void shareActivity()}
+              />
+              <IconButton
+                iconName="more_vert"
+                accessibilityLabel="More activity actions"
+                surface="elevated"
+                onPress={() => setMenuVisible(true)}
+              />
+            </View>
+          </View>
+          <PillBadge
+            label={activity.category.name}
+            tone="inverse"
+            iconName="explore"
+            style={styles.categoryBadge}
+          />
+        </View>
+
+        <View
+          style={[
+            styles.contentSheet,
+            elevation.level1,
+            {
+              backgroundColor: colors.surfaceContainerLowest,
+              borderTopLeftRadius: radii['2xl'],
+              borderTopRightRadius: radii['2xl'],
+              marginTop: -24,
+            },
+          ]}
+        >
+          {activity.status === 'CANCELLED' ? (
+            <StatusBanner label="This plan was cancelled by the host." tone="error" />
+          ) : activity.viewerStatus === 'JOINED' ? (
+            <StatusBanner label="You’re going! Your meetup details are unlocked." tone="success" />
+          ) : activity.viewerStatus === 'PENDING' ? (
+            <StatusBanner label="Your request is waiting for the host." tone="warning" />
+          ) : activity.isFull ? (
+            <StatusBanner label="This plan has no spots left." tone="warning" />
+          ) : null}
+
+          {offline ? (
+            <View
+              style={[
+                styles.offlineNotice,
+                { backgroundColor: colors.warningContainer, borderRadius: radii.md },
+              ]}
+            >
+              <AppIcon name="wifi_off" size={18} color={colors.onWarningContainer} />
+              <Text
+                style={[
+                  getTextStyle('body-sm', fontsLoaded),
+                  styles.flexText,
+                  { color: colors.onWarningContainer },
+                ]}
+              >
+                You’re offline. Cached details are read-only until you reconnect.
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.attendanceRow}>
+            <AvatarStack
+              members={confirmedMembers.map((member) => ({
+                id: member.userId,
+                name: member.displayName,
+                avatarUri: member.avatarUrl,
+              }))}
+              totalCount={activity.joinedCount}
+              maxVisible={3}
+              size={36}
+              testID="activity-participant-stack"
+            />
+            <PillBadge
+              label={`${activity.joinedCount}/${activity.maxParticipants} going`}
+              tone={activity.isFull ? 'neutral' : 'secondary'}
+              iconName="groups"
+              style={styles.attendanceBadge}
+            />
+            {activity.vibeTags.slice(0, 2).map((tag) => (
+              <PillBadge key={tag} label={tag.replace(/_/g, ' ')} tone="tertiary" />
+            ))}
+          </View>
+
+          <Text
+            accessibilityRole="header"
+            style={[getTextStyle('headline-lg', fontsLoaded), { color: colors.onSurface }]}
+          >
+            {activity.title}
+          </Text>
+
+          <View
+            style={[
+              styles.infoCard,
+              {
+                backgroundColor: colors.surfaceContainerLow,
+                borderColor: colors.outlineVariant,
+                borderRadius: radii.xl,
+              },
+            ]}
+          >
+            <View style={styles.infoRow}>
+              <AppIcon name="event" size={20} color={colors.primary} />
+              <View style={styles.infoCopy}>
+                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                  {schedule.date} · {schedule.time}
+                </Text>
+                <Text
+                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                >
+                  India Standard Time
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.infoDivider, { backgroundColor: colors.outlineVariant }]} />
+            <View style={styles.infoRow}>
+              <AppIcon name="location_on" size={20} color={colors.primary} />
+              <View style={styles.infoCopy}>
+                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                  {activity.venueName}
+                </Text>
+                <Text
+                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                >
+                  {activity.neighborhood.name} · {activity.venueAddress}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.infoDivider} />
+            <View style={styles.infoRow}>
+              <AppIcon name="check_circle" size={20} color={colors.primary} />
+              <View style={styles.infoCopy}>
+                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                  {activity.costLabel}
+                </Text>
+                {activity.costNote ? (
+                  <Text
+                    style={[
+                      getTextStyle('body-sm', fontsLoaded),
+                      { color: colors.onSurfaceVariant },
+                    ]}
+                  >
+                    {activity.costNote}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          </View>
+
+          <MeetupGateCard
+            unlocked={isConfirmed}
+            instructions={activity.meetingPointInstructions}
+            onDirections={openDirections}
+          />
+
+          <View style={styles.section}>
+            <SectionTitle>About this plan</SectionTitle>
+            <Text
+              style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}
+            >
+              {activity.description}
+            </Text>
+            {activity.guidelines ? (
+              <View
+                style={[
+                  styles.guidelines,
+                  {
+                    borderLeftColor: colors.secondary,
+                    backgroundColor: colors.surfaceContainerLow,
+                  },
+                ]}
+              >
+                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                  Host guidelines
+                </Text>
+                <Text
+                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                >
+                  {activity.guidelines}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <Pressable
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={`View ${activity.host.displayName} profile`}
+            onPress={() =>
+              router.push({
+                pathname: '/people/[userId]',
+                params: { userId: activity.host.id, sourceActivityId: activity.id },
+              })
+            }
+            style={[
+              styles.hostCard,
+              { borderColor: colors.outlineVariant, borderRadius: radii.xl },
+            ]}
+          >
+            <Avatar name={activity.host.displayName} uri={activity.host.avatarUrl} size={48} />
+            <View style={styles.hostCopy}>
+              <Text style={[getTextStyle('label-lg', fontsLoaded), { color: colors.onSurface }]}>
+                {activity.host.displayName}
+              </Text>
+              <View style={styles.hostTrustRow}>
+                {activity.host.emailVerified ? (
+                  <PillBadge label="Email verified" tone="success" iconName="verified" />
+                ) : null}
+                <Text
+                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                >
+                  Hosted {activity.host.hostedCompletedCount}{' '}
+                  {activity.host.hostedCompletedCount === 1 ? 'plan' : 'plans'}
+                </Text>
+              </View>
+            </View>
+          </Pressable>
+
+          <View style={styles.participantsPreview}>
+            <View style={styles.previewCopy}>
+              <SectionTitle>Who’s going</SectionTitle>
+              <Text
+                style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+              >
+                {activity.joinedCount} confirmed {activity.joinedCount === 1 ? 'person' : 'people'}
+              </Text>
+            </View>
+            <AvatarStack
+              members={confirmedMembers.slice(0, 3).map((member) => ({
+                id: member.userId,
+                name: member.displayName,
+                avatarUri: member.avatarUrl,
+              }))}
+              totalCount={activity.joinedCount}
+              maxVisible={3}
+              size={28}
+              testID="activity-participant-preview"
+            />
+            <Button
+              label="See all"
+              variant="tertiary"
+              compact
+              onPress={() =>
+                router.push({
+                  pathname: '/activities/[id]/participants',
+                  params: { id: activity.id },
+                })
+              }
+            />
+          </View>
+
+          {activity.community ? (
+            <View
+              style={[
+                styles.communityPill,
+                { backgroundColor: colors.secondaryContainer, borderRadius: radii.full },
+              ]}
+            >
+              <AppIcon name="groups" size={18} color={colors.onSecondaryContainer} />
+              <Text
+                style={[
+                  getTextStyle('label-md', fontsLoaded),
+                  { color: colors.onSecondaryContainer },
+                ]}
+              >
+                With {activity.community.name}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </ScrollView>
+
+      <View
+        style={[
+          styles.footer,
+          elevation.level2,
+          {
+            paddingBottom: Math.max(insets.bottom, 12),
+            backgroundColor: colors.surfaceContainerLowest,
+            borderTopColor: colors.outlineVariant,
+          },
+        ]}
+      >
+        {footer}
+      </View>
+
+      <SafetyChecklistSheet
+        visible={safetyVisible}
+        loading={joinMutation.isPending}
+        onClose={() => setSafetyVisible(false)}
+        onConfirm={() => void confirmJoin()}
+      />
+      <RequestJoinSheet
+        visible={requestVisible}
+        loading={joinMutation.isPending}
+        onClose={() => setRequestVisible(false)}
+        onSubmit={(introNote) => void confirmJoin(introNote)}
+      />
+      <BottomSheet
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        title="Plan actions"
+        testID="activity-menu-sheet"
+      >
+        {isHost && ['DRAFT', 'PUBLISHED', 'FULL'].includes(activity.status) ? (
+          <Button
+            label="Edit plan"
+            variant="secondary"
+            iconName="edit"
+            fullWidth
+            onPress={() => {
+              setMenuVisible(false);
+              router.push({ pathname: '/activities/[id]/edit', params: { id: activity.id } });
+            }}
+          />
+        ) : null}
+        <Button
+          label="Report this plan"
+          variant="secondary"
+          iconName="flag"
+          fullWidth
+          onPress={() => {
+            setMenuVisible(false);
+            router.push({
+              pathname: '/safety/report',
+              params: {
+                targetType: 'ACTIVITY',
+                targetId: activity.id,
+                targetLabel: activity.title,
+                reportedUserId: activity.host.id,
+              },
+            } as unknown as Href);
+          }}
+        />
+        <Button
+          label="Meet safely guide"
+          variant="secondary"
+          iconName="shield"
+          fullWidth
+          onPress={() => {
+            setMenuVisible(false);
+            setInfoSheet('guide');
+          }}
+        />
+        <Button
+          label="Emergency information"
+          variant="secondary"
+          iconName="help"
+          fullWidth
+          onPress={() => {
+            setMenuVisible(false);
+            setInfoSheet('emergency');
+          }}
+        />
+      </BottomSheet>
+      <BottomSheet
+        visible={infoSheet === 'guide'}
+        onClose={() => setInfoSheet(null)}
+        title="Meet safely"
+        testID="meet-safely-sheet"
+      >
+        <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+          Meet at the public venue, tell someone you trust, keep logistics in the activity chat, and
+          arrange your own transport.
+        </Text>
+        <Button label="Got it" onPress={() => setInfoSheet(null)} fullWidth />
+      </BottomSheet>
+      <BottomSheet
+        visible={infoSheet === 'emergency'}
+        onClose={() => setInfoSheet(null)}
+        title="Emergency information"
+        testID="emergency-info-sheet"
+      >
+        <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+          For immediate help in India, call the national emergency number.
+        </Text>
+        <Button
+          label="Call 112"
+          variant="destructive"
+          iconName="help"
+          fullWidth
+          onPress={() => void Linking.openURL('tel:112')}
+        />
+        <Button
+          label="Call Pune police · 100"
+          variant="secondary"
+          fullWidth
+          onPress={() => void Linking.openURL('tel:100')}
+        />
+        <Button
+          label="Call ambulance · 108"
+          variant="secondary"
+          fullWidth
+          onPress={() => void Linking.openURL('tel:108')}
+        />
+      </BottomSheet>
+      <BottomSheet
+        visible={fullRaceVisible}
+        onClose={() => setFullRaceVisible(false)}
+        title="That last spot was just taken"
+        testID="activity-full-recovery"
+      >
+        <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+          This plan filled while you were joining. You can browse other plans nearby.
+        </Text>
+        <Button
+          label="Save for later"
+          variant="secondary"
+          iconName="bookmark"
+          fullWidth
+          loading={savedMutation.isSaving(activity.id)}
+          onPress={() => savedMutation.toggle(savedActivity)}
+        />
+        <Button
+          label="Browse similar plans"
+          iconName="explore"
+          fullWidth
+          onPress={() => {
+            setFullRaceVisible(false);
+            navigateToExplore();
+          }}
+        />
+      </BottomSheet>
+      <BottomSheet
+        visible={joinSuccessVisible}
+        onClose={() => setJoinSuccessVisible(false)}
+        title="You’re going!"
+        testID="join-success-sheet"
+      >
+        <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+          Your spot is confirmed. The exact meetup point and activity chat are now available.
+        </Text>
+        <Button
+          label="View meetup point"
+          variant="secondary"
+          iconName="location_on"
+          fullWidth
+          onPress={() => {
+            setJoinSuccessVisible(false);
+            openDirections();
+          }}
+        />
+        <Button
+          label="Open activity chat"
+          iconName="chat_bubble"
+          fullWidth
+          disabled={!activity.conversationId}
+          onPress={() => {
+            setJoinSuccessVisible(false);
+            openChat();
+          }}
+        />
+      </BottomSheet>
+      <BottomSheet
+        visible={feedbackVisible}
+        onClose={() => setFeedbackVisible(false)}
+        title="Private activity feedback"
+        testID="activity-feedback-sheet"
+      >
+        <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+          Your answer is private and won’t appear as a public rating.
+        </Text>
+        <Button
+          label="Yes, it happened"
+          variant={feedbackAnswer === 'YES' ? 'primary' : 'secondary'}
+          fullWidth
+          onPress={() => setFeedbackAnswer('YES')}
+        />
+        <Button
+          label="The host didn’t show"
+          variant={feedbackAnswer === 'HOST_NO_SHOW' ? 'primary' : 'secondary'}
+          fullWidth
+          onPress={() => setFeedbackAnswer('HOST_NO_SHOW')}
+        />
+        <Button
+          label="It was cancelled late"
+          variant={feedbackAnswer === 'CANCELLED_LATE' ? 'primary' : 'secondary'}
+          fullWidth
+          onPress={() => setFeedbackAnswer('CANCELLED_LATE')}
+        />
+        <Button
+          label="Send private feedback"
+          loading={feedbackMutation.isPending}
+          disabled={!feedbackAnswer}
+          fullWidth
+          onPress={() => void submitFeedback()}
+        />
+      </BottomSheet>
+      <ConfirmDialog
+        visible={leaveVisible}
+        title="Leave this plan?"
+        message={
+          leaveWarning
+            ? startDiff < 0
+              ? 'This plan has started. Leaving now will free your spot for someone else.'
+              : 'This plan starts in less than 2 hours. Leaving now will free your spot for someone else.'
+            : 'Your spot will be freed for another person.'
+        }
+        confirmLabel="Leave plan"
+        cancelLabel="Keep my spot"
+        destructive
+        loading={leaveMutation.isPending}
+        onCancel={() => setLeaveVisible(false)}
+        onConfirm={() => void confirmLeave()}
+      />
+      <ConfirmDialog
+        visible={withdrawVisible}
+        title="Withdraw your request?"
+        message="The host will no longer be able to approve this request. You can request to join again while spots remain."
+        confirmLabel="Withdraw request"
+        cancelLabel="Keep request"
+        destructive
+        loading={withdrawMutation.isPending}
+        onCancel={() => setWithdrawVisible(false)}
+        onConfirm={() => void confirmWithdraw()}
+      />
+    </View>
+  );
+}
+
+export default function ActivityDetailScreen(): React.JSX.Element {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id?: string | string[] }>();
+  const activityId = Array.isArray(id) ? (id[0] ?? '') : (id ?? '');
+  const query = useActivityDetailQuery(activityId);
+  const { colors } = useTheme();
+  const showToast = useToastStore((state) => state.showToast);
+
+  useEffect(() => {
+    if (!query.data && query.isError && isUnavailableError(query.error)) {
+      showToast({ message: 'This plan is no longer available.' });
+    }
+  }, [query.data, query.error, query.isError, showToast]);
+
+  if (query.isPending) {
+    return (
+      <View style={[styles.loadingState, { backgroundColor: colors.surfaceContainerLowest }]}>
+        <SkeletonLoader
+          variant="block"
+          count={1}
+          height={280}
+          accessibilityLabel="Loading activity details"
+        />
+        <SkeletonLoader
+          variant="card"
+          count={3}
+          accessibilityLabel="Loading activity information"
+        />
+      </View>
+    );
+  }
+
+  if (!query.data) {
+    const unavailable = isUnavailableError(query.error);
+    return (
+      <View style={[styles.emptyRoot, { backgroundColor: colors.surfaceContainerLowest }]}>
+        <EmptyState
+          title={unavailable ? 'This plan is unavailable' : 'Couldn’t load this plan'}
+          message={
+            unavailable
+              ? 'It may have ended or is no longer available.'
+              : 'Check your connection and try loading the details again.'
+          }
+          iconName={unavailable ? 'explore' : 'wifi_off'}
+          primaryActionLabel={unavailable ? 'Explore Pune plans' : 'Try again'}
+          onPrimaryAction={
+            unavailable ? () => router.replace('/(tabs)/explore') : () => void query.refetch()
+          }
+          carded={false}
+        />
+      </View>
+    );
+  }
+
+  return <ActivityDetailContent activity={query.data} />;
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  loadingState: { flex: 1, padding: 16, gap: 16 },
+  emptyRoot: { flex: 1, justifyContent: 'center', padding: 24 },
+  hero: { height: 300, position: 'relative', overflow: 'hidden' },
+  heroTop: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  heroActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  categoryBadge: { position: 'absolute', bottom: 42, left: 20 },
+  contentSheet: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 28, gap: 20 },
+  statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  offlineNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  flexText: { flex: 1, flexShrink: 1 },
+  attendanceRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  attendanceBadge: { marginLeft: 2 },
+  infoCard: { padding: 16, borderWidth: 1, gap: 13 },
+  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  infoCopy: { flex: 1, gap: 3 },
+  infoDivider: { height: StyleSheet.hairlineWidth, marginLeft: 32 },
+  section: { gap: 10 },
+  guidelines: { borderLeftWidth: 3, padding: 12, gap: 4, borderRadius: 8 },
+  hostCard: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 14, borderWidth: 1 },
+  hostCopy: { flex: 1, gap: 6 },
+  hostTrustRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  participantsPreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  previewCopy: { gap: 4 },
+  communityPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  footer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footerActions: { gap: 6 },
+});

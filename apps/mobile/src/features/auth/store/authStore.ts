@@ -22,6 +22,8 @@ export interface AuthState {
   pendingDeepLinkPath: string | null;
   /** Set when a refresh was rejected so Sign In can explain why the user was signed out. */
   sessionExpiredNotice: boolean;
+  /** Shown when the API denies access because moderation suspended the account. */
+  accountStandingNotice: string | null;
   /** Set when cold-start hydration failed transiently (offline, timeout, 5xx). */
   bootstrapError: BootstrapError | null;
 
@@ -34,6 +36,7 @@ export interface AuthState {
   setPendingDeepLinkPath: (path: string | null) => boolean;
   setBootstrapError: (error: BootstrapError | null) => void;
   dismissSessionExpiredNotice: () => void;
+  setAccountStandingNotice: (notice: string | null) => void;
   /** Forget the in-memory session. `expired` raises the "Session expired" notice. */
   resetSession: (options?: { expired?: boolean }) => void;
 }
@@ -54,6 +57,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
   userMeta: null,
   pendingDeepLinkPath: null,
   sessionExpiredNotice: false,
+  accountStandingNotice: null,
   bootstrapError: null,
 
   setAccessToken: (accessToken) => set({ accessToken }),
@@ -63,6 +67,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
       userMeta,
       status: statusForUser(userMeta),
       sessionExpiredNotice: false,
+      accountStandingNotice: null,
       bootstrapError: null,
     }),
   setUserMeta: (userMeta) => set({ userMeta, status: statusForUser(userMeta) }),
@@ -81,6 +86,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
   },
   setBootstrapError: (bootstrapError) => set({ bootstrapError }),
   dismissSessionExpiredNotice: () => set({ sessionExpiredNotice: false }),
+  setAccountStandingNotice: (accountStandingNotice) => set({ accountStandingNotice }),
   resetSession: (options) =>
     set((state) => ({
       status: 'unauthenticated',
@@ -88,6 +94,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
       userMeta: null,
       bootstrapError: null,
       sessionExpiredNotice: options?.expired === true,
+      accountStandingNotice: state.accountStandingNotice,
       // Keep a stashed deep link across expiry so the user lands there after signing back in.
       pendingDeepLinkPath: options?.expired === true ? state.pendingDeepLinkPath : null,
     })),

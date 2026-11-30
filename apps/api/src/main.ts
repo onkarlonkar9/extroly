@@ -6,6 +6,8 @@ import { configureApp } from './bootstrap';
 import { APP_CONFIG } from './config/app-config.module';
 import type { AppConfig } from './config/env.config';
 import { loadLocalEnvFile } from './config/load-env-file';
+import { RedisService } from './infrastructure/redis/redis.service';
+import { RedisIoAdapter } from './modules/messaging/adapters/redis-io.adapter';
 
 async function bootstrap(): Promise<void> {
   loadLocalEnvFile();
@@ -15,6 +17,14 @@ async function bootstrap(): Promise<void> {
     { bufferLogs: true },
   );
   configureApp(app);
+
+  const socketAdapter = new RedisIoAdapter(
+    app,
+    app.get(RedisService).client,
+    app.get<AppConfig>(APP_CONFIG),
+  );
+  await socketAdapter.connectToRedis();
+  app.useWebSocketAdapter(socketAdapter);
 
   const config = app.get<AppConfig>(APP_CONFIG);
   await app.listen(config.PORT);
