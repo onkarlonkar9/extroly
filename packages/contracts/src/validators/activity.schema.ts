@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   ACTIVITY_VIBE_TAGS,
+  ACTIVITY_VISIBILITIES,
   COST_TYPES,
   CREATABLE_ACTIVITY_STATUSES,
   EXPLORE_COST_FILTERS,
@@ -14,6 +15,7 @@ import {
   HOST_CANCELLATION_REASONS,
   JOIN_RULES,
   PARTICIPANT_REMOVAL_REASONS,
+  REFUND_POLICIES,
   SKILL_LEVELS,
 } from '../enums.js';
 import { CursorPaginationQuerySchema, VALIDATION_LIMITS } from '../envelopes.js';
@@ -197,6 +199,10 @@ export function createActivityBoundsSchema(options: ActivityBoundsOptions = {}) 
       vibeTags: z.array(z.enum(ACTIVITY_VIBE_TAGS)).max(ACTIVITY_VIBE_TAGS.length).optional(),
       coverAssetId: UuidSchema.nullable().optional(),
       communityId: UuidSchema.nullable().optional(),
+      visibility: z.enum(ACTIVITY_VISIBILITIES).default('PUBLIC').optional(),
+      waitlistEnabled: z.boolean().default(true).optional(),
+      isPaidExperience: z.boolean().default(false).optional(),
+      refundPolicy: z.enum(REFUND_POLICIES).default('FLEXIBLE_24H').optional(),
     })
     .superRefine((data, ctx) => {
       if (!deferVenueAndScheduleValidation) {
@@ -225,6 +231,16 @@ export function createActivityBoundsSchema(options: ActivityBoundsOptions = {}) 
             code: z.ZodIssueCode.custom,
             path: ['costNote'],
             message: 'Shared venue plans require an estimated INR amount or brief cost note.',
+          });
+        }
+      } else if (data.costType === 'PAID_EXPERIENCE') {
+        const hasAmount =
+          typeof data.costAmountInr === 'number' && data.costAmountInr >= VALIDATION_LIMITS.COST_AMOUNT_INR_MIN;
+        if (!hasAmount) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['costAmountInr'],
+            message: 'Paid experiences require a ticket price in INR.',
           });
         }
       } else if (data.costAmountInr !== null && data.costAmountInr !== undefined) {

@@ -4,46 +4,52 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getTextStyle, TABULAR_NUMS_STYLE, useTheme } from '../theme';
 import { AppIcon, type AppIconName } from './AppIcon';
 
-export type CanonicalTabKey = 'index' | 'explore' | 'create-trigger' | 'inbox' | 'profile';
+export type CanonicalTabKey = 'index' | 'explore' | 'create-trigger' | 'groups' | 'profile';
 
 interface CanonicalTabMeta {
   key: CanonicalTabKey;
   label: string;
   accessibilityLabel: string;
   icon: AppIconName;
+  inactiveIcon?: AppIconName;
 }
 
-/** Canonical 5-tab bar specification (APP_FLOW §2.1 & UI_UX_BRIEF §11.1). */
+/** Canonical Stitch 5-tab bar: Home | Explore | Create (+) | Groups | Profile. */
 export const CANONICAL_TABS: readonly CanonicalTabMeta[] = [
   { key: 'index', label: 'Home', accessibilityLabel: 'Home tab', icon: 'home' },
   { key: 'explore', label: 'Explore', accessibilityLabel: 'Explore tab', icon: 'explore' },
   { key: 'create-trigger', label: 'Create', accessibilityLabel: 'Create plan', icon: 'add' },
-  { key: 'inbox', label: 'Inbox', accessibilityLabel: 'Inbox tab', icon: 'chat_bubble' },
-  { key: 'profile', label: 'Profile', accessibilityLabel: 'Profile tab', icon: 'person' },
+  { key: 'groups', label: 'Groups', accessibilityLabel: 'Groups tab', icon: 'groups' },
+  {
+    key: 'profile',
+    label: 'Profile',
+    accessibilityLabel: 'Profile tab',
+    icon: 'person',
+    inactiveIcon: 'person_outline',
+  },
 ] as const;
 
 export interface BottomTabBarProps {
   activeTab: CanonicalTabKey;
   onSelectTab: (key: CanonicalTabKey) => void;
-  inboxUnreadCount?: number;
+  groupsBadgeCount?: number;
   testID?: string;
 }
 
 /**
- * Pure solid opaque 5-tab bottom navigation bar with protruding `-16dp` Create (`+`) FAB
- * and zero frosted-glass blur (UI_UX_BRIEF §11.1).
+ * Pure solid opaque 5-tab Stitch bottom navigation bar with protruding `-16dp` Create (`+`) FAB.
  */
 export function BottomTabBar({
   activeTab,
   onSelectTab,
-  inboxUnreadCount = 0,
+  groupsBadgeCount = 0,
   testID = 'bottom-tab-bar',
 }: BottomTabBarProps): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { colors, fontsLoaded, radii, spacing } = useTheme();
   const bottomPad = Math.max(insets.bottom, 8);
-  const unreadBadge =
-    inboxUnreadCount > 99 ? '99+' : inboxUnreadCount > 0 ? String(inboxUnreadCount) : null;
+  const badgeText =
+    groupsBadgeCount > 99 ? '99+' : groupsBadgeCount > 0 ? String(groupsBadgeCount) : null;
 
   return (
     <View
@@ -68,6 +74,7 @@ export function BottomTabBar({
               accessibilityLabel={tab.accessibilityLabel}
               onPress={() => onSelectTab('create-trigger')}
               style={styles.tabCell}
+              testID={`tab-${tab.key}`}
             >
               {({ pressed }) => (
                 <>
@@ -101,6 +108,7 @@ export function BottomTabBar({
 
         const isActive = activeTab === tab.key;
         const iconColor = isActive ? colors.primaryContainer : colors.onSurfaceVariant;
+        const iconName = isActive ? tab.icon : (tab.inactiveIcon ?? tab.icon);
 
         return (
           <Pressable
@@ -111,20 +119,21 @@ export function BottomTabBar({
             accessibilityState={{ selected: isActive }}
             onPress={() => onSelectTab(tab.key)}
             style={styles.tabCell}
+            testID={`tab-${tab.key}`}
           >
             <View style={styles.iconWrapper}>
-              <AppIcon name={tab.icon} size={22} filled={isActive} color={iconColor} />
-              {tab.key === 'inbox' && unreadBadge ? (
+              <AppIcon name={iconName} size={22} filled={isActive} color={iconColor} />
+              {tab.key === 'groups' && badgeText ? (
                 <View
                   style={[
                     styles.badgePill,
                     {
                       borderRadius: radii.full,
-                      backgroundColor: colors.error,
+                      backgroundColor: colors.primaryContainer,
                       borderColor: colors.surfaceContainerLowest,
                     },
                   ]}
-                  testID="inbox-unread-badge"
+                  testID="groups-unread-badge"
                 >
                   <Text
                     allowFontScaling={false}
@@ -132,10 +141,10 @@ export function BottomTabBar({
                       getTextStyle('label-sm', fontsLoaded),
                       TABULAR_NUMS_STYLE,
                       styles.badgeText,
-                      { color: colors.onError },
+                      { color: colors.onPrimary },
                     ]}
                   >
-                    {unreadBadge}
+                    {badgeText}
                   </Text>
                 </View>
               ) : null}
@@ -199,7 +208,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: {
-    fontSize: 10,
-    lineHeight: 12,
+    fontSize: 9,
+    lineHeight: 11,
   },
 });

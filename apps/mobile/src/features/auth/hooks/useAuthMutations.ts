@@ -21,6 +21,23 @@ export function useLoginMutation() {
   return useMutation({ mutationFn: authApi.login });
 }
 
+export function useGoogleOAuthMutation() {
+  return useMutation({ mutationFn: authApi.oauthGoogle });
+}
+
+export function useActiveSessionsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['auth', 'sessions'],
+    queryFn: authApi.sessions,
+    enabled,
+    staleTime: 15_000,
+  });
+}
+
+export function useRevokeSessionMutation() {
+  return useMutation({ mutationFn: authApi.revokeSession });
+}
+
 export function useForgotPasswordMutation() {
   return useMutation({ mutationFn: authApi.forgotPassword });
 }

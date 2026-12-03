@@ -50,6 +50,11 @@ export const EnvSchema = z
     R2_PUBLIC_BASE_URL: urlWithProtocol('R2_PUBLIC_BASE_URL', ['https:', 'http:']),
 
     EXPO_ACCESS_TOKEN: z.string().trim().min(1).optional(),
+    GOOGLE_OAUTH_CLIENT_ID: z.string().trim().min(1).optional(),
+    GOOGLE_OAUTH_DEV_MODE: z.string().trim().optional(),
+    RAZORPAY_KEY_ID: z.string().trim().min(1).optional(),
+    RAZORPAY_KEY_SECRET: z.string().trim().min(1).optional(),
+    RAZORPAY_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.EMAIL_PROVIDER !== 'console' && !env.EMAIL_API_KEY) {

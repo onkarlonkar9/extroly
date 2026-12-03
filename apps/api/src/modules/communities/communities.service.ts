@@ -229,18 +229,18 @@ export class CommunitiesService {
                profile.display_name AS "displayName",
                avatar.public_url AS "avatarUrl"
         FROM community_members AS member
-        INNER JOIN users AS user ON user.id = member.user_id
-          AND user.status = 'ACTIVE' AND user.deleted_at IS NULL
-        INNER JOIN user_profiles AS profile ON profile.user_id = user.id
+        INNER JOIN users AS account ON account.id = member.user_id
+          AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
+        INNER JOIN user_profiles AS profile ON profile.user_id = account.id
         LEFT JOIN media_assets AS avatar ON avatar.id = profile.avatar_asset_id
           AND avatar.status = 'ACTIVE' AND avatar.purpose = 'AVATAR'
         WHERE member.community_id = ${communityId}::uuid AND member.role = 'ADMIN'
           AND NOT EXISTS (
             SELECT 1 FROM user_blocks AS block
-            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = user.id)
-               OR (block.blocker_id = user.id AND block.blocked_id = ${viewerId}::uuid)
+            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = account.id)
+               OR (block.blocker_id = account.id AND block.blocked_id = ${viewerId}::uuid)
           )
-        ORDER BY LOWER(profile.display_name), user.id
+        ORDER BY LOWER(profile.display_name), account.id
         LIMIT 3`),
     ]);
 
@@ -439,17 +439,17 @@ export class CommunitiesService {
       FROM community_members AS member
       INNER JOIN communities AS community ON community.id = member.community_id
         AND community.status = 'ACTIVE' AND community.deleted_at IS NULL
-      INNER JOIN users AS user ON user.id = member.user_id
-        AND user.status = 'ACTIVE' AND user.deleted_at IS NULL
-      INNER JOIN user_profiles AS profile ON profile.user_id = user.id
+      INNER JOIN users AS account ON account.id = member.user_id
+        AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
+      INNER JOIN user_profiles AS profile ON profile.user_id = account.id
       LEFT JOIN neighborhoods AS neighborhood ON neighborhood.id = profile.neighborhood_id
       LEFT JOIN media_assets AS avatar ON avatar.id = profile.avatar_asset_id
         AND avatar.status = 'ACTIVE' AND avatar.purpose = 'AVATAR'
       WHERE member.community_id = ${communityId}::uuid
         AND NOT EXISTS (
           SELECT 1 FROM user_blocks AS block
-          WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = user.id)
-             OR (block.blocker_id = user.id AND block.blocked_id = ${viewerId}::uuid)
+          WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = account.id)
+             OR (block.blocker_id = account.id AND block.blocked_id = ${viewerId}::uuid)
         )
         ${cursorFilter}
       ORDER BY "roleRank", LOWER(profile.display_name), member.user_id
@@ -596,11 +596,11 @@ export class CommunitiesService {
         globalRole: string;
         communityRole: string | null;
       }>(sql`
-        SELECT user.role AS "globalRole", membership.role AS "communityRole"
-        FROM users AS user
+        SELECT account.role AS "globalRole", membership.role AS "communityRole"
+        FROM users AS account
         LEFT JOIN community_members AS membership
-          ON membership.community_id = ${communityId}::uuid AND membership.user_id = user.id
-        WHERE user.id = ${actorId}::uuid AND user.status = 'ACTIVE' AND user.deleted_at IS NULL
+          ON membership.community_id = ${communityId}::uuid AND membership.user_id = account.id
+        WHERE account.id = ${actorId}::uuid AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
         LIMIT 1`);
       const actor = actorResult.rows[0];
       const canRemove =

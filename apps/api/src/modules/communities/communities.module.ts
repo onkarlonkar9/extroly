@@ -2,11 +2,13 @@ import { Module } from '@nestjs/common';
 import { CommunitiesController } from './communities.controller';
 import { CommunitiesService } from './communities.service';
 import { CommunityAdminGuard } from './guards/community-admin.guard';
+import { CommunitySocialController } from './community-social.controller';
+import { CommunitySocialService } from './community-social.service';
 
-/** Curated seed Pune communities, join/leave, linked plans (TRD §6.2 #10, TASK-035). */
+/** Curated & member Pune communities, join/leave, posts, chat, linked plans. */
 @Module({
-  controllers: [CommunitiesController],
-  providers: [CommunitiesService, CommunityAdminGuard],
+  controllers: [CommunitiesController, CommunitySocialController],
+  providers: [CommunitiesService, CommunitySocialService, CommunityAdminGuard],
   exports: [CommunitiesService],
 })
 export class CommunitiesModule {}

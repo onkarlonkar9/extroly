@@ -11,7 +11,7 @@ import {
 
 export interface ConversationAccess {
   conversationId: string;
-  type: 'ACTIVITY_GROUP' | 'DIRECT';
+  type: 'ACTIVITY_GROUP' | 'DIRECT' | 'COMMUNITY';
   status: 'ACTIVE' | 'READ_ONLY' | 'ARCHIVED' | 'LOCKED';
   activityId: string | null;
   directPairKey: string | null;

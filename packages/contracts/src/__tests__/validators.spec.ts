@@ -8,21 +8,27 @@ import {
   COST_TYPES,
   CommunityAdminCreateActivitySchema,
   CreateActivityBoundsSchema,
+  CreateActivityReviewSchema,
   CreateConnectionRequestSchema,
+  CreateExperienceBookingSchema,
   CreateReportSchema,
+  CreateSpontaneousSchema,
   CursorPaginationQuerySchema,
   ERROR_CODES,
   ERROR_HTTP_STATUS,
   EXTROLY_API_PREFIX,
   EXTROLY_LAUNCH_CITY,
+  GoogleOAuthLoginSchema,
   JOIN_RULES,
   MapDiscoveryQuerySchema,
   NOTIFICATION_CATEGORIES,
+  PARTICIPANT_STATUSES,
   PROFILE_VISIBILITIES,
   REPORT_REASONS,
   REPORT_TARGET_TYPES,
   SKILL_LEVELS,
   SendMessageSchema,
+  SubmitVerificationSchema,
   VALIDATION_LIMITS,
   ageIsAtLeast18InIst,
   buildApiError,
@@ -53,7 +59,8 @@ describe('@extroly/contracts enums & error constants', () => {
       'EXPIRED',
     ]);
     expect(JOIN_RULES).toEqual(['OPEN', 'APPROVAL_REQUIRED']);
-    expect(COST_TYPES).toEqual(['FREE', 'SHARED_VENUE']);
+    expect(COST_TYPES).toEqual(['FREE', 'SHARED_VENUE', 'PAID_EXPERIENCE']);
+    expect(PARTICIPANT_STATUSES).toEqual(['CONFIRMED', 'WAITLISTED', 'LEFT', 'REMOVED']);
     expect(SKILL_LEVELS).toEqual(['ALL_LEVELS', 'BEGINNER', 'INTERMEDIATE', 'ADVANCED']);
     expect(COMFORT_TAGS).toEqual([
       'beginner_friendly',
@@ -78,7 +85,7 @@ describe('@extroly/contracts enums & error constants', () => {
       'COMMUNITIES',
       'SAFETY',
     ]);
-    expect(CONVERSATION_TYPES).toEqual(['ACTIVITY_GROUP', 'DIRECT']);
+    expect(CONVERSATION_TYPES).toEqual(['ACTIVITY_GROUP', 'DIRECT', 'COMMUNITY']);
   });
 
   it('maps domain error codes to HTTP status codes consistently', () => {
@@ -404,5 +411,44 @@ describe('Text sanitizer, messaging, connections, safety & API error envelopes',
       requestId: 'req_test_03',
     });
     expect(errEnvelope.error.code).toBe('ACTIVITY_FULL');
+  });
+
+  it('validates Phase 2 and Phase 3 OAuth, spontaneous, booking, review, and KYC schemas', () => {
+    expect(
+      GoogleOAuthLoginSchema.safeParse({ email: 'Aarav@Example.com', platform: 'ANDROID' }).success,
+    ).toBe(true);
+    expect(GoogleOAuthLoginSchema.safeParse({ platform: 'ANDROID' }).success).toBe(false);
+
+    expect(
+      CreateSpontaneousSchema.safeParse({
+        moodTag: 'coffee',
+        durationMinutes: 90,
+        note: 'Free at Blue Tokai Koregaon Park!',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CreateExperienceBookingSchema.safeParse({
+        activityId: SAMPLE_UUID,
+        seats: 2,
+        paymentMethod: 'UPI',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CreateActivityReviewSchema.safeParse({
+        rating: 5,
+        comment: 'Great vibe and punctual host!',
+        kudosTags: ['GREAT_HOST', 'WARM_WELCOME'],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      SubmitVerificationSchema.safeParse({
+        verificationType: 'IDENTITY_KYC',
+        documentType: 'PAN',
+        documentLast4: '4321',
+      }).success,
+    ).toBe(true);
   });
 });

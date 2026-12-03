@@ -37,7 +37,7 @@ export function MessageBubble({
             styles.systemPill,
             {
               color: colors.onSurfaceVariant,
-              backgroundColor: '#EAEEF2',
+              backgroundColor: colors.surfaceContainer,
               borderRadius: radii.full,
             },
           ]}
@@ -76,7 +76,11 @@ export function MessageBubble({
       >
         {!outgoing && isGroup ? (
           <Text
-            style={[getTextStyle('label-sm', fontsLoaded), styles.senderName, { color: '#0037B0' }]}
+            style={[
+              getTextStyle('label-sm', fontsLoaded),
+              styles.senderName,
+              { color: colors.primary },
+            ]}
           >
             {displayName}
           </Text>
@@ -85,14 +89,14 @@ export function MessageBubble({
           style={[
             styles.bubble,
             outgoing
-              ? { backgroundColor: '#1D4ED8', borderBottomRightRadius: 6 }
-              : { backgroundColor: '#F0F4F8', borderBottomLeftRadius: 6 },
+              ? { backgroundColor: colors.primaryContainer, borderBottomRightRadius: 6 }
+              : { backgroundColor: colors.surfaceContainerLow, borderBottomLeftRadius: 6 },
           ]}
         >
           <Text
             style={[
               getTextStyle('body-md', fontsLoaded),
-              { color: outgoing ? '#FFFFFF' : colors.onSurface },
+              { color: outgoing ? colors.onPrimary : colors.onSurface },
             ]}
           >
             {message.body ?? ''}
@@ -119,10 +123,12 @@ export function MessageBubble({
               accessible
               accessibilityRole="button"
               accessibilityLabel="Failed to send, double tap to retry"
+              hitSlop={8}
               onPress={() => onRetry?.(message)}
               style={styles.retryTarget}
+              testID="message-retry"
             >
-              <Text style={[getTextStyle('label-sm', fontsLoaded), { color: '#BA1A1A' }]}>
+              <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.error }]}>
                 ! Failed — Tap to retry
               </Text>
             </Pressable>

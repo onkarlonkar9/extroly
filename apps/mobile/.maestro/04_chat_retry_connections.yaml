@@ -1,0 +1,122 @@
+appId: com.extroly.app
+env:
+  SEED_USER_EMAIL: "aarav.mehta@extroly.local"
+  SEED_USER_PASSWORD: "DevSeedPass!26"
+  MAESTRO_THREAD_ID: "seeded-thread-id"
+---
+# TASK-045 Journey 04: Real-Time Activity Chat, Offline Drop / Retry & Co-Attendee Connection Request
+# Prerequisites: Signed-in seeded user belongs to at least one active conversation (or pass MAESTRO_THREAD_ID).
+
+- launchApp:
+    clearState: true
+
+- runFlow:
+    when:
+      visible:
+        id: "screen-SCR-AUTH-02"
+    commands:
+      - tapOn:
+          id: "welcome-sign-in"
+      - tapOn:
+          id: "signin-email"
+      - inputText: "${SEED_USER_EMAIL}"
+      - hideKeyboard
+      - tapOn:
+          id: "signin-password"
+      - inputText: "${SEED_USER_PASSWORD}"
+      - hideKeyboard
+      - tapOn:
+          id: "signin-submit"
+
+- assertVisible:
+    id: "screen-SCR-HOME-01"
+
+# 1. Navigate to Inbox & open thread
+- tapOn:
+    id: "tab-inbox"
+- assertVisible:
+    id: "screen-SCR-MSG-01"
+
+- runFlow:
+    when:
+      visible:
+        id: "thread-${MAESTRO_THREAD_ID}"
+    commands:
+      - tapOn:
+          id: "thread-${MAESTRO_THREAD_ID}"
+
+- runFlow:
+    when:
+      notVisible:
+        id: "screen-SCR-MSG-02"
+    commands:
+      - openLink: "extroly://chat/${MAESTRO_THREAD_ID}"
+
+- assertVisible:
+    id: "screen-SCR-MSG-02"
+- assertVisible:
+    id: "chat-composer"
+
+# 2. Send a real-time message while online
+- tapOn:
+    id: "chat-composer"
+- inputText: "Hey team, see you near the entrance!"
+- hideKeyboard
+- tapOn:
+    id: "chat-send"
+- assertVisible: "Hey team, see you near the entrance!"
+
+# 3. Simulate offline drop & recovery (Android emulator airplane mode)
+- setAirplaneMode: true
+- assertVisible: "You’re offline.*"
+- setAirplaneMode: false
+- waitForAnimationToEnd
+
+# When a queued send fails mid-drop, verify retry affordance clears failure cleanly
+- runFlow:
+    when:
+      visible:
+        id: "message-retry"
+    commands:
+      - tapOn:
+          id: "message-retry"
+      - assertNotVisible: "! Failed — Tap to retry"
+
+# 4. Inspect participant / connection flow via Chat Header -> Participant profile -> Connect
+- tapOn:
+    id: "chat-participants"
+- assertVisible:
+    id: "screen-SCR-ACT-02"
+- tapOn: "View .* profile"
+- tapOn: "View full profile"
+
+- assertVisible:
+    id: "screen-SCR-PPL-01"
+
+- runFlow:
+    when:
+      visible:
+        id: "profile-connect"
+    commands:
+      - tapOn:
+          id: "profile-connect"
+      - assertVisible:
+          id: "connect-note-modal"
+      - tapOn:
+          id: "connect-intro-note"
+      - inputText: "Great meeting you at the meetup!"
+      - hideKeyboard
+      - tapOn:
+          id: "connect-send-request"
+      - assertVisible:
+          id: "profile-request-sent"
+
+- runFlow:
+    when:
+      visible:
+        id: "profile-message"
+    commands:
+      - tapOn:
+          id: "profile-message"
+      - assertVisible:
+          id: "screen-SCR-MSG-02"

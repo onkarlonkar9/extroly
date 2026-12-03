@@ -17,8 +17,8 @@ import type { IllustrationKey } from '../../src/shared/assets/illustrations';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 
 const FIRST_SLIDE = {
-  title: 'Make plans around what you love',
-  description: 'Find small group activities happening around Pune, from coffee to weekend walks.',
+  title: "Pune's curated way to meet up.",
+  description: 'Join small, curated local plans & communities across Pune — friendships first, public venues only.',
   illustration: 'welcome_activity_first',
 } satisfies { title: string; description: string; illustration: IllustrationKey };
 
@@ -62,10 +62,7 @@ export default function WelcomeScreen(): React.JSX.Element {
   };
 
   return (
-    <View
-      style={[styles.root, { backgroundColor: colors.background }]}
-      testID="screen-SCR-AUTH-02"
-    >
+    <View style={[styles.root, { backgroundColor: colors.background }]} testID="screen-SCR-AUTH-02">
       <View style={[styles.visual, { height: visualHeight, paddingTop: insets.top + 12 }]}>
         <View style={styles.topBar}>
           <View
@@ -82,6 +79,7 @@ export default function WelcomeScreen(): React.JSX.Element {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Skip to the last welcome slide"
+            hitSlop={{ top: 2, bottom: 2 }}
             onPress={skipToLastSlide}
             style={styles.skip}
           >
@@ -167,12 +165,18 @@ export default function WelcomeScreen(): React.JSX.Element {
           {activeSlide.description}
         </Text>
         <View style={styles.actions}>
-          <Button label="Get started" fullWidth onPress={() => router.push('/(auth)/sign-up')} />
+          <Button
+            label="Get started"
+            fullWidth
+            onPress={() => router.push('/(auth)/sign-up')}
+            testID="welcome-get-started"
+          />
           <Button
             label="I already have an account"
             variant="secondary"
             fullWidth
             onPress={() => router.push('/(auth)/sign-in')}
+            testID="welcome-sign-in"
           />
         </View>
       </View>

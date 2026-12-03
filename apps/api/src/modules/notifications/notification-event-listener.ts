@@ -256,8 +256,8 @@ export class NotificationEventListener {
         FROM community_members AS member
         INNER JOIN communities AS community ON community.id = member.community_id
           AND community.status = 'ACTIVE' AND community.deleted_at IS NULL
-        INNER JOIN users AS user ON user.id = member.user_id
-          AND user.status = 'ACTIVE' AND user.deleted_at IS NULL
+        INNER JOIN users AS account ON account.id = member.user_id
+          AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
         WHERE member.community_id = ${event.communityId}::uuid
           AND member.user_id <> ${event.hostUserId}::uuid
           AND member.notify_new_activities = TRUE

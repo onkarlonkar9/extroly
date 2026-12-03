@@ -419,6 +419,7 @@ export default function EditProfileScreen(): React.JSX.Element {
             accessible
             accessibilityRole="button"
             accessibilityLabel="Preview public profile"
+            hitSlop={4}
             onPress={() => setPreviewVisible(true)}
             style={styles.previewButton}
           >

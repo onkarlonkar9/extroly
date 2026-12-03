@@ -91,10 +91,8 @@ export default function CreateActivityStepTwoScreen(): React.JSX.Element {
     start.getTime() >= now + 30 * 60 * 1000 && start.getTime() <= maxDate.getTime();
   const endValid =
     end.getTime() > start.getTime() && end.getTime() - start.getTime() <= 12 * 60 * 60 * 1000;
-  const latitude =
-    typeof draft.lat === 'number' && Number.isFinite(draft.lat) ? draft.lat : null;
-  const longitude =
-    typeof draft.lng === 'number' && Number.isFinite(draft.lng) ? draft.lng : null;
+  const latitude = typeof draft.lat === 'number' && Number.isFinite(draft.lat) ? draft.lat : null;
+  const longitude = typeof draft.lng === 'number' && Number.isFinite(draft.lng) ? draft.lng : null;
   const hasValidCoordinates = latitude !== null && longitude !== null;
   const locationValid = Boolean(draft.neighborhoodId && hasValidCoordinates);
   const canContinue = Boolean(
@@ -143,6 +141,7 @@ export default function CreateActivityStepTwoScreen(): React.JSX.Element {
       <ActivityWizardFrame
         step={2}
         title="Schedule & venue"
+        testID="screen-SCR-CRT-02"
         onBack={() => router.back()}
         onContinue={() => {
           setAttempted(true);
@@ -188,13 +187,21 @@ export default function CreateActivityStepTwoScreen(): React.JSX.Element {
         <View
           style={[
             styles.safetyCallout,
-            { backgroundColor: '#FEF3C7', borderColor: colors.warning, borderRadius: radii.lg },
+            {
+              backgroundColor: colors.warningContainer,
+              borderColor: colors.warning,
+              borderRadius: radii.lg,
+            },
           ]}
         >
-          <Text style={[getTextStyle('title-sm', fontsLoaded), { color: '#78350F' }]}>
+          <Text
+            style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onWarningContainer }]}
+          >
             Public venues only
           </Text>
-          <Text style={[getTextStyle('body-sm', fontsLoaded), { color: '#78350F' }]}>
+          <Text
+            style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onWarningContainer }]}
+          >
             Cafes, parks, turfs, and libraries are welcome. Flats, PGs, and private addresses are
             strictly prohibited.
           </Text>
@@ -243,6 +250,7 @@ export default function CreateActivityStepTwoScreen(): React.JSX.Element {
             attempted && !locationValid ? 'Choose a neighborhood and place the venue pin.' : null
           }
           accessibilityHint="Opens a map to place the public venue pin. Exact attendee directions stay private until they join."
+          testID="activity-pin-venue"
         />
         {!hasValidCoordinates ? (
           <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
@@ -287,6 +295,7 @@ export default function CreateActivityStepTwoScreen(): React.JSX.Element {
               backgroundColor: colors.surfaceContainerLow,
             },
           ]}
+          testID="activity-public-venue-confirm"
         >
           <View
             style={[

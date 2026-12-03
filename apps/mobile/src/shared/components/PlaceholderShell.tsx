@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useKeyboardAndSafeArea } from '../hooks/useKeyboardAndSafeArea';
+import { lightColors } from '../theme/tokens';
 
 export interface PlaceholderAction {
   label: string;
@@ -81,7 +82,7 @@ export function PlaceholderShell({
 const styles = StyleSheet.create({
   canvas: {
     flex: 1,
-    backgroundColor: '#F6FAFE',
+    backgroundColor: lightColors.background,
   },
   content: {
     paddingHorizontal: 16,
@@ -93,37 +94,37 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: lightColors.surfaceContainerLowest,
     borderWidth: 1,
-    borderColor: '#C4C5D7',
+    borderColor: lightColors.outlineVariant,
   },
   backLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#0037B0',
+    color: lightColors.primary,
   },
   card: {
     padding: 16,
     borderRadius: 20,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: lightColors.surfaceContainerLowest,
     borderWidth: 1,
-    borderColor: '#C4C5D7',
+    borderColor: lightColors.outlineVariant,
     gap: 6,
   },
   screenId: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#00677F',
+    color: lightColors.secondary,
   },
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#171C1F',
+    color: lightColors.onSurface,
   },
   subtitle: {
     fontSize: 14,
     lineHeight: 20,
-    color: '#434655',
+    color: lightColors.onSurfaceVariant,
   },
   actionButton: {
     minHeight: 48,
@@ -131,11 +132,11 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1D4ED8',
+    backgroundColor: lightColors.primaryContainer,
   },
   actionLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: lightColors.onPrimary,
   },
 });

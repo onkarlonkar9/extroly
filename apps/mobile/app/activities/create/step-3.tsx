@@ -52,6 +52,7 @@ export default function CreateActivityStepThreeScreen(): React.JSX.Element {
           if (costValid && amountValid) router.push('/activities/create/preview');
         }}
         continueLabel="Preview plan"
+        testID="screen-SCR-CRT-03"
       >
         <View style={styles.section}>
           <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>

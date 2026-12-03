@@ -14,6 +14,7 @@ export function ActivityWizardFrame({
   continueLabel,
   continueDisabled = false,
   loading = false,
+  testID,
 }: {
   step: 1 | 2 | 3;
   title: string;
@@ -24,6 +25,7 @@ export function ActivityWizardFrame({
   continueLabel: string;
   continueDisabled?: boolean;
   loading?: boolean;
+  testID?: string;
 }): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { colors, fontsLoaded, radii, spacing } = useTheme();
@@ -33,6 +35,7 @@ export function ActivityWizardFrame({
     <KeyboardAvoidingView
       style={[styles.root, { backgroundColor: colors.surface }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      testID={testID}
     >
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 10) }]}>
         <IconButton

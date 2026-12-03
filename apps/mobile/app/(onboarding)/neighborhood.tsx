@@ -10,7 +10,12 @@ import { OnboardingStepShell } from '../../src/features/profile/components/Onboa
 import { useOnboardingDraftHydration } from '../../src/features/profile/hooks/useOnboardingDraftHydration';
 import { useUpdateOwnProfileMutation } from '../../src/features/profile/hooks/useProfileQueries';
 import { useOnboardingStore } from '../../src/features/profile/store/onboardingStore';
-import { FilterChip, SearchBar } from '../../src/shared/components';
+import {
+  AppIcon,
+  EditorialIllustration,
+  FilterChip,
+  SearchBar,
+} from '../../src/shared/components';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 
 export default function OnboardingNeighborhoodScreen(): React.JSX.Element {
@@ -120,6 +125,32 @@ export default function OnboardingNeighborhoodScreen(): React.JSX.Element {
         </Text>
       ) : null}
 
+      <View
+        style={[
+          styles.mapPreviewCard,
+          { borderColor: colors.outlineVariant, borderRadius: radii.xl },
+        ]}
+        testID="onboarding-pune-map-preview"
+      >
+        <EditorialIllustration
+          name="pune_map_canvas"
+          height={128}
+          borderRadius={radii.xl}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          style={[
+            styles.mapPreviewBadge,
+            { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
+          ]}
+        >
+          <AppIcon name="location_on" size={16} color={colors.primary} />
+          <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+            {selectedNeighborhood ? `${selectedNeighborhood.name} · ${radius} km` : `Pune · ${radius} km`}
+          </Text>
+        </View>
+      </View>
+
       <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
         Or choose an area
       </Text>
@@ -168,21 +199,24 @@ export default function OnboardingNeighborhoodScreen(): React.JSX.Element {
               >
                 <View style={styles.neighborhoodCopy}>
                   <Text
-                    style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}
+                    style={[
+                      getTextStyle('title-sm', fontsLoaded),
+                      { color: selected ? colors.onPrimary : colors.onSurface },
+                    ]}
                   >
                     {neighborhood.name}
                   </Text>
                   <Text
                     style={[
                       getTextStyle('label-sm', fontsLoaded),
-                      { color: colors.onSurfaceVariant },
+                      { color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant },
                     ]}
                   >
                     {neighborhood.zone.charAt(0) + neighborhood.zone.slice(1).toLowerCase()} Pune
                   </Text>
                 </View>
                 {selected ? (
-                  <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.primary }]}>
+                  <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onPrimary }]}>
                     Selected
                   </Text>
                 ) : null}
@@ -243,6 +277,20 @@ export default function OnboardingNeighborhoodScreen(): React.JSX.Element {
 const styles = StyleSheet.create({
   locationIntro: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   locationCopy: { flex: 1, gap: 4 },
+  mapPreviewCard: {
+    height: 128,
+    borderWidth: 1,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapPreviewBadge: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   neighborhoodList: { maxHeight: 260, borderWidth: 1, overflow: 'hidden' },
   neighborhoodRow: {
     minHeight: 60,

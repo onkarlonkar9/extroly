@@ -160,14 +160,29 @@ export default function ActivityReminderScreen(): React.JSX.Element {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.countdown, { backgroundColor: '#8EE0FD', borderRadius: radii.xl }]}>
-          <AppIcon name="schedule" size={22} color="#00647B" />
+        <View
+          style={[
+            styles.countdown,
+            { backgroundColor: colors.secondaryContainer, borderRadius: radii.xl },
+          ]}
+        >
+          <AppIcon name="schedule" size={22} color={colors.onSecondaryContainer} />
           <View style={styles.countdownCopy}>
-            <Text style={[getTextStyle('headline-md', fontsLoaded), { color: '#00647B' }]}>
+            <Text
+              style={[
+                getTextStyle('headline-md', fontsLoaded),
+                { color: colors.onSecondaryContainer },
+              ]}
+            >
               {isCancelled ? 'Plan cancelled' : startsInLabel}
             </Text>
             {!isCancelled ? (
-              <Text style={[getTextStyle('body-md', fontsLoaded), { color: '#00647B' }]}>
+              <Text
+                style={[
+                  getTextStyle('body-md', fontsLoaded),
+                  { color: colors.onSecondaryContainer },
+                ]}
+              >
                 {scheduleLabel(activity.startTime, activity.endTime)}
               </Text>
             ) : null}

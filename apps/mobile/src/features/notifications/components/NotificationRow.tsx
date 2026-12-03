@@ -45,7 +45,7 @@ export function NotificationRow({
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: unread ? '#F0F4F8' : colors.surfaceContainerLowest,
+          backgroundColor: unread ? colors.surfaceContainerLow : colors.surfaceContainerLowest,
           borderColor: colors.outlineVariant,
           borderRadius: radii.xl,
           opacity: pressed ? 0.82 : 1,
@@ -71,7 +71,7 @@ export function NotificationRow({
       <View style={styles.trailing}>
         {unread ? (
           <>
-            <View style={[styles.unreadDot, { backgroundColor: '#1D4ED8' }]} />
+            <View style={[styles.unreadDot, { backgroundColor: colors.primaryContainer }]} />
             <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.primary }]}>
               Unread
             </Text>

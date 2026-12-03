@@ -272,8 +272,8 @@ describe('TASK-004 EXTROLY Design System, WCAG Contrast, Typography & SVG Assets
     expect(APP_ICON_NAMES).toContain('wifi_off');
   });
 
-  it('covers all 18 local bundled illustrations and BACKEND_SCHEMA_API category cover keys', async () => {
-    expect(Object.keys(EDITORIAL_ILLUSTRATIONS)).toHaveLength(18);
+  it('covers all 20 local bundled illustrations and BACKEND_SCHEMA_API category cover keys', async () => {
+    expect(Object.keys(EDITORIAL_ILLUSTRATIONS)).toHaveLength(20);
 
     const categorySlugs: CategoryIllustrationSlug[] = [
       'wellness',

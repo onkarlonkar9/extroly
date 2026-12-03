@@ -22,6 +22,7 @@ import {
 import { useOwnProfileQuery } from '../../../src/features/profile/hooks/useProfileQueries';
 import { useNetworkStore } from '../../../src/shared/store/networkStore';
 import { useToastStore } from '../../../src/shared/store/toastStore';
+import { TOAST_MESSAGES } from '../../../src/shared/constants/toastMessages';
 import { getTextStyle, useTheme } from '../../../src/shared/theme';
 
 type AttendanceMark = 'ATTENDED' | 'NO_SHOW';
@@ -59,7 +60,7 @@ export default function ActivityRecapScreen(): React.JSX.Element {
     try {
       await completeMutation.mutateAsync(marks);
       setCompleteConfirmVisible(false);
-      showToast({ message: 'Plan marked complete.' });
+      showToast({ message: TOAST_MESSAGES.ACTIVITY_UPDATE_SUCCESS });
     } catch {
       showToast({
         message: 'We couldn’t mark this plan complete. Your attendance selections are still here.',
@@ -70,7 +71,7 @@ export default function ActivityRecapScreen(): React.JSX.Element {
   const submitFeedback = async (input: ActivityFeedbackInput): Promise<void> => {
     try {
       await feedbackMutation.mutateAsync(input);
-      showToast({ message: 'Thanks. Your private feedback was sent.' });
+      showToast({ message: TOAST_MESSAGES.FEEDBACK_SENT });
       if (router.canGoBack()) router.back();
       else router.replace('/(tabs)');
     } catch {

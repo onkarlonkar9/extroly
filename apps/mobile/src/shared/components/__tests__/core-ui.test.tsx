@@ -236,7 +236,7 @@ describe('TASK-005 Reusable Core UI Component Library', () => {
           selectedKey="all"
           onSelect={onSegmentSelect}
         />
-        <BottomTabBar activeTab="inbox" inboxUnreadCount={120} onSelectTab={onTabSelect} />
+        <BottomTabBar activeTab="groups" groupsBadgeCount={120} onSelectTab={onTabSelect} />
       </TestHost>,
     );
 
@@ -245,8 +245,8 @@ describe('TASK-005 Reusable Core UI Component Library', () => {
     expect(screen.getByText('SR')).toBeTruthy();
     expect(screen.getByText('+3')).toBeTruthy();
     expect(screen.getByText('99+')).toBeTruthy();
-    expect(screen.getByLabelText('Inbox tab')).toBeTruthy();
-    expect(screen.queryByText('Groups')).toBeNull();
+    expect(screen.getByLabelText('Groups tab')).toBeTruthy();
+    expect(screen.queryByText('Inbox')).toBeNull();
 
     await fireEvent.press(screen.getByLabelText('Direct'));
     expect(onSegmentSelect).toHaveBeenCalledWith('direct');

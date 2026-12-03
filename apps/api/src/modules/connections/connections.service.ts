@@ -444,9 +444,9 @@ export class ConnectionsService {
         FROM user_connections AS connection
         WHERE connection.user_a_id = ${viewerId}::uuid OR connection.user_b_id = ${viewerId}::uuid
       ) AS peer
-      INNER JOIN users AS user ON user.id = peer.user_id
-        AND user.status = 'ACTIVE' AND user.deleted_at IS NULL
-      INNER JOIN user_profiles AS profile ON profile.user_id = user.id
+      INNER JOIN users AS account ON account.id = peer.user_id
+        AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
+      INNER JOIN user_profiles AS profile ON profile.user_id = account.id
       LEFT JOIN media_assets AS avatar ON avatar.id = profile.avatar_asset_id
         AND avatar.status = 'ACTIVE' AND avatar.purpose = 'AVATAR'
       LEFT JOIN neighborhoods AS neighborhood ON neighborhood.id = profile.neighborhood_id

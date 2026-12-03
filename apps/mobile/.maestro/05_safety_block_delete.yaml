@@ -1,0 +1,116 @@
+appId: com.extroly.app
+env:
+  TARGET_USER_EMAIL: "rohan.patil@extroly.local"
+  TARGET_USER_PASSWORD: "DevSeedPass!26"
+  OTHER_PERSON_ID: "seeded-other-user-id"
+---
+# TASK-045 Journey 05: Safety Centre, Offline Emergency Helplines, Block User & DPDP Account Deletion
+# Destructive test: Deletes TARGET_USER_EMAIL at the end. Reseed database before re-running.
+
+- launchApp:
+    clearState: true
+
+- runFlow:
+    when:
+      visible:
+        id: "screen-SCR-AUTH-02"
+    commands:
+      - tapOn:
+          id: "welcome-sign-in"
+      - tapOn:
+          id: "signin-email"
+      - inputText: "${TARGET_USER_EMAIL}"
+      - hideKeyboard
+      - tapOn:
+          id: "signin-password"
+      - inputText: "${TARGET_USER_PASSWORD}"
+      - hideKeyboard
+      - tapOn:
+          id: "signin-submit"
+
+- assertVisible:
+    id: "screen-SCR-HOME-01"
+
+# 1. Safety Centre & Offline Emergency Helplines check
+- tapOn:
+    id: "tab-profile"
+- assertVisible:
+    id: "screen-SCR-PRO-01"
+- tapOn:
+    id: "profile-safety-centre"
+- assertVisible: "Safety Centre"
+
+- setAirplaneMode: true
+- tapOn:
+    accessibilityLabel: "Open emergency helplines"
+- assertVisible: "Emergency Helplines"
+- assertVisible: "112"
+- assertVisible: "100"
+- assertVisible: "1091"
+- assertVisible: "108"
+- setAirplaneMode: false
+- back
+
+# 2. Block a member via deep link -> verify bidirectional hiding -> manage in Blocked Users
+- openLink: "extroly://people/${OTHER_PERSON_ID}"
+- assertVisible:
+    id: "screen-SCR-PPL-01"
+- tapOn:
+    id: "profile-actions"
+- assertVisible:
+    id: "profile-options-sheet"
+- tapOn:
+    id: "profile-block-action"
+- assertVisible:
+    id: "block-user-dialog"
+- tapOn: "Block user"
+
+# Re-opening blocked user profile confirms mutual unavailability
+- openLink: "extroly://people/${OTHER_PERSON_ID}"
+- assertVisible:
+    id: "user-unavailable"
+- back
+
+# 3. Settings -> Delete Account (DPDP Act deletion + session invalidation)
+- tapOn:
+    id: "tab-profile"
+- tapOn:
+    id: "profile-settings"
+- tapOn:
+    id: "settings-delete-account"
+
+- assertVisible:
+    id: "screen-SCR-SET-04"
+- assertVisible: "Before you go"
+- assertVisible: "14 days"
+
+- scrollUntilVisible:
+    element:
+      id: "delete-account-continue"
+    direction: DOWN
+- tapOn:
+    id: "delete-account-continue"
+
+- assertVisible: "Confirm it’s you"
+- tapOn:
+    id: "delete-account-password"
+- inputText: "${TARGET_USER_PASSWORD}"
+- hideKeyboard
+
+- tapOn:
+    id: "delete-account-confirm"
+
+# Deleted user must be returned to Sign In and barred from signing back in
+- assertVisible:
+    id: "sign-in"
+- tapOn:
+    id: "signin-email"
+- inputText: "${TARGET_USER_EMAIL}"
+- hideKeyboard
+- tapOn:
+    id: "signin-password"
+- inputText: "${TARGET_USER_PASSWORD}"
+- hideKeyboard
+- tapOn:
+    id: "signin-submit"
+- assertVisible: "Incorrect email or password."

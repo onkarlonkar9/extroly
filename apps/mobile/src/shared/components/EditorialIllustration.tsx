@@ -1,4 +1,5 @@
 import React from 'react';
+import { Image } from 'expo-image';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { EDITORIAL_ILLUSTRATIONS, type IllustrationKey } from '../assets/illustrations';
@@ -13,7 +14,8 @@ export interface EditorialIllustrationProps {
 }
 
 /**
- * Crisp local SVG editorial illustration renderer with zero external Google URLs (UI_UX_BRIEF §15.2).
+ * Crisp local editorial illustration renderer combining bespoke bundled raster artwork
+ * with instant multi-layer SVG vector fallback (zero external image URLs).
  */
 export function EditorialIllustration({
   name,
@@ -84,6 +86,15 @@ export function EditorialIllustration({
           );
         })}
       </Svg>
+      {spec.rasterAsset ? (
+        <Image
+          source={spec.rasterAsset}
+          contentFit="cover"
+          transition={120}
+          style={StyleSheet.absoluteFill}
+          accessibilityIgnoresInvertColors
+        />
+      ) : null}
     </View>
   );
 }
@@ -91,5 +102,6 @@ export function EditorialIllustration({
 const styles = StyleSheet.create({
   frame: {
     overflow: 'hidden',
+    position: 'relative',
   },
 });

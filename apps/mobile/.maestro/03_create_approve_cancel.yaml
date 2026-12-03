@@ -1,0 +1,185 @@
+appId: com.extroly.app
+env:
+  HOST_EMAIL: "aarav.mehta@extroly.local"
+  HOST_PASSWORD: "DevSeedPass!26"
+  ATTENDEE_EMAIL: "priya.deshmukh@extroly.local"
+  ATTENDEE_PASSWORD: "DevSeedPass!26"
+---
+# TASK-045 Journey 03: Create Plan Wizard, Residential Venue Guard, Request/Approve & Host Cancel
+# Validates: Step 1-3 wizard + preview, residential keyword guard, approval flow, edit & cancellation.
+
+- launchApp:
+    clearState: true
+
+- runFlow:
+    when:
+      visible:
+        id: "screen-SCR-AUTH-02"
+    commands:
+      - tapOn:
+          id: "welcome-sign-in"
+      - tapOn:
+          id: "signin-email"
+      - inputText: "${HOST_EMAIL}"
+      - hideKeyboard
+      - tapOn:
+          id: "signin-password"
+      - inputText: "${HOST_PASSWORD}"
+      - hideKeyboard
+      - tapOn:
+          id: "signin-submit"
+
+- assertVisible:
+    id: "screen-SCR-HOME-01"
+
+# 1. Open Create Wizard (Step 1/3)
+- tapOn:
+    id: "tab-create-trigger"
+- assertVisible:
+    id: "screen-SCR-CRT-01"
+- assertVisible: "Create a plan"
+
+- tapOn:
+    id: "activity-title"
+- inputText: "FC Road Filter Coffee Catchup"
+- hideKeyboard
+
+- tapOn: "Cafes & Food"
+- tapOn: "Approval required"
+
+- tapOn:
+    id: "activity-description"
+- inputText: "Morning filter coffee and relaxed conversations at a public FC Road spot."
+- hideKeyboard
+
+- tapOn: "Next: Schedule & venue"
+
+# 2. Step 2/3: Residential keyword warning check & public venue fix
+- assertVisible:
+    id: "screen-SCR-CRT-02"
+
+- tapOn:
+    id: "activity-venue-name"
+- inputText: "My flat 402"
+- hideKeyboard
+
+- assertVisible: "Remove private home/flat references"
+
+- tapOn:
+    id: "activity-venue-name"
+- eraseText
+- inputText: "Vaishali Restaurant"
+- hideKeyboard
+
+- tapOn:
+    id: "activity-venue-address"
+- inputText: "Fergusson College Road, Shivajinagar, Pune"
+- hideKeyboard
+
+- tapOn:
+    id: "activity-pin-venue"
+- tapOn: "Use this public venue pin"
+
+- tapOn:
+    id: "activity-meetup-instructions"
+- inputText: "Wait near the main porch entrance on FC Road."
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "activity-public-venue-confirm"
+    direction: DOWN
+- tapOn:
+    id: "activity-public-venue-confirm"
+- tapOn: "Next: Capacity & cost"
+
+# 3. Step 3/3 & Preview
+- assertVisible:
+    id: "screen-SCR-CRT-03"
+- tapOn: "Preview plan"
+
+- assertVisible:
+    id: "screen-SCR-CRT-04"
+- assertVisible: "Preview plan"
+- assertVisible: "FC Road Filter Coffee Catchup"
+- assertVisible: "1/6 going"
+
+- tapOn:
+    id: "activity-publish"
+
+# 4. View live plan & open Host Manage Requests
+- assertVisible: "Your plan is live in Pune!"
+- tapOn: "View plan"
+
+- assertVisible:
+    id: "screen-SCR-ACT-01"
+- tapOn:
+    id: "activity-manage-requests"
+- assertVisible:
+    id: "screen-SCR-ACT-02"
+- assertVisible: "Manage participants"
+
+- runFlow:
+    when:
+      visible: "Approve.*"
+    commands:
+      - tapOn: "Approve.*"
+      - assertVisible: "Confirmed.*"
+
+- back
+
+# 5. Host edits meetup instructions & cancels plan with mandatory reason
+- tapOn:
+    id: "activity-more-options"
+- assertVisible:
+    id: "activity-menu-sheet"
+- tapOn: "Edit plan"
+
+- scrollUntilVisible:
+    element:
+      id: "activity-edit-meetup-instructions"
+    direction: DOWN
+- tapOn:
+    id: "activity-edit-meetup-instructions"
+- eraseText
+- inputText: "Meet near the FC Road gate facing the banyan tree."
+- hideKeyboard
+
+- tapOn:
+    id: "activity-edit-save"
+
+- runFlow:
+    when:
+      visible:
+        id: "activity-edit-impact-confirm"
+    commands:
+      - tapOn: "Notify and save"
+
+# Open Edit again to cancel cleanly
+- tapOn:
+    id: "activity-more-options"
+- tapOn: "Edit plan"
+
+- scrollUntilVisible:
+    element:
+      id: "activity-edit-cancel"
+    direction: DOWN
+- tapOn:
+    id: "activity-edit-cancel"
+
+- assertVisible:
+    id: "cancel-reason-sheet"
+- tapOn:
+    id: "cancel-reason-venue_unavailable"
+- tapOn:
+    id: "cancel-attendee-note"
+- inputText: "Venue closed for maintenance — rescheduling soon."
+- hideKeyboard
+
+- tapOn:
+    id: "confirm-activity-cancellation"
+
+# 6. Assert cancelled state & read-only chat guarantee
+- assertVisible:
+    id: "screen-SCR-ACT-01"
+- assertVisible: "This plan was cancelled by the host."

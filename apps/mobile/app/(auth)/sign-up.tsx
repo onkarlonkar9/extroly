@@ -13,6 +13,7 @@ import { Button, PickerField, TextInputField } from '../../src/shared/components
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 import { AuthAlert, AuthScreenShell } from '../../src/features/auth/components/AuthScreenShell';
 import { DatePickerSheet } from '../../src/features/auth/components/DatePickerSheet';
+import { GoogleOAuthButton } from '../../src/features/auth/components/GoogleOAuthButton';
 import { LegalSheet, type LegalDocument } from '../../src/features/auth/components/LegalSheet';
 import {
   useNeighborhoodsQuery,
@@ -364,6 +365,12 @@ export default function SignUpScreen(): React.JSX.Element {
           onPress={() => void submit()}
           style={styles.submit}
           testID="signup-submit"
+        />
+        <GoogleOAuthButton
+          mode="sign-up"
+          disabled={register.isPending}
+          onError={(message) => setSubmitError(message)}
+          testID="signup-google"
         />
         <View style={styles.signInRow}>
           <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>

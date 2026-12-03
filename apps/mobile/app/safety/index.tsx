@@ -76,6 +76,12 @@ export default function SafetyCentreScreen(): React.JSX.Element {
       <SafetySectionTitle>Before you meet</SafetySectionTitle>
       <SafetyCard>
         <SafetyLinkRow
+          title="Identity & Host Verification"
+          subtitle="Verify your identity to unlock host trust badges"
+          iconName="verified_user"
+          onPress={() => router.push('/verification' as Href)}
+        />
+        <SafetyLinkRow
           title="Meet Safely Guide"
           subtitle="Simple steps for a more comfortable meetup"
           iconName="shield"

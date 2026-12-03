@@ -341,16 +341,59 @@ export class ParticipationService {
          WHERE activity_id = $1 AND user_id = $2`,
         [activityId, viewerId, now, input.reason?.trim() ?? '', isLateCancel],
       );
-      const activityUpdate = await client.query<{ joined_count: number }>(
+      const activityUpdate = await client.query<{ joined_count: number; max_participants: number }>(
         `UPDATE activities
          SET joined_count = GREATEST(joined_count - 1, 1),
              status = CASE WHEN status = 'FULL' THEN 'PUBLISHED' ELSE status END
          WHERE id = $1
-         RETURNING joined_count`,
+         RETURNING joined_count, max_participants`,
         [activityId],
       );
-      const joinedCount = activityUpdate.rows[0]?.joined_count;
+      let joinedCount = activityUpdate.rows[0]?.joined_count;
+      const maxParticipants = activityUpdate.rows[0]?.max_participants ?? activity.maxParticipants;
       if (joinedCount === undefined) throw unavailableActivity();
+
+      // Auto-promote the next waitlisted member FIFO if space opened.
+      if (joinedCount < maxParticipants) {
+        const nextWaitlisted = await client.query<{ user_id: string }>(
+          `SELECT user_id FROM activity_participants
+           WHERE activity_id = $1 AND status = 'WAITLISTED'
+           ORDER BY waitlist_position ASC NULLS LAST, joined_at ASC
+           LIMIT 1 FOR UPDATE`,
+          [activityId],
+        );
+        const promotedUserId = nextWaitlisted.rows[0]?.user_id;
+        if (promotedUserId) {
+          await client.query(
+            `UPDATE activity_participants
+             SET status = 'CONFIRMED', waitlist_position = NULL, joined_at = NOW()
+             WHERE activity_id = $1 AND user_id = $2`,
+            [activityId, promotedUserId],
+          );
+          const promotedAct = await client.query<{ joined_count: number }>(
+            `UPDATE activities
+             SET joined_count = joined_count + 1,
+                 waitlist_count = GREATEST(0, waitlist_count - 1),
+                 status = CASE WHEN joined_count + 1 >= max_participants THEN 'FULL' ELSE 'PUBLISHED' END
+             WHERE id = $1
+             RETURNING joined_count`,
+            [activityId],
+          );
+          joinedCount = promotedAct.rows[0]?.joined_count ?? joinedCount + 1;
+          const convRow = await client.query<{ id: string }>(
+            `SELECT id FROM conversations WHERE activity_id = $1 AND type = 'ACTIVITY_GROUP' LIMIT 1`,
+            [activityId],
+          );
+          if (convRow.rows[0]?.id) {
+            await client.query(
+              `INSERT INTO conversation_members (conversation_id, user_id, role, membership_status)
+               VALUES ($1, $2, 'MEMBER', 'ACTIVE')
+               ON CONFLICT (conversation_id, user_id) DO UPDATE SET membership_status = 'ACTIVE', left_at = NULL`,
+              [convRow.rows[0].id, promotedUserId],
+            );
+          }
+        }
+      }
 
       const conversationResult = await client.query<{ id: string }>(
         `SELECT id FROM conversations
@@ -824,13 +867,13 @@ export class ParticipationService {
 
   private async lockJoiningUser(client: PoolClient, userId: string): Promise<JoiningUser> {
     const result = await client.query<JoiningUser>(
-      `SELECT user.email_verified_at AS "emailVerifiedAt",
-              user.created_at AS "createdAt",
+      `SELECT account.email_verified_at AS "emailVerifiedAt",
+              account.created_at AS "createdAt",
               profile.attended_count AS "attendedCount",
               profile.lifetime_joins_count AS "lifetimeJoinsCount"
-       FROM users AS user
-       INNER JOIN user_profiles AS profile ON profile.user_id = user.id
-       WHERE user.id = $1 AND user.status = 'ACTIVE' AND user.deleted_at IS NULL
+       FROM users AS account
+       INNER JOIN user_profiles AS profile ON profile.user_id = account.id
+       WHERE account.id = $1 AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
        FOR UPDATE OF profile`,
       [userId],
     );

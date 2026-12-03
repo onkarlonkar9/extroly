@@ -33,3 +33,16 @@ jest.mock('@rnmapbox/maps', () => ({
   Camera: 'Camera',
   PointAnnotation: 'PointAnnotation',
 }));
+
+jest.mock('expo-notifications', () => ({
+  AndroidImportance: { DEFAULT: 3 },
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn().mockResolvedValue(undefined),
+  getPermissionsAsync: jest.fn().mockResolvedValue({ granted: false, status: 'undetermined' }),
+  requestPermissionsAsync: jest.fn().mockResolvedValue({ granted: false, status: 'denied' }),
+  getExpoPushTokenAsync: jest.fn().mockResolvedValue({ data: 'ExponentPushToken[test-token]' }),
+  getLastNotificationResponseAsync: jest.fn().mockResolvedValue(null),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
+}));

@@ -34,7 +34,7 @@ export class AccountDeletionService {
     try {
       await client.query('BEGIN');
       const account = await client.query<{
-        password_hash: string;
+        password_hash: string | null;
         status: string;
         email_verified_at: Date | null;
         deleted_at: Date | null;
@@ -62,10 +62,17 @@ export class AccountDeletionService {
           'Verify your email before deleting this account.',
         );
       }
-      if (!(await verifyPassword(row.password_hash, input.password))) {
+      if (row.password_hash) {
+        if (!(await verifyPassword(row.password_hash, input.password))) {
+          throw new DomainException(
+            ERROR_CODES.WRONG_PASSWORD,
+            'The password you entered is incorrect.',
+          );
+        }
+      } else if (input.password.trim().length === 0) {
         throw new DomainException(
           ERROR_CODES.WRONG_PASSWORD,
-          'The password you entered is incorrect.',
+          'Confirmation is required to delete this account.',
         );
       }
 
@@ -88,7 +95,7 @@ export class AccountDeletionService {
       // Match participation flows' activity -> account lock order to avoid deadlocks. The
       // first account read was only a password preflight; recheck the latest standing now.
       const lockedAccount = await client.query<{
-        password_hash: string;
+        password_hash: string | null;
         status: string;
         email_verified_at: Date | null;
         deleted_at: Date | null;
@@ -117,6 +124,7 @@ export class AccountDeletionService {
         );
       }
       if (
+        lockedRow.password_hash &&
         lockedRow.password_hash !== row.password_hash &&
         !(await verifyPassword(lockedRow.password_hash, input.password))
       ) {

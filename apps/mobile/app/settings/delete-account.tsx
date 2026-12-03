@@ -107,15 +107,28 @@ export default function DeleteAccountScreen(): React.JSX.Element {
         {step === 1 ? (
           <>
             <View
-              style={[styles.warningCard, { backgroundColor: '#FFDAD6', borderRadius: radii.xl }]}
+              style={[
+                styles.warningCard,
+                { backgroundColor: colors.errorContainer, borderRadius: radii.xl },
+              ]}
             >
-              <AppIcon name="warning" size={24} color="#BA1A1A" />
-              <Text style={[getTextStyle('headline-sm', fontsLoaded), { color: '#93000A' }]}>
+              <AppIcon name="warning" size={24} color={colors.error} />
+              <Text
+                style={[
+                  getTextStyle('headline-sm', fontsLoaded),
+                  { color: colors.onErrorContainer },
+                ]}
+              >
                 Before you go
               </Text>
               {upcoming.isError ? (
                 <View style={styles.impactError}>
-                  <Text style={[getTextStyle('body-sm', fontsLoaded), { color: '#93000A' }]}>
+                  <Text
+                    style={[
+                      getTextStyle('body-sm', fontsLoaded),
+                      { color: colors.onErrorContainer },
+                    ]}
+                  >
                     We couldn’t load your upcoming plans to calculate the impact.
                   </Text>
                   <Button
@@ -126,7 +139,9 @@ export default function DeleteAccountScreen(): React.JSX.Element {
                   />
                 </View>
               ) : (
-                <Text style={[getTextStyle('body-md', fontsLoaded), { color: '#93000A' }]}>
+                <Text
+                  style={[getTextStyle('body-md', fontsLoaded), { color: colors.onErrorContainer }]}
+                >
                   {impactReady
                     ? `This cancels ${hostedCount} upcoming hosted ${hostedCount === 1 ? 'plan' : 'plans'}, leaves ${joinedCount} joined ${joinedCount === 1 ? 'activity' : 'activities'}, removes your connections, and anonymizes your profile immediately. Your email, date of birth, and bio are permanently purged after 14 days.`
                     : 'Checking your upcoming plans…'}

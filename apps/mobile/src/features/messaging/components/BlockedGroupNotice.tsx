@@ -10,10 +10,10 @@ export function BlockedGroupNotice(): React.JSX.Element {
       accessible
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
-      style={[styles.notice, { backgroundColor: '#FEF3C7', borderRadius: radii.lg }]}
+      style={[styles.notice, { backgroundColor: colors.warningContainer, borderRadius: radii.lg }]}
       testID="blocked-group-notice"
     >
-      <AppIcon name="block" size={18} color="#785900" />
+      <AppIcon name="block" size={18} color={colors.onWarningContainer} />
       <Text
         style={[getTextStyle('body-sm', fontsLoaded), styles.text, { color: colors.onSurface }]}
       >

@@ -1,0 +1,154 @@
+appId: com.extroly.app
+env:
+  MAESTRO_TEST_EMAIL: "maestro.newuser@example.in"
+  MAESTRO_TEST_PASSWORD: "MaestroPass!26"
+  MAESTRO_OTP_CODE: "123456"
+---
+# TASK-045 Journey 01: Auth, 18+ IST Age Gate, OTP Verification & 4-Step Onboarding
+# Prerequisites: Local API + Postgres + Redis running; dev OTP code passed via MAESTRO_OTP_CODE (see .maestro/README.md).
+
+- launchApp:
+    clearState: true
+
+# 1. Welcome screen
+- assertVisible:
+    id: "screen-SCR-AUTH-02"
+- tapOn:
+    id: "welcome-get-started"
+
+# 2. Sign-up screen & under-18 IST gate verification
+- assertVisible:
+    id: "sign-up"
+- assertVisible: "Create account"
+
+- tapOn:
+    id: "signup-dob"
+- assertVisible: "Date of birth"
+- tapOn: "YEAR.*"
+# Select current year minus 15 (guaranteed under-18 in IST)
+- tapOn: "2012"
+- tapOn: "Use this date"
+
+# App immediately routes under-18 users to the age gate blocker
+- assertVisible: "Extroly is 18+ only"
+- back
+
+# 3. Complete valid 18+ registration
+- tapOn:
+    id: "signup-full-name"
+- inputText: "Ananya Joshi"
+- hideKeyboard
+
+- tapOn:
+    id: "signup-email"
+- inputText: "${MAESTRO_TEST_EMAIL}"
+- hideKeyboard
+
+- tapOn:
+    id: "signup-dob"
+- assertVisible: "Date of birth"
+- tapOn: "YEAR.*"
+- tapOn: "1996"
+- tapOn: "Use this date"
+
+- tapOn:
+    id: "signup-neighborhood"
+- assertVisible: "Choose your neighborhood"
+- tapOn: "Baner"
+
+- tapOn:
+    id: "signup-password"
+- inputText: "${MAESTRO_TEST_PASSWORD}"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      id: "signup-consent-checkbox"
+    direction: DOWN
+- tapOn:
+    id: "signup-consent-checkbox"
+- tapOn:
+    id: "signup-submit"
+
+# 4. Email OTP verification
+- assertVisible:
+    id: "verify-otp"
+- assertVisible: "Check your email"
+
+- tapOn:
+    id: "otp-input-field"
+- inputText: "${MAESTRO_OTP_CODE}"
+- hideKeyboard
+
+- runFlow:
+    when:
+      visible:
+        id: "verify-submit"
+    commands:
+      - tapOn:
+          id: "verify-submit"
+
+# 5. Onboarding Step 1/4: About you (no gender field collected in EXTROLY)
+- assertVisible:
+    id: "onboarding-step-1"
+- assertVisible: "About you"
+- assertNotVisible: "Gender"
+
+- tapOn:
+    id: "onboarding-display-name"
+- eraseText
+- inputText: "Ananya"
+- hideKeyboard
+
+- tapOn:
+    id: "onboarding-step-1-continue"
+
+# 6. Onboarding Step 2/4: Interests (pick >= 3)
+- assertVisible:
+    id: "onboarding-step-2"
+- assertVisible: "Your interests"
+
+- tapOn:
+    id: "interest-coffee-walks"
+- tapOn:
+    id: "interest-badminton"
+- tapOn:
+    id: "interest-board-games"
+
+- tapOn:
+    id: "onboarding-step-2-continue"
+
+# 7. Onboarding Step 3/4: Neighborhood & radius
+- assertVisible:
+    id: "onboarding-step-3"
+- assertVisible: "Your neighborhood"
+
+- tapOn:
+    id: "onboarding-neighborhood-search"
+- inputText: "Baner"
+- hideKeyboard
+- tapOn: "Baner"
+
+- scrollUntilVisible:
+    element:
+      id: "onboarding-radius-10"
+    direction: DOWN
+- tapOn:
+    id: "onboarding-radius-10"
+- tapOn:
+    id: "onboarding-step-3-continue"
+
+# 8. Onboarding Step 4/4: Preview -> Finish setup -> Home Feed
+- assertVisible:
+    id: "onboarding-step-4"
+- assertVisible: "Profile preview"
+- assertNotVisible: "${MAESTRO_TEST_EMAIL}"
+
+- tapOn:
+    id: "onboarding-step-4-continue"
+
+# 9. Verify Home Feed (SCR-HOME-01)
+- assertVisible:
+    id: "screen-SCR-HOME-01"
+- assertVisible:
+    id: "bottom-tab-bar"

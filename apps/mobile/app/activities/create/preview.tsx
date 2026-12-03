@@ -168,7 +168,7 @@ export default function CreateActivityPreviewScreen(): React.JSX.Element {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.surface }]}>
+    <View style={[styles.root, { backgroundColor: colors.surface }]} testID="screen-SCR-CRT-04">
       <View style={[styles.header, { borderBottomColor: colors.outlineVariant }]}>
         <Button label="Back" variant="tertiary" compact onPress={() => router.back()} />
         <Text
@@ -392,6 +392,7 @@ export default function CreateActivityPreviewScreen(): React.JSX.Element {
           loading={publish.isPending}
           disabled={publish.isPending || isOffline}
           onPress={() => void publishPlan()}
+          testID="activity-publish"
         />
       </View>
       <PublishSuccessSheet

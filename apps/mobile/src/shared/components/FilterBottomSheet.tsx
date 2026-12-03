@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ActivityVibeTag } from '@extroly/contracts';
 import {
   DEFAULT_EXPLORE_FILTERS,
@@ -34,12 +34,10 @@ const DATE_OPTIONS: readonly { value: ExploreDateWindow; label: string }[] = [
   { value: 'custom', label: 'Custom dates' },
 ];
 
-const DISTANCE_OPTIONS: readonly { value: ExploreRadiusKm; label: string }[] = [
+const DISTANCE_GRID_OPTIONS: readonly { value: ExploreRadiusKm; label: string }[] = [
   { value: '2', label: '2 km' },
   { value: '5', label: '5 km' },
   { value: '10', label: '10 km' },
-  { value: '15', label: '15 km' },
-  { value: '20', label: '20 km' },
   { value: 'city', label: 'All Pune' },
 ];
 
@@ -59,6 +57,7 @@ const COST_OPTIONS = [
 export interface FilterBottomSheetProps {
   visible: boolean;
   filters: ExploreFilterValues;
+  matchingCount?: number;
   onClose: () => void;
   onApply: (filters: ExploreFilterValues) => void;
 }
@@ -76,10 +75,11 @@ function isDateValueValid(value: string | undefined): value is string {
 export function FilterBottomSheet({
   visible,
   filters,
+  matchingCount,
   onClose,
   onApply,
 }: FilterBottomSheetProps): React.JSX.Element {
-  const { colors, fontsLoaded } = useTheme();
+  const { colors, fontsLoaded, radii } = useTheme();
   const [staged, setStaged] = useState(() => copyFilters(filters));
 
   useEffect(() => {
@@ -125,6 +125,13 @@ export function FilterBottomSheet({
       : staged.dateWindow === 'custom' && !toDateValid
         ? 'Enter a valid date as YYYY-MM-DD.'
         : null;
+
+  const distanceLabel =
+    staged.radiusKm === 'city' ? 'All Pune' : `Within ${staged.radiusKm} km`;
+  const ctaLabel =
+    typeof matchingCount === 'number'
+      ? `Show ${matchingCount} matching ${matchingCount === 1 ? 'plan' : 'plans'}`
+      : 'Apply filters';
 
   return (
     <BottomSheet
@@ -220,17 +227,43 @@ export function FilterBottomSheet({
           ) : null}
         </FilterSection>
 
-        <FilterSection title="Distance">
-          <View style={styles.chips}>
-            {DISTANCE_OPTIONS.map((option) => (
-              <FilterChip
-                key={option.value}
-                label={option.label}
-                selected={staged.radiusKm === option.value}
-                tone="secondary"
-                onPress={() => updateStaged('radiusKm', option.value)}
-              />
-            ))}
+        <FilterSection title="Distance" rightLabel={distanceLabel}>
+          <View style={styles.distanceGrid}>
+            {DISTANCE_GRID_OPTIONS.map((option) => {
+              const selected = staged.radiusKm === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => updateStaged('radiusKm', option.value)}
+                  hitSlop={{ top: 6, bottom: 6 }}
+                  style={({ pressed }) => [
+                    styles.distanceCell,
+                    {
+                      borderRadius: radii.default,
+                      backgroundColor: selected
+                        ? colors.secondaryContainer
+                        : pressed
+                          ? colors.surfaceVariant
+                          : colors.surfaceContainerLow,
+                      borderColor: selected ? colors.primary : colors.outlineVariant,
+                    },
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      getTextStyle('label-sm', fontsLoaded),
+                      { color: selected ? colors.onSecondaryContainer : colors.onSurface },
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         </FilterSection>
 
@@ -281,7 +314,7 @@ export function FilterBottomSheet({
         ) : null}
       </ScrollView>
       <Button
-        label="Apply filters"
+        label={ctaLabel}
         fullWidth
         disabled={customDateInvalid}
         onPress={() => {
@@ -296,17 +329,26 @@ export function FilterBottomSheet({
 
 function FilterSection({
   title,
+  rightLabel,
   children,
 }: {
   title: string;
+  rightLabel?: string;
   children: React.ReactNode;
 }): React.JSX.Element {
   const { colors, fontsLoaded } = useTheme();
   return (
     <View style={styles.section}>
-      <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
-        {title}
-      </Text>
+      <View style={styles.sectionHeader}>
+        <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
+          {title}
+        </Text>
+        {rightLabel ? (
+          <Text style={[getTextStyle('mono-sm', fontsLoaded), { color: colors.primary }]}>
+            {rightLabel}
+          </Text>
+        ) : null}
+      </View>
       {children}
     </View>
   );
@@ -323,10 +365,27 @@ const styles = StyleSheet.create({
   section: {
     gap: 10,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  distanceGrid: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  distanceCell: {
+    flex: 1,
+    minHeight: 40,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
   },
   dateFields: {
     gap: 12,

@@ -2,31 +2,24 @@ import React from 'react';
 import { Tabs, useRouter, type Href } from 'expo-router';
 import { BottomTabBar, type CanonicalTabKey } from '../../src/shared/components/BottomTabBar';
 import { useHomeTabPressStore } from '../../src/features/home/store/homeTabPress.store';
-import { useInboxTabPressStore } from '../../src/features/messaging/store/inboxTabPress.store';
-import {
-  useConversationsQuery,
-  sumUnreadConversations,
-} from '../../src/features/messaging/hooks/useConversations';
 
 const VALID_TAB_KEYS = new Set<CanonicalTabKey>([
   'index',
   'explore',
   'create-trigger',
-  'inbox',
+  'groups',
   'profile',
 ]);
 
 const TAB_ROUTES: Record<Exclude<CanonicalTabKey, 'create-trigger'>, Href> = {
   index: '/(tabs)',
   explore: '/(tabs)/explore',
-  inbox: '/(tabs)/inbox',
+  groups: '/(tabs)/groups',
   profile: '/(tabs)/profile',
 };
 
 export default function TabsLayout(): React.JSX.Element {
   const router = useRouter();
-  const conversationsQuery = useConversationsQuery('');
-  const inboxUnreadCount = sumUnreadConversations(conversationsQuery.data?.pages);
 
   return (
     <Tabs
@@ -41,14 +34,9 @@ export default function TabsLayout(): React.JSX.Element {
         return (
           <BottomTabBar
             activeTab={activeTab}
-            inboxUnreadCount={inboxUnreadCount}
             onSelectTab={(key) => {
               if (key === 'index' && activeTab === 'index') {
                 useHomeTabPressStore.getState().signalRetap();
-                return;
-              }
-              if (key === 'inbox' && activeTab === 'inbox') {
-                useInboxTabPressStore.getState().signalRetap();
                 return;
               }
               if (key === 'create-trigger') {
@@ -64,7 +52,7 @@ export default function TabsLayout(): React.JSX.Element {
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="explore" options={{ title: 'Explore' }} />
       <Tabs.Screen name="create-trigger" options={{ title: 'Create' }} />
-      <Tabs.Screen name="inbox" options={{ title: 'Inbox' }} />
+      <Tabs.Screen name="groups" options={{ title: 'Groups' }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
     </Tabs>
   );

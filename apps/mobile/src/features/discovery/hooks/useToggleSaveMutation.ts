@@ -8,6 +8,7 @@ import {
 import type { ActivitySummary } from '../../../shared/models/activity';
 import { useToastStore } from '../../../shared/store/toastStore';
 import { selectIsOffline, useNetworkStore } from '../../../shared/store/networkStore';
+import { TOAST_MESSAGES } from '../../../shared/constants/toastMessages';
 import type { SavedActivitySummary, SavedActivitiesPage } from '../api/savedApi';
 import { savedActivitiesApi } from '../api/savedApi';
 import { savedActivitiesQueryKeys } from './useSavedActivities';
@@ -125,7 +126,9 @@ export function useToggleSaveMutation() {
     onError: (_error, input, context) => {
       context?.snapshots.forEach(([queryKey, data]) => queryClient.setQueryData(queryKey, data));
       showToast({
-        message: "Couldn't save — Retry",
+        message: input.saved
+          ? TOAST_MESSAGES.ACTIVITY_SAVE_ERROR
+          : TOAST_MESSAGES.ACTIVITY_UNSAVE_ERROR,
         actionLabel: 'Retry',
         onActionPress: () => retryRef.current(input),
       });
@@ -133,10 +136,10 @@ export function useToggleSaveMutation() {
     onSuccess: async (_result, input) => {
       await queryClient.invalidateQueries({ queryKey: savedActivitiesQueryKeys.root });
       if (input.saved) {
-        showToast({ message: 'Saved' });
+        showToast({ message: TOAST_MESSAGES.ACTIVITY_SAVED });
       } else {
         showToast({
-          message: 'Removed — Undo',
+          message: TOAST_MESSAGES.ACTIVITY_UNSAVED,
           actionLabel: 'Undo',
           onActionPress: () => retryRef.current({ ...input, saved: true }),
         });
@@ -156,7 +159,7 @@ export function useToggleSaveMutation() {
   const toggle = useCallback(
     (activity: ActivitySummary) => {
       if (isOffline) {
-        showToast({ message: 'Connect to the internet to update saved plans.' });
+        showToast({ message: TOAST_MESSAGES.OFFLINE });
         return;
       }
       mutation.mutate({ activity, saved: !activity.isSaved });

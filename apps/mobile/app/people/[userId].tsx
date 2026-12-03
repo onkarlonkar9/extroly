@@ -226,7 +226,9 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
         contentContainerStyle={[styles.content, { paddingBottom: isLimited ? 32 : 120 }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.hero, { backgroundColor: '#F6FAFE', borderRadius: radii['2xl'] }]}>
+        <View
+          style={[styles.hero, { backgroundColor: colors.background, borderRadius: radii['2xl'] }]}
+        >
           <Avatar
             name={profile.displayName}
             uri={isLimited ? null : profile.avatarUrl}
@@ -241,7 +243,7 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
               {profile.displayName}
             </Text>
             {!isLimited && profile.emailVerified ? (
-              <AppIcon name="verified" size={18} color="#1D4ED8" filled />
+              <AppIcon name="verified" size={18} color={colors.primaryContainer} filled />
             ) : null}
           </View>
           {!isLimited ? (
@@ -254,7 +256,12 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
         </View>
 
         {isLimited ? (
-          <View style={[styles.limitedCard, { borderRadius: radii.xl }]}>
+          <View
+            style={[
+              styles.limitedCard,
+              { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.xl },
+            ]}
+          >
             <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
               Limited profile
             </Text>
@@ -305,7 +312,9 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
                         style={[
                           styles.interestChip,
                           {
-                            backgroundColor: isShared ? '#8EE0FD' : '#F0F4F8',
+                            backgroundColor: isShared
+                              ? colors.secondaryContainer
+                              : colors.surfaceContainerLow,
                             borderRadius: radii.full,
                           },
                         ]}
@@ -313,7 +322,11 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
                         <Text
                           style={[
                             getTextStyle('label-sm', fontsLoaded),
-                            { color: isShared ? '#00647B' : colors.onSurfaceVariant },
+                            {
+                              color: isShared
+                                ? colors.onSecondaryContainer
+                                : colors.onSurfaceVariant,
+                            },
                           ]}
                         >
                           {interest.name}
@@ -488,6 +501,7 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
               setMenuVisible(false);
               setSafetyAction('block');
             }}
+            testID="profile-block-action"
           />
           <Button
             label="Report user"
@@ -497,6 +511,7 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
               setMenuVisible(false);
               setSafetyAction('report');
             }}
+            testID="profile-report-action"
           />
         </View>
       </BottomSheet>
@@ -628,7 +643,7 @@ const styles = StyleSheet.create({
   sharedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 },
   eventIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   sharedCopy: { flex: 1, gap: 3 },
-  limitedCard: { backgroundColor: '#FFFFFF', gap: 8, padding: 18 },
+  limitedCard: { gap: 8, padding: 18 },
   bottomBar: { paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   responseButtons: { flexDirection: 'row', gap: 10 },
   responseButton: { flex: 1 },

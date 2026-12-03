@@ -465,7 +465,11 @@ function RequestCard({
           style={[
             styles.note,
             getTextStyle('body-sm', fontsLoaded),
-            { color: colors.onSurfaceVariant },
+            {
+              color: colors.onSurfaceVariant,
+              backgroundColor: colors.surfaceContainerLow,
+              borderRadius: radii.lg,
+            },
           ]}
         >
           “{request.introNote}”
@@ -511,5 +515,5 @@ const styles = StyleSheet.create({
   personActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   requestActions: { flexDirection: 'row', gap: 10 },
   actionButton: { flex: 1 },
-  note: { padding: 10, backgroundColor: '#F0F4F8', borderRadius: 12 },
+  note: { padding: 10 },
 });

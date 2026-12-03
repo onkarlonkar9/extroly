@@ -1,0 +1,94 @@
+appId: com.extroly.app
+env:
+  SEED_USER_EMAIL: "aarav.mehta@extroly.local"
+  SEED_USER_PASSWORD: "DevSeedPass!26"
+  MAESTRO_ACTIVITY_ID: "open-activity-id"
+---
+# TASK-045 Journey 02: Sign In, Explore Filters & Map Toggle, Deep Link Resume & Open Join Flow
+# Prerequisites: Fresh Pune seed loaded (`npm run db:seed --workspace=@extroly/api`).
+
+- launchApp:
+    clearState: true
+
+# Sign in if starting on Welcome screen
+- runFlow:
+    when:
+      visible:
+        id: "screen-SCR-AUTH-02"
+    commands:
+      - tapOn:
+          id: "welcome-sign-in"
+      - assertVisible:
+          id: "sign-in"
+      - tapOn:
+          id: "signin-email"
+      - inputText: "${SEED_USER_EMAIL}"
+      - hideKeyboard
+      - tapOn:
+          id: "signin-password"
+      - inputText: "${SEED_USER_PASSWORD}"
+      - hideKeyboard
+      - tapOn:
+          id: "signin-submit"
+
+# 1. Confirm Home Feed (SCR-HOME-01)
+- assertVisible:
+    id: "screen-SCR-HOME-01"
+
+# 2. Switch to Explore tab & apply filter + sort
+- tapOn:
+    id: "tab-explore"
+- assertVisible:
+    id: "screen-SCR-EXP-01"
+- assertVisible: "Explore Pune"
+
+- tapOn:
+    id: "explore-open-filters"
+- assertVisible: "Filter plans"
+- tapOn: "Apply filters"
+
+- tapOn:
+    id: "explore-open-sort"
+- assertVisible: "Sort plans"
+- tapOn:
+    id: "explore-sort-soonest"
+
+# 3. Toggle Explore to Map view and back
+- tapOn:
+    id: "explore-view-toggle"
+- waitForAnimationToEnd
+- tapOn:
+    id: "explore-view-toggle"
+- assertVisible:
+    id: "screen-SCR-EXP-01"
+
+# 4. Open an OPEN activity via deep link resume (extroly://activities/:id)
+- openLink: "extroly://activities/${MAESTRO_ACTIVITY_ID}"
+- assertVisible:
+    id: "screen-SCR-ACT-01"
+
+# Private meetup gate must be locked prior to confirmation
+- assertNotVisible:
+    id: "meetup-directions"
+
+# 5. Join open activity & accept Meet Safely checklist
+- runFlow:
+    when:
+      visible:
+        id: "activity-join"
+    commands:
+      - tapOn:
+          id: "activity-join"
+      - assertVisible:
+          id: "safety-checklist"
+      - assertVisible: "Before you meet"
+      - tapOn:
+          id: "safety-checklist-confirm"
+      - assertVisible:
+          id: "join-success-sheet"
+      - assertVisible: "You’re going!"
+      - tapOn: "Open activity chat"
+      - assertVisible:
+          id: "screen-SCR-MSG-02"
+      - assertVisible:
+          id: "chat-composer"

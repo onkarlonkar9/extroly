@@ -17,14 +17,75 @@ import { readPublicEnv } from '../shared/config/env';
 import { RootErrorBoundary } from '../shared/components/RootErrorBoundary';
 import { useKeyboardAndSafeArea } from '../shared/hooks/useKeyboardAndSafeArea';
 
+const originalFetch = globalThis.fetch;
+
+function stubNavigationFetch(): void {
+  globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    let data: unknown = {};
+    if (url.includes('/profiles/me')) {
+      data = {
+        id: '6f1c2d3e-0000-4000-8000-000000000001',
+        displayName: 'Aarav Mehta',
+        bio: null,
+        avatarAssetId: null,
+        avatarUrl: null,
+        neighborhood: { id: 'nb-1', slug: 'baner', name: 'Baner', zone: 'WEST' },
+        discoveryRadiusKm: 5,
+        profileVisibility: 'EVERYONE',
+        onboardingCompletedAt: '2026-11-27T10:00:00.000Z',
+        interests: [],
+        preferences: {
+          preferredGroupSize: 'ANY',
+          comfortTags: [],
+          availabilitySlots: [],
+        },
+        stats: {
+          lifetimeJoinsCount: 0,
+          hostedCompletedCount: 0,
+          attendedCount: 0,
+          communitiesCount: 0,
+          connectionsCount: 0,
+        },
+        profileCompletionPct: 80,
+      };
+    } else if (url.includes('/discovery/home')) {
+      data = {
+        categories: [],
+        todayPlans: [],
+        recommendedPlans: [],
+        nearbyPlans: [],
+        trendingPlans: [],
+        seedCommunities: [],
+        unreadNotificationsCount: 0,
+      };
+    } else if (
+      url.includes('/discovery/explore') ||
+      url.includes('/activities/me') ||
+      url.includes('/messaging/conversations') ||
+      url.includes('/notifications') ||
+      url.includes('/communities')
+    ) {
+      data = { items: [], nextCursor: null, hasMore: false };
+    }
+    return new Response(JSON.stringify({ success: true, data, meta: { requestId: 'test' } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+}
+
 describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
   beforeEach(async () => {
+    stubNavigationFetch();
     await act(async () => {
       useAuthStore.setState({ status: 'authenticated', pendingDeepLinkPath: null });
     });
   });
 
   afterEach(() => {
+    globalThis.fetch = originalFetch;
     jest.useRealTimers();
   });
 
@@ -35,13 +96,12 @@ describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
       expect(screen.getByTestId('screen-SCR-HOME-01')).toBeTruthy();
     });
 
-    // Verify all 5 canonical tabs and enforce Tab 4 = Inbox (never Groups)
+    // Verify all 5 canonical tabs matching Stitch Groups/Communities navigation
     expect(screen.getByLabelText('Home tab')).toBeTruthy();
     expect(screen.getByLabelText('Explore tab')).toBeTruthy();
     expect(screen.getByLabelText('Create plan')).toBeTruthy();
-    expect(screen.getByLabelText('Inbox tab')).toBeTruthy();
+    expect(screen.getByLabelText('Groups tab')).toBeTruthy();
     expect(screen.getByLabelText('Profile tab')).toBeTruthy();
-    expect(screen.queryByText('Groups')).toBeNull();
 
     // Tab switching
     await fireEvent.press(screen.getByLabelText('Explore tab'));
@@ -49,9 +109,9 @@ describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
       expect(screen.getByTestId('screen-SCR-EXP-01')).toBeTruthy();
     });
 
-    await fireEvent.press(screen.getByLabelText('Inbox tab'));
+    await fireEvent.press(screen.getByLabelText('Groups tab'));
     await waitFor(() => {
-      expect(screen.getByTestId('screen-SCR-MSG-01')).toBeTruthy();
+      expect(screen.getByTestId('screen-SCR-COM-01')).toBeTruthy();
     });
 
     // Intercept Tab 3 Create (+) -> must NOT render blank create-trigger view; opens modal step-1
@@ -61,10 +121,10 @@ describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
     });
     expect(screen.queryByTestId('create-trigger-placeholder')).toBeNull();
 
-    // Close modal back to Inbox, then switch to Profile and push Settings (bottom bar hidden)
-    await fireEvent.press(screen.getByLabelText('Go back'));
+    // Close modal back to Groups, then switch to Profile and push Settings (bottom bar hidden)
+    await fireEvent.press(screen.getByLabelText('Close activity creation'));
     await waitFor(() => {
-      expect(screen.getByTestId('screen-SCR-MSG-01')).toBeTruthy();
+      expect(screen.getByTestId('screen-SCR-COM-01')).toBeTruthy();
     });
 
     await fireEvent.press(screen.getByLabelText('Profile tab'));

@@ -51,7 +51,12 @@ export function VenuePinPickerMapFallback({
       <View
         style={[
           styles.pin,
-          { left: `${left}%`, top: `${top}%`, backgroundColor: colors.primaryContainer },
+          {
+            left: `${left}%`,
+            top: `${top}%`,
+            backgroundColor: colors.primaryContainer,
+            borderColor: colors.surfaceContainerLowest,
+          },
         ]}
       />
       <View style={styles.labels} pointerEvents="none">
@@ -105,7 +110,6 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderWidth: 3,
-    borderColor: '#FFFFFF',
     borderRadius: 12,
     marginLeft: -11,
     marginTop: -11,

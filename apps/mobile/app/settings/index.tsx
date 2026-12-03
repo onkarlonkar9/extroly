@@ -46,7 +46,7 @@ export default function SettingsScreen(): React.JSX.Element {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: '#F6FAFE' }]} testID="screen-SCR-SET-01">
+    <View style={[styles.root, { backgroundColor: colors.background }]} testID="screen-SCR-SET-01">
       <TopAppHeader
         variant="stickyBar"
         title="Settings"
@@ -60,6 +60,14 @@ export default function SettingsScreen(): React.JSX.Element {
             subtitle="Choose which updates reach you"
             onPress={() => router.push('/settings/notifications' as Href)}
             testID="settings-notifications"
+          />
+          <View style={[styles.divider, { backgroundColor: colors.outlineVariant }]} />
+          <SettingsActionRow
+            icon="palette"
+            title="Appearance"
+            subtitle="Light, Dark, or match system theme"
+            onPress={() => router.push('/settings/appearance' as Href)}
+            testID="settings-appearance"
           />
           <View style={[styles.divider, { backgroundColor: colors.outlineVariant }]} />
           <SettingsActionRow
@@ -104,6 +112,14 @@ export default function SettingsScreen(): React.JSX.Element {
             onPress={() => router.push('/settings/change-password' as Href)}
             testID="settings-change-password"
           />
+          <View style={[styles.divider, { backgroundColor: colors.outlineVariant }]} />
+          <SettingsActionRow
+            icon="smartphone"
+            title="Active Sessions"
+            subtitle="View signed-in devices & revoke sessions"
+            onPress={() => router.push('/settings/active-sessions' as Href)}
+            testID="settings-active-sessions"
+          />
         </SettingsGroup>
 
         <SettingsGroup label="SAFETY & SUPPORT">
@@ -134,6 +150,14 @@ export default function SettingsScreen(): React.JSX.Element {
             title="Terms & Privacy Policy"
             onPress={() => setLegalPage('legal')}
             testID="settings-terms-privacy"
+          />
+          <View style={[styles.divider, { backgroundColor: colors.outlineVariant }]} />
+          <SettingsActionRow
+            icon="info"
+            title="About EXTROLY"
+            subtitle="Pune Edition · Version & mission"
+            onPress={() => router.push('/settings/about' as Href)}
+            testID="settings-about"
           />
         </SettingsGroup>
 

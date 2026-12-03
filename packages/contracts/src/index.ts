@@ -1,4 +1,5 @@
 export * from './auth.types.js';
+export * from './phase2_3.types.js';
 export * from './envelopes.js';
 export * from './enums.js';
 export * from './errors.js';
@@ -8,3 +9,4 @@ export * from './validators/auth.schema.js';
 export * from './validators/activity.schema.js';
 export * from './validators/messaging.schema.js';
 export * from './validators/safety.schema.js';
+export * from './validators/phase2_3.schema.js';

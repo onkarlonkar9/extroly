@@ -101,6 +101,7 @@ export function CancelReasonSheet({
               selected={reason === option.value}
               disabled={loading}
               onPress={() => setReason(option.value)}
+              testID={`cancel-reason-${option.value.toLowerCase()}`}
             />
           ))}
         </View>

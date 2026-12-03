@@ -9,15 +9,16 @@ export const AUTH_ROUTES = {
 
 /** Route shapes notification and external app links may resume after auth. */
 export const DEEP_LINK_ALLOWLIST =
-  /^\/(activities|chat|communities|connections|notifications|people|safety)(\/|\?|$)/;
+  /^\/(activities|chat|communities|connections|inbox|notifications|people|safety|spontaneous|invites|experiences|bookings|collections|host|verification|saved)(\/|\?|$)/;
 
 const SAFE_ID = '[A-Za-z0-9_-]+';
 const SAFE_DEEP_LINK_PATHS = [
   /^\/activities\/?$/,
   new RegExp(`^/activities/${SAFE_ID}$`),
-  new RegExp(`^/activities/${SAFE_ID}/(directions|recap)$`),
+  new RegExp(`^/activities/${SAFE_ID}/(directions|recap|check-in|review)$`),
   new RegExp(`^/activities/${SAFE_ID}/participants(?:\\?tab=requests)?$`),
   new RegExp(`^/chat/${SAFE_ID}$`),
+  /^\/inbox\/?$/,
   /^\/communities\/?$/,
   new RegExp(`^/communities/${SAFE_ID}$`),
   /^\/connections\/?$/,
@@ -25,7 +26,18 @@ const SAFE_DEEP_LINK_PATHS = [
   /^\/notifications\/?$/,
   new RegExp(`^/notifications/reminder/${SAFE_ID}$`),
   new RegExp(`^/people/${SAFE_ID}$`),
+  /^\/people\/search\/?$/,
   /^\/safety\/?$/,
+  /^\/spontaneous\/?$/,
+  /^\/invites\/?$/,
+  new RegExp(`^/invites/${SAFE_ID}$`),
+  /^\/experiences\/?$/,
+  /^\/bookings\/?$/,
+  new RegExp(`^/bookings/${SAFE_ID}$`),
+  /^\/collections\/?$/,
+  /^\/host\/dashboard\/?$/,
+  /^\/verification\/?$/,
+  /^\/saved\/?$/,
 ];
 
 const MAX_DEEP_LINK_LENGTH = 200;

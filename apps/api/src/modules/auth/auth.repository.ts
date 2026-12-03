@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { ClientPlatform, SessionRevokeReason } from '@extroly/contracts';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { type Database, DatabaseService } from '../../infrastructure/database/database.service';
 import {
+  authOauthAccounts,
   neighborhoods,
   notificationPreferences,
   pushTokens,
@@ -18,7 +19,7 @@ export type DbExecutor = Database | DbTransaction;
 export interface AuthAccount {
   id: string;
   email: string;
-  passwordHash: string;
+  passwordHash: string | null;
   role: (typeof users.$inferSelect)['role'];
   status: (typeof users.$inferSelect)['status'];
   statusReason: string | null;
@@ -226,5 +227,123 @@ export class AuthRepository {
       .update(pushTokens)
       .set({ isActive: false })
       .where(and(eq(pushTokens.userId, userId), eq(pushTokens.token, token)));
+  }
+
+  async findDefaultNeighborhoodId(db: DbExecutor = this.db): Promise<string | undefined> {
+    const rows = await db
+      .select({ id: neighborhoods.id })
+      .from(neighborhoods)
+      .where(eq(neighborhoods.isActive, true))
+      .limit(1);
+    return rows[0]?.id;
+  }
+
+  async findOAuthAccount(
+    provider: string,
+    providerSubject: string,
+    db: DbExecutor = this.db,
+  ): Promise<{ userId: string } | undefined> {
+    const rows = await db
+      .select({ userId: authOauthAccounts.userId })
+      .from(authOauthAccounts)
+      .where(
+        and(
+          eq(authOauthAccounts.provider, provider),
+          eq(authOauthAccounts.providerSubject, providerSubject),
+        ),
+      )
+      .limit(1);
+    return rows[0];
+  }
+
+  async linkOAuthAccount(
+    tx: DbTransaction,
+    input: { userId: string; provider: string; providerSubject: string; email: string },
+  ): Promise<void> {
+    await tx
+      .insert(authOauthAccounts)
+      .values({
+        userId: input.userId,
+        provider: input.provider,
+        providerSubject: input.providerSubject,
+        email: input.email.toLowerCase(),
+        emailVerified: true,
+      })
+      .onConflictDoNothing();
+    await tx
+      .update(users)
+      .set({
+        status: sql`CASE WHEN ${users.status} = 'UNVERIFIED' THEN 'ACTIVE' ELSE ${users.status} END`,
+        emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, NOW())`,
+      })
+      .where(eq(users.id, input.userId));
+  }
+
+  async createOAuthUser(
+    tx: DbTransaction,
+    input: {
+      email: string;
+      displayName: string;
+      neighborhoodId?: string | null;
+      provider: string;
+      providerSubject: string;
+    },
+  ): Promise<string> {
+    const now = new Date();
+    const [user] = await tx
+      .insert(users)
+      .values({
+        email: input.email.toLowerCase(),
+        passwordHash: null,
+        status: 'ACTIVE',
+        emailVerifiedAt: now,
+        tosAcceptedAt: now,
+        privacyAcceptedAt: now,
+      })
+      .returning({ id: users.id });
+    if (!user) throw new Error('OAuth user insert returned no row');
+    await tx.insert(userProfiles).values({
+      userId: user.id,
+      displayName: input.displayName,
+      neighborhoodId: input.neighborhoodId ?? null,
+    });
+    await tx.insert(notificationPreferences).values({ userId: user.id });
+    await tx.insert(authOauthAccounts).values({
+      userId: user.id,
+      provider: input.provider,
+      providerSubject: input.providerSubject,
+      email: input.email.toLowerCase(),
+      emailVerified: true,
+    });
+    return user.id;
+  }
+
+  async listActiveSessions(userId: string) {
+    return this.db
+      .select()
+      .from(userSessions)
+      .where(
+        and(
+          eq(userSessions.userId, userId),
+          isNull(userSessions.revokedAt),
+          gt(userSessions.expiresAt, sql`NOW()`),
+        ),
+      )
+      .orderBy(desc(userSessions.lastActiveAt));
+  }
+
+  async revokeOwnedSession(userId: string, sessionId: string): Promise<boolean> {
+    const updated = await this.db
+      .update(userSessions)
+      .set({ revokedAt: sql`NOW()`, revokeReason: 'LOGOUT' })
+      .where(
+        and(
+          eq(userSessions.id, sessionId),
+          eq(userSessions.userId, userId),
+          isNull(userSessions.revokedAt),
+        ),
+      )
+      .returning({ id: userSessions.id });
+    return updated.length > 0;
   }
 }

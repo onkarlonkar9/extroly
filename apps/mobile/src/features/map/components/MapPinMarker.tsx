@@ -29,6 +29,7 @@ export function MapPinMarker({
       accessibilityRole="button"
       accessibilityLabel={`${pin.title}, ${pin.pinBadge}, ${pin.neighborhoodName}, ${pin.spotsLeft} spots left`}
       accessibilityHint="Opens the activity preview"
+      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.marker,

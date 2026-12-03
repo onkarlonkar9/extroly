@@ -36,13 +36,21 @@ export function PinnedMeetupBanner({
       onPress={onPress}
       style={({ pressed }) => [
         styles.banner,
-        { backgroundColor: pressed ? '#77D7F5' : '#8EE0FD', borderRadius: radii.xl },
+        {
+          backgroundColor: colors.secondaryContainer,
+          borderRadius: radii.xl,
+          opacity: pressed ? 0.92 : 1,
+        },
       ]}
       testID="pinned-meetup-banner"
     >
-      <AppIcon name="location_on" size={20} color="#00647B" />
+      <AppIcon name="location_on" size={20} color={colors.onSecondaryContainer} />
       <View style={styles.copy}>
-        <Text style={[getTextStyle('label-md', fontsLoaded), { color: '#00647B' }]}>Meetup</Text>
+        <Text
+          style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSecondaryContainer }]}
+        >
+          Meetup
+        </Text>
         <Text
           numberOfLines={2}
           style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurface }]}
@@ -50,7 +58,7 @@ export function PinnedMeetupBanner({
           {venueName} · {formatMeetupTime(startTime)}
         </Text>
       </View>
-      <AppIcon name="chevron_right" size={18} color="#00647B" />
+      <AppIcon name="chevron_right" size={18} color={colors.onSecondaryContainer} />
     </Pressable>
   );
 }

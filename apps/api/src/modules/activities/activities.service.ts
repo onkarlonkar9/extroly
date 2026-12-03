@@ -323,12 +323,14 @@ export class ActivitiesService {
              title, description, guidelines, join_rule, skill_level, cost_type,
              cost_amount_inr, cost_note, vibe_tags, start_time, end_time,
              venue_name, venue_address, venue_location, meeting_point_instructions,
-             is_public_venue_confirmed, max_participants, joined_count, status
+             is_public_venue_confirmed, max_participants, joined_count, status,
+             visibility, waitlist_enabled, is_paid_experience, refund_policy
            ) VALUES (
              $1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, $10, $11,
              $12, NULLIF($13, ''), $14::text[], $15, $16, $17, $18,
              ST_SetSRID(ST_MakePoint($19, $20), 4326)::geography, NULLIF($21, ''),
-             TRUE, $22, 1, $23
+             TRUE, $22, 1, $23,
+             $24, $25, $26, $27
            )
            RETURNING id, status, joined_count AS "joinedCount", start_time AS "startTime"`,
           [
@@ -355,6 +357,10 @@ export class ActivitiesService {
             input.meetingPointInstructions ?? '',
             input.maxParticipants,
             input.status,
+            input.visibility ?? 'PUBLIC',
+            input.waitlistEnabled ?? true,
+            input.isPaidExperience ?? input.costType === 'PAID_EXPERIENCE',
+            input.refundPolicy ?? 'FLEXIBLE_24H',
           ],
         );
         const activity = inserted.rows[0];
@@ -1116,6 +1122,12 @@ export class ActivitiesService {
       throw validationFailure(
         'costNote',
         'Shared venue plans need an estimated amount or cost note.',
+      );
+    }
+    if (costType === 'PAID_EXPERIENCE' && (costAmountInr == null || costAmountInr < 1)) {
+      throw validationFailure(
+        'costAmountInr',
+        'Paid experiences require a ticket price of at least ₹1.',
       );
     }
     if (costType === 'FREE' && costAmountInr != null) {

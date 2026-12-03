@@ -296,12 +296,12 @@ export class NotificationsService {
       email: string;
       enabled: boolean;
     }>(sql`
-      SELECT user.id AS "userId", user.email,
+      SELECT account.id AS "userId", account.email,
         COALESCE(preference.email_cancellations_alerts, TRUE) AS enabled
-      FROM users AS user
-      LEFT JOIN notification_preferences AS preference ON preference.user_id = user.id
-      WHERE user.id = ANY(${recipientUserIds}::uuid[])
-        AND user.status = 'ACTIVE' AND user.deleted_at IS NULL
+      FROM users AS account
+      LEFT JOIN notification_preferences AS preference ON preference.user_id = account.id
+      WHERE account.id = ANY(${recipientUserIds}::uuid[])
+        AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
     `);
     await Promise.all(
       result.rows

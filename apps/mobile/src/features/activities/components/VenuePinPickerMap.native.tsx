@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Mapbox from '@rnmapbox/maps';
 import { mobileEnv } from '../../../shared/config/env';
+import { useTheme } from '../../../shared/theme';
 import { VenuePinPickerMapFallback } from './VenuePinPickerMapFallback';
 
 if (mobileEnv.mapboxToken) Mapbox.setAccessToken(mobileEnv.mapboxToken);
@@ -15,6 +16,7 @@ export function VenuePinPickerMap({
   longitude: number;
   onChange: (latitude: number, longitude: number) => void;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   if (!mobileEnv.mapboxToken) {
     return (
       <VenuePinPickerMapFallback latitude={latitude} longitude={longitude} onChange={onChange} />
@@ -44,7 +46,15 @@ export function VenuePinPickerMap({
           draggable
           onDragEnd={readPoint}
         >
-          <View style={styles.pin} />
+          <View
+            style={[
+              styles.pin,
+              {
+                backgroundColor: colors.primaryContainer,
+                borderColor: colors.surfaceContainerLowest,
+              },
+            ]}
+          />
         </Mapbox.PointAnnotation>
       </Mapbox.MapView>
     </View>
@@ -56,8 +66,6 @@ const styles = StyleSheet.create({
   pin: {
     width: 20,
     height: 20,
-    backgroundColor: '#1D4ED8',
-    borderColor: '#FFFFFF',
     borderWidth: 3,
     borderRadius: 12,
   },

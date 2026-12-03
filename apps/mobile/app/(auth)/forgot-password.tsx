@@ -144,7 +144,7 @@ export default function ForgotPasswordScreen(): React.JSX.Element {
             { backgroundColor: colors.successContainer, borderRadius: radii.full },
           ]}
         >
-            <AppIcon name="check_circle" size={30} color={colors.onSuccessContainer} filled />
+          <AppIcon name="check_circle" size={30} color={colors.onSuccessContainer} filled />
         </View>
         <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
           Your password has been updated. Sign in with your new password to continue.

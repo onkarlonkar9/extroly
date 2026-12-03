@@ -1,8 +1,10 @@
 import type {
   ActivityStatus,
   ActivityVibeTag,
+  ActivityVisibility,
   AttendanceStatus,
   CancellationReason,
+  CheckInMethod,
   CommunityJoinPolicy,
   CommunityMemberRole,
   CommunityStatus,
@@ -15,12 +17,14 @@ import type {
   ParticipantRemovalReason,
   ParticipantRole,
   ParticipantStatus,
+  RefundPolicy,
   SkillLevel,
 } from '@extroly/contracts';
 import {
   boolean,
   index,
   integer,
+  numeric,
   pgTable,
   primaryKey,
   smallint,
@@ -124,6 +128,21 @@ export const activities = pgTable('activities', {
   completedAt: timestamptz('completed_at'),
   cancelledAt: timestamptz('cancelled_at'),
   archivedAt: timestamptz('archived_at'),
+  visibility: varchar('visibility', { length: 24 })
+    .$type<ActivityVisibility>()
+    .notNull()
+    .default('PUBLIC'),
+  waitlistEnabled: boolean('waitlist_enabled').notNull().default(true),
+  isSpontaneous: boolean('is_spontaneous').notNull().default(false),
+  waitlistCount: integer('waitlist_count').notNull().default(0),
+  isPaidExperience: boolean('is_paid_experience').notNull().default(false),
+  platformFeeBps: smallint('platform_fee_bps').notNull().default(500),
+  refundPolicy: varchar('refund_policy', { length: 32 })
+    .$type<RefundPolicy>()
+    .notNull()
+    .default('FLEXIBLE_24H'),
+  ratingAvg: numeric('rating_avg', { precision: 3, scale: 2 }),
+  reviewCount: integer('review_count').notNull().default(0),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   deletedAt: timestamptz('deleted_at'),
@@ -149,6 +168,10 @@ export const activityParticipants = pgTable('activity_participants', {
   leaveReason: varchar('leave_reason', { length: 120 }),
   removalReason: varchar('removal_reason', { length: 48 }).$type<ParticipantRemovalReason>(),
   isLateCancel: boolean('is_late_cancel').notNull().default(false),
+  waitlistPosition: integer('waitlist_position'),
+  checkinCode: varchar('checkin_code', { length: 12 }),
+  checkedInAt: timestamptz('checked_in_at'),
+  checkInMethod: varchar('check_in_method', { length: 16 }).$type<CheckInMethod>(),
   joinedAt: timestamptz('joined_at').notNull().defaultNow(),
   leftAt: timestamptz('left_at'),
 });

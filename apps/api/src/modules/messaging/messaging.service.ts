@@ -234,7 +234,7 @@ export class MessagingService {
 
     const result = await this.database.db.execute<{
       conversationId: string;
-      type: 'ACTIVITY_GROUP' | 'DIRECT';
+      type: 'ACTIVITY_GROUP' | 'DIRECT' | 'COMMUNITY';
       status: 'ACTIVE' | 'READ_ONLY' | 'ARCHIVED' | 'LOCKED';
       sortAtCursor: string;
       unreadCount: number;

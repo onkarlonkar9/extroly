@@ -119,8 +119,8 @@ export default function NewDirectMessageScreen(): React.JSX.Element {
             style={({ pressed }) => [
               styles.connectionRow,
               {
-                backgroundColor: pressed ? '#E7EDF4' : '#F0F4F8',
-                borderColor: '#C4C5D7',
+                backgroundColor: pressed ? colors.surfaceVariant : colors.surfaceContainerLow,
+                borderColor: colors.outlineVariant,
                 borderRadius: radii.xl,
                 opacity: offline || createDirect.isPending ? 0.6 : 1,
               },

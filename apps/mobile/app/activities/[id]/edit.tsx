@@ -429,6 +429,7 @@ export default function EditActivityScreen(): React.JSX.Element {
             maxLength={160}
             showCharCount
             errorMessage={unsafeVenue ? 'Remove private residence details.' : null}
+            testID="activity-edit-meetup-instructions"
           />
         </View>
 
@@ -543,6 +544,7 @@ export default function EditActivityScreen(): React.JSX.Element {
           disabled={!formChanged || !validForm || offline || updateActivity.isPending}
           onPress={requestSave}
           iconName="check"
+          testID="activity-edit-save"
         />
 
         {activity.status !== 'DRAFT' ? (
@@ -565,6 +567,7 @@ export default function EditActivityScreen(): React.JSX.Element {
                 setCancelVisible(true);
               }}
               iconName="warning"
+              testID="activity-edit-cancel"
             />
           </View>
         ) : null}

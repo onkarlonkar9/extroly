@@ -7,6 +7,7 @@ import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { z } from 'zod';
 import { establishSession } from '../../src/features/auth/session';
 import { AuthAlert, AuthScreenShell } from '../../src/features/auth/components/AuthScreenShell';
+import { GoogleOAuthButton } from '../../src/features/auth/components/GoogleOAuthButton';
 import { useLoginMutation } from '../../src/features/auth/hooks/useAuthMutations';
 import { useAuthStore } from '../../src/features/auth/store/authStore';
 import { isApiClientError } from '../../src/shared/api/types';
@@ -193,6 +194,12 @@ export default function SignInScreen(): React.JSX.Element {
         onPress={() => void submit()}
         style={styles.submit}
         testID="signin-submit"
+      />
+      <GoogleOAuthButton
+        mode="sign-in"
+        disabled={login.isPending}
+        onError={(message) => setErrorMessage(message)}
+        testID="signin-google"
       />
       <View style={styles.signupRow}>
         <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>

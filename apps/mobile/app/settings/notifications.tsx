@@ -195,7 +195,7 @@ export default function NotificationSettingsScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F6FAFE' },
+  root: { flex: 1 },
   content: { gap: 16, padding: 16, paddingBottom: 32 },
   permissionCard: { gap: 10, alignItems: 'flex-start' },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: 14 },

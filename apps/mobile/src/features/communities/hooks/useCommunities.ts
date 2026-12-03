@@ -11,6 +11,7 @@ import { profileQueryKeys } from '../../profile/hooks/useProfileQueries';
 import { homeQueryKeys } from '../../home/hooks/useHomeFeed';
 import type { HomeFeedDto } from '../../home/api/homeApi';
 import { useToastStore } from '../../../shared/store/toastStore';
+import { TOAST_MESSAGES } from '../../../shared/constants/toastMessages';
 import { ApiClientError, type ApiPage } from '../../../shared/api/types';
 import type { CommunitySummary } from '../../../shared/models/activity';
 import {
@@ -138,9 +139,7 @@ function membershipErrorMessage(error: unknown, targetJoined: boolean): string {
   if (error instanceof ApiClientError && error.isNetworkError) {
     return 'You’re offline. Reconnect and try again.';
   }
-  return targetJoined
-    ? 'Could not join this community. Try again.'
-    : 'Could not leave this community. Try again.';
+  return targetJoined ? TOAST_MESSAGES.COMMUNITY_JOIN_ERROR : TOAST_MESSAGES.COMMUNITY_LEAVE_ERROR;
 }
 
 export function useCommunitiesQuery(params: CommunityListParams) {

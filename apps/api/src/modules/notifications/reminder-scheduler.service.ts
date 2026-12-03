@@ -64,8 +64,8 @@ export class ReminderSchedulerService {
         const participants = await tx.execute<{ userId: string }>(sql`
           SELECT participant.user_id AS "userId"
           FROM activity_participants AS participant
-          INNER JOIN users AS user ON user.id = participant.user_id
-            AND user.status = 'ACTIVE' AND user.deleted_at IS NULL
+          INNER JOIN users AS account ON account.id = participant.user_id
+            AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
           WHERE participant.activity_id = ${activity.id}::uuid
             AND participant.status = 'CONFIRMED'
           ORDER BY participant.role ASC, participant.joined_at ASC

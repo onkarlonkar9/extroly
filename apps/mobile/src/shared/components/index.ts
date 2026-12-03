@@ -13,6 +13,7 @@ export * from './ExtrolyBrandMark';
 export * from './FilterChip';
 export * from './FilterBottomSheet';
 export * from './IconButton';
+export * from './NetworkErrorBanner';
 export * from './OfflineStatusBanner';
 export * from './PickerField';
 export * from './PillBadge';

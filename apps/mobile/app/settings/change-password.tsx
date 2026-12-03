@@ -123,6 +123,6 @@ export default function ChangePasswordScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F6FAFE' },
+  root: { flex: 1 },
   content: { gap: 16, padding: 16, paddingBottom: 32 },
 });

@@ -705,7 +705,7 @@ export default function ExploreMapView({
           clusterRadius={48}
           clusterMaxZoomLevel={14}
           onPress={onShapePress}
-          hitbox={{ width: 44, height: 44 }}
+          hitbox={{ width: 48, height: 48 }}
         >
           <Mapbox.CircleLayer
             id="extroly-map-cluster-circles"

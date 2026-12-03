@@ -7,3 +7,4 @@ export * from './identity.schema';
 export * from './activities.schema';
 export * from './social.schema';
 export * from './safety.schema';
+export * from './phase2_3.schema';

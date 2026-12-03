@@ -27,7 +27,13 @@ export interface ActivitySummary {
   spotsLeft: number;
   isFull: boolean;
   coverUrl: string;
-  host: { displayName: string; avatarUrl: string | null };
+  host: {
+    displayName: string;
+    avatarUrl: string | null;
+    emailVerified?: boolean;
+    ratingAvg?: number | null;
+    reviewCount?: number;
+  };
   viewerStatus: 'HOST' | 'JOINED' | 'PENDING' | 'NONE';
   isSaved: boolean;
   roundedDistanceKm: number | null;

@@ -23,13 +23,24 @@ const ALL_TABLES = [
   'activity_host_cancellations',
   'activity_join_requests',
   'activity_participants',
+  'activity_reviews',
   'admin_audit_logs',
+  'auth_oauth_accounts',
   'communities',
   'community_members',
+  'community_post_comments',
+  'community_post_likes',
+  'community_posts',
   'connection_requests',
   'conversation_members',
   'conversations',
+  'experience_bookings',
   'expo_push_receipts',
+  'friend_invite_redemptions',
+  'friend_invites',
+  'group_kudos',
+  'host_payout_accounts',
+  'host_payouts',
   'interests',
   'media_assets',
   'messages',
@@ -37,14 +48,20 @@ const ALL_TABLES = [
   'neighborhoods',
   'notification_preferences',
   'notifications',
+  'platform_announcements',
+  'platform_system_settings',
   'push_tokens',
   'reports',
   'saved_activities',
+  'saved_collection_items',
+  'saved_collections',
+  'spontaneous_availabilities',
   'user_blocks',
   'user_connections',
   'user_interests',
   'user_profiles',
   'user_sessions',
+  'user_verifications',
   'users',
 ];
 
@@ -58,6 +75,8 @@ const ALL_MIGRATIONS = [
   '0007_host_cancellation_history.sql',
   '0008_expo_push_receipts.sql',
   '0009_account_deletion_retention.sql',
+  '0010_stitch_social_phase2.sql',
+  '0011_stitch_paid_reviews_admin.sql',
 ];
 
 const BANER = { lat: 18.559, lng: 73.7868 };
@@ -105,7 +124,7 @@ describe('Database migrations on PostgreSQL + PostGIS', () => {
     expect(rows.map((row) => row.table_name).sort()).toEqual(
       [...ALL_TABLES, 'schema_migrations', 'spatial_ref_sys'].sort(),
     );
-    expect(ALL_TABLES).toHaveLength(29);
+    expect(ALL_TABLES).toHaveLength(46);
   });
 
   it('uses the functional geometry GIST index for map viewport queries', async () => {

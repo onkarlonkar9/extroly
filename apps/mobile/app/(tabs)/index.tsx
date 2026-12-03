@@ -20,8 +20,13 @@ import { useOwnProfileQuery } from '../../src/features/profile/hooks/useProfileQ
 import { useNeighborhoodsQuery } from '../../src/features/auth/hooks/useAuthMutations';
 import { useToggleSaveMutation } from '../../src/features/discovery/hooks/useToggleSaveMutation';
 import {
+  sumUnreadConversations,
+  useConversationsQuery,
+} from '../../src/features/messaging/hooks/useConversations';
+import {
   ActivityCard,
   AppIcon,
+  Avatar,
   Button,
   CommunityCard,
   EmptyState,
@@ -37,10 +42,10 @@ import type { ActivityCategorySummary } from '../../src/shared/models/activity';
 import { selectIsOffline, useNetworkStore } from '../../src/shared/store/networkStore';
 
 const CATEGORY_PRESETS = [
-  { slug: 'wellness', label: 'Wellness', icon: 'self_improvement' as const },
-  { slug: 'cafes', label: 'Cafes', icon: 'local_cafe' as const },
-  { slug: 'sports', label: 'Sports', icon: 'sports_tennis' as const },
-  { slug: 'outdoors', label: 'Outdoors', icon: 'forest' as const },
+  { slug: 'wellness', label: 'Wellness', icon: 'self_improvement' as const, tone: 'primary' as const },
+  { slug: 'cafes', label: 'Cafes', icon: 'local_cafe' as const, tone: 'warning' as const },
+  { slug: 'sports', label: 'Sports', icon: 'sports_tennis' as const, tone: 'secondary' as const },
+  { slug: 'outdoors', label: 'Outdoors', icon: 'forest' as const, tone: 'success' as const },
 ] as const;
 
 function getGreeting(): string {
@@ -92,6 +97,31 @@ export default function HomeTabScreen(): React.JSX.Element {
   const activeNeighborhoodId = selectedNeighborhoodId ?? profileNeighborhoodId;
   const activeRadius = selectedRadius ?? profileRadius ?? 5;
   const homeQuery = useHomeFeed(activeNeighborhoodId, activeRadius, Boolean(profileQuery.data));
+  const conversationsQuery = useConversationsQuery('', Boolean(profileQuery.data));
+  const unreadMessagesCount = useMemo(
+    () => sumUnreadConversations(conversationsQuery.data?.pages),
+    [conversationsQuery.data?.pages],
+  );
+  const heroHostPreview = useMemo(() => {
+    const source = [
+      ...(homeQuery.data?.todayPlans ?? []),
+      ...(homeQuery.data?.recommendedPlans ?? []),
+    ];
+    const seen = new Set<string>();
+    const hosts: { id: string; name: string; avatarUrl: string | null }[] = [];
+    for (const plan of source) {
+      const hostName = plan.host.displayName.trim();
+      if (!hostName || seen.has(hostName)) continue;
+      seen.add(hostName);
+      hosts.push({
+        id: hostName,
+        name: hostName,
+        avatarUrl: plan.host.avatarUrl,
+      });
+      if (hosts.length >= 3) break;
+    }
+    return hosts;
+  }, [homeQuery.data?.recommendedPlans, homeQuery.data?.todayPlans]);
   const neighborhoodName = activeNeighborhoodId
     ? (neighborhoodsQuery.data?.find((item) => item.id === activeNeighborhoodId)?.name ??
       (profileQuery.data?.neighborhood?.id === activeNeighborhoodId
@@ -184,7 +214,7 @@ export default function HomeTabScreen(): React.JSX.Element {
   const todayPlans = homeQuery.data?.todayPlans ?? [];
   const nearbyPlans = homeQuery.data?.nearbyPlans ?? [];
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <View style={[styles.root, { backgroundColor: colors.background }]} testID="screen-SCR-HOME-01">
       <ScrollView
         ref={scrollRef}
         testID="home-feed-scroll"
@@ -202,77 +232,129 @@ export default function HomeTabScreen(): React.JSX.Element {
         <TopAppHeader
           variant="illustratedHero"
           illustration="hero_home_pune"
-          heroHeight={256}
+          heroHeight={268}
           testID="home-hero"
           topLeftSlot={
-            <Pressable
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel={`Choose neighborhood. Pune, ${neighborhoodName}`}
-              onPress={() => setNeighborhoodSheetVisible(true)}
-              style={({ pressed }) => [
-                styles.locationPill,
-                { backgroundColor: colors.surfaceContainerLowest },
-                pressed && styles.pressed,
-              ]}
-              testID="home-neighborhood-open"
-            >
-              <ExtrolyBrandMark size={28} accessibilityLabel="Extroly" />
-              <View style={styles.locationCopy}>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    getTextStyle('label-sm', fontsLoaded),
-                    { color: colors.onSurfaceVariant },
-                  ]}
-                >
-                  Pune
+            <View style={styles.heroLeftPills}>
+              <View
+                style={[
+                  styles.brandPill,
+                  { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
+                ]}
+              >
+                <ExtrolyBrandMark size={18} accessibilityLabel="Extroly" />
+                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                  EXTROLY
                 </Text>
+              </View>
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={`Choose neighborhood. Pune, ${neighborhoodName}`}
+                onPress={() => setNeighborhoodSheetVisible(true)}
+                style={({ pressed }) => [
+                  styles.locationPill,
+                  { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
+                  pressed && styles.pressed,
+                ]}
+                testID="home-neighborhood-open"
+              >
+                <AppIcon name="location_on" size={16} color={colors.primary} />
                 <Text
                   numberOfLines={1}
-                  style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}
+                  style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}
                 >
                   {neighborhoodName}
                 </Text>
-              </View>
-              <AppIcon name="expand_more" size={18} color={colors.onSurfaceVariant} />
-            </Pressable>
+                <AppIcon name="expand_more" size={16} color={colors.onSurfaceVariant} />
+              </Pressable>
+            </View>
           }
           topRightSlot={
-            <View style={styles.notificationButton}>
-              <IconButton
-                iconName="notifications"
-                accessibilityLabel={
-                  (homeQuery.data?.unreadNotificationsCount ?? 0) > 0
-                    ? `Notifications, ${homeQuery.data?.unreadNotificationsCount} unread`
-                    : 'Notifications'
-                }
-                surface="neutral"
-                onPress={() => router.push('/notifications' as Href)}
-                testID="home-notifications"
-              />
-              {(homeQuery.data?.unreadNotificationsCount ?? 0) > 0 ? (
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.notificationDot,
-                    { backgroundColor: colors.error, borderColor: colors.surfaceContainerLowest },
-                  ]}
+            <View style={styles.heroRightActions}>
+              <View style={styles.notificationButton}>
+                <IconButton
+                  iconName="notifications"
+                  accessibilityLabel={
+                    (homeQuery.data?.unreadNotificationsCount ?? 0) > 0
+                      ? `Notifications, ${homeQuery.data?.unreadNotificationsCount} unread`
+                      : 'Notifications'
+                  }
+                  surface="neutral"
+                  onPress={() => router.push('/notifications' as Href)}
+                  testID="home-notifications"
                 />
-              ) : null}
+                {(homeQuery.data?.unreadNotificationsCount ?? 0) > 0 ? (
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.notificationDot,
+                      { backgroundColor: colors.error, borderColor: colors.surfaceContainerLowest },
+                    ]}
+                  />
+                ) : null}
+              </View>
+              <View style={styles.notificationButton}>
+                <IconButton
+                  iconName="chat_bubble_outline"
+                  accessibilityLabel={
+                    unreadMessagesCount > 0
+                      ? `Messages, ${unreadMessagesCount} unread`
+                      : 'Messages'
+                  }
+                  surface="neutral"
+                  onPress={() => router.push('/inbox' as Href)}
+                  testID="home-inbox"
+                />
+                {unreadMessagesCount > 0 ? (
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.notificationDot,
+                      {
+                        backgroundColor: colors.primaryContainer,
+                        borderColor: colors.surfaceContainerLowest,
+                      },
+                    ]}
+                  />
+                ) : null}
+              </View>
             </View>
           }
           bottomContent={
-            <View style={styles.greeting}>
-              <Text
-                accessibilityRole="header"
-                style={[getTextStyle('headline-lg', fontsLoaded), { color: colors.onPrimary }]}
-              >
-                {profileFirstName ? `${getGreeting()}, ${profileFirstName}` : getGreeting()}
-              </Text>
-              <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onPrimary }]}>
-                Make room for a good plan.
-              </Text>
+            <View style={styles.greetingRow}>
+              <View style={styles.greeting}>
+                <Text
+                  accessibilityRole="header"
+                  style={[getTextStyle('headline-lg', fontsLoaded), { color: colors.onPrimary }]}
+                >
+                  {profileFirstName ? `${getGreeting()}, ${profileFirstName}` : 'Hello Pune,'}
+                </Text>
+                <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onPrimary }]}>
+                  Join Various Plans & Communities
+                </Text>
+              </View>
+              {heroHostPreview.length > 0 ? (
+                <View style={styles.heroAvatarStack} testID="home-hero-host-avatars">
+                  {heroHostPreview.map((person, index) => (
+                    <View
+                      key={person.id}
+                      style={[
+                        styles.heroAvatarItem,
+                        index > 0 && styles.heroAvatarOverlap,
+                      ]}
+                    >
+                      <Avatar
+                        name={person.name}
+                        uri={person.avatarUrl}
+                        size={36}
+                        borderWidth={2}
+                        borderColor={colors.surfaceContainerLowest}
+                      />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
           }
         />
@@ -302,32 +384,91 @@ export default function HomeTabScreen(): React.JSX.Element {
             </View>
 
             <View style={styles.categoryGrid} testID="home-category-grid">
-              {sortedCategories.map((item) => (
-                <Pressable
-                  key={item.slug}
-                  accessible
-                  accessibilityRole="button"
-                  accessibilityLabel={`Explore ${item.category?.name ?? item.label}`}
-                  onPress={() => openExplore({ categorySlug: item.slug })}
-                  style={({ pressed }) => [styles.categoryItem, pressed && styles.pressed]}
-                  testID={`home-category-${item.slug}`}
-                >
-                  <View
-                    style={[
-                      styles.categoryIcon,
-                      { backgroundColor: colors.surfaceContainerLow, borderRadius: radii.full },
-                    ]}
+              {sortedCategories.map((item) => {
+                const iconColor =
+                  item.tone === 'warning'
+                    ? colors.tertiary
+                    : item.tone === 'secondary'
+                      ? colors.secondary
+                      : item.tone === 'success'
+                        ? colors.success
+                        : colors.primary;
+                return (
+                  <Pressable
+                    key={item.slug}
+                    accessible
+                    accessibilityRole="button"
+                    accessibilityLabel={`Explore ${item.category?.name ?? item.label}`}
+                    onPress={() => openExplore({ categorySlug: item.slug })}
+                    style={({ pressed }) => [styles.categoryItem, pressed && styles.pressed]}
+                    testID={`home-category-${item.slug}`}
                   >
-                    <AppIcon name={item.icon} size={24} color={colors.primary} />
-                  </View>
-                  <Text
-                    numberOfLines={1}
-                    style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurface }]}
-                  >
-                    {item.category?.name ?? item.label}
-                  </Text>
-                </Pressable>
-              ))}
+                    <View
+                      style={[
+                        styles.categoryIcon,
+                        {
+                          backgroundColor: colors.surfaceContainerLow,
+                          borderColor: colors.outlineVariant,
+                          borderRadius: radii.full,
+                        },
+                      ]}
+                    >
+                      <AppIcon name={item.icon} size={24} color={iconColor} />
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurface }]}
+                    >
+                      {item.category?.name ?? item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.quickAccessRow} testID="home-quick-access">
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Open I'm Free spontaneous feed"
+                onPress={() => router.push('/spontaneous' as Href)}
+                style={({ pressed }) => [
+                  styles.quickPill,
+                  {
+                    backgroundColor: colors.primaryContainer,
+                    borderRadius: radii.full,
+                  },
+                  pressed && styles.pressed,
+                ]}
+                testID="home-spontaneous-pill"
+              >
+                <AppIcon name="bolt" size={16} color={colors.onPrimary} />
+                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onPrimary }]}>
+                  I'm Free right now
+                </Text>
+              </Pressable>
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Discover people nearby"
+                onPress={() => router.push('/people/search' as Href)}
+                style={({ pressed }) => [
+                  styles.quickPill,
+                  {
+                    backgroundColor: colors.surfaceContainerLow,
+                    borderColor: colors.outlineVariant,
+                    borderWidth: 1,
+                    borderRadius: radii.full,
+                  },
+                  pressed && styles.pressed,
+                ]}
+                testID="home-people-pill"
+              >
+                <AppIcon name="group" size={16} color={colors.primary} />
+                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                  Meet neighbors
+                </Text>
+              </Pressable>
             </View>
 
             {homeQuery.isError && homeQuery.data ? (
@@ -480,36 +621,64 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 104,
   },
-  locationPill: {
-    maxWidth: 235,
-    minHeight: 52,
-    borderRadius: 28,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+  heroLeftPills: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  locationCopy: {
-    minWidth: 0,
-    flex: 1,
-    gap: 0,
+  brandPill: {
+    height: 36,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  locationPill: {
+    maxWidth: 168,
+    height: 36,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  heroRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   notificationButton: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
   },
   notificationDot: {
     position: 'absolute',
-    top: 3,
-    right: 3,
+    top: 2,
+    right: 2,
     width: 10,
     height: 10,
     borderWidth: 2,
     borderRadius: 5,
   },
+  greetingRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   greeting: {
+    flex: 1,
+    minWidth: 0,
     gap: 4,
+  },
+  heroAvatarStack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  heroAvatarItem: {
+    zIndex: 1,
+  },
+  heroAvatarOverlap: {
+    marginLeft: -10,
   },
   sheet: {
     marginTop: -24,
@@ -523,7 +692,7 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     alignSelf: 'center',
     paddingHorizontal: 20,
-    gap: 28,
+    gap: 24,
   },
   searchSection: {
     gap: 12,
@@ -542,8 +711,22 @@ const styles = StyleSheet.create({
   categoryIcon: {
     width: 56,
     height: 56,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  quickAccessRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  quickPill: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   section: {
     gap: 12,

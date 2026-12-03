@@ -1,9 +1,20 @@
-import React, { createContext, useContext, useMemo, type ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { useColorScheme } from 'react-native';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import {
+  useAppearanceStore,
+  type AppearancePreference,
+} from '../store/appearanceStore';
 import { motionDurations, motionEasing, getMotionDuration } from './motion';
 import { elevation, radii } from './shapes';
 import { spacing } from './spacing';
-import { darkColors, lightColors, type ThemeColors } from './tokens';
+import {
+  calculateContrastRatio,
+  darkColors,
+  getRelativeLuminance,
+  lightColors,
+  type ThemeColors,
+} from './tokens';
 import {
   EXTROLY_FONTS,
   TABULAR_NUMS_STYLE,
@@ -14,6 +25,8 @@ import {
 
 export interface AppTheme {
   mode: 'light' | 'dark';
+  preference: AppearancePreference;
+  setPreference: (next: AppearancePreference) => Promise<void>;
   colors: ThemeColors;
   typography: typeof typography;
   spacing: typeof spacing;
@@ -30,6 +43,8 @@ export interface AppTheme {
 
 const defaultTheme: AppTheme = {
   mode: 'light',
+  preference: 'light',
+  setPreference: async () => undefined,
   colors: lightColors,
   typography,
   spacing,
@@ -49,21 +64,40 @@ const ThemeContext = createContext<AppTheme>(defaultTheme);
 export interface ThemeProviderProps {
   children: ReactNode;
   fontsLoaded?: boolean;
+  forcedMode?: 'light' | 'dark';
 }
 
 /**
- * Active Light-Mode theme provider for EXTROLY MVP (darkColors exported separately for Phase 2).
+ * Stitch Light/Dark theme provider backing Appearance settings ('light' | 'dark' | 'system').
  */
 export function ThemeProvider({
   children,
   fontsLoaded = true,
+  forcedMode,
 }: ThemeProviderProps): React.JSX.Element {
   const reducedMotion = useReducedMotion();
+  const osScheme = useColorScheme();
+  const preference = useAppearanceStore((state) => state.preference);
+  const hydrated = useAppearanceStore((state) => state.hydrated);
+  const hydrate = useAppearanceStore((state) => state.hydrate);
+  const setPreference = useAppearanceStore((state) => state.setPreference);
+
+  useEffect(() => {
+    if (!hydrated) {
+      void hydrate();
+    }
+  }, [hydrate, hydrated]);
+
+  const effectiveMode: 'light' | 'dark' =
+    forcedMode ??
+    (preference === 'system' ? (osScheme === 'dark' ? 'dark' : 'light') : preference);
 
   const value = useMemo<AppTheme>(
     () => ({
-      mode: 'light',
-      colors: lightColors,
+      mode: effectiveMode,
+      preference,
+      setPreference,
+      colors: effectiveMode === 'dark' ? darkColors : lightColors,
       typography,
       spacing,
       radii,
@@ -76,7 +110,7 @@ export function ThemeProvider({
       },
       fontsLoaded,
     }),
-    [reducedMotion, fontsLoaded],
+    [effectiveMode, preference, setPreference, reducedMotion, fontsLoaded],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -89,10 +123,12 @@ export function useTheme(): AppTheme {
 export {
   EXTROLY_FONTS,
   TABULAR_NUMS_STYLE,
+  calculateContrastRatio,
   darkColors,
   elevation,
   formatInrParts,
   getMotionDuration,
+  getRelativeLuminance,
   getTextStyle,
   lightColors,
   motionDurations,
@@ -101,9 +137,6 @@ export {
   spacing,
   typography,
 };
-
-export * from './tokens';
-export * from './typography';
-export * from './spacing';
-export * from './shapes';
-export * from './motion';
+export type { ThemeColors } from './tokens';
+export type { TextTokenName } from './typography';
+export type { AppearancePreference } from '../store/appearanceStore';

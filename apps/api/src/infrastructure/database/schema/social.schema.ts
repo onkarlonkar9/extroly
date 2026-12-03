@@ -7,9 +7,9 @@ import type {
   MessageKind,
   SystemEventType,
 } from '@extroly/contracts';
-import { integer, pgTable, primaryKey, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import { integer, pgTable, primaryKey, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 import { activities, communities } from './activities.schema';
-import { users } from './identity.schema';
+import { mediaAssets, users } from './identity.schema';
 
 /** Batch 04 tables. DDL source of truth: migrations/0004_connections_messaging.sql. */
 
@@ -55,6 +55,7 @@ export const conversations = pgTable('conversations', {
   id: uuid('id').primaryKey().defaultRandom(),
   type: varchar('type', { length: 20 }).$type<ConversationType>().notNull(),
   activityId: uuid('activity_id').references(() => activities.id),
+  communityId: uuid('community_id').references(() => communities.id),
   /** `"{smaller uuid}:{larger uuid}"` for DIRECT conversations. */
   directPairKey: varchar('direct_pair_key', { length: 73 }),
   status: varchar('status', { length: 16 }).$type<ConversationStatus>().notNull().default('ACTIVE'),
@@ -102,6 +103,9 @@ export const messages = pgTable('messages', {
   systemEventType: varchar('system_event_type', { length: 32 }).$type<SystemEventType>(),
   body: varchar('body', { length: 1000 }).notNull(),
   clientMessageId: uuid('client_message_id'),
+  attachmentAssetId: uuid('attachment_asset_id').references(() => mediaAssets.id),
+  attachmentUrl: text('attachment_url'),
+  attachmentMime: varchar('attachment_mime', { length: 64 }),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   deletedAt: timestamptz('deleted_at'),
 });

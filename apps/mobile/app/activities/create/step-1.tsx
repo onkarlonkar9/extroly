@@ -12,6 +12,7 @@ import {
   ConfirmDialog,
   EditorialIllustration,
   FilterChip,
+  IconButton,
   TextInputField,
 } from '../../../src/shared/components';
 import { resolveCategoryCoverIllustration } from '../../../src/shared/assets/illustrations';
@@ -72,11 +73,24 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
 
   if (!draft || profile.isLoading) {
     return (
-      <View style={[styles.loading, { backgroundColor: colors.surface }]}>
-        <ActivityIndicator color={colors.primaryContainer} />
-        <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
-          Opening your saved plan draft…
-        </Text>
+      <View
+        style={[styles.loadingRoot, { backgroundColor: colors.surface }]}
+        testID="screen-SCR-CRT-01"
+      >
+        <View style={styles.loadingHeader}>
+          <IconButton
+            iconName="close"
+            accessibilityLabel="Close activity creation"
+            onPress={() => router.back()}
+            surface="neutral"
+          />
+        </View>
+        <View style={styles.loading}>
+          <ActivityIndicator color={colors.primaryContainer} />
+          <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+            Opening your saved plan draft…
+          </Text>
+        </View>
       </View>
     );
   }
@@ -105,9 +119,18 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
         onClose={() => (isDirty ? setDiscardVisible(true) : router.back())}
         onContinue={continueToSchedule}
         continueLabel="Next: Schedule & venue"
+        testID="screen-SCR-CRT-01"
       >
         <View
-          style={[styles.coverCard, { borderColor: colors.outlineVariant, borderRadius: radii.xl }]}
+          style={[
+            styles.coverCard,
+            {
+              backgroundColor: colors.surfaceContainerLow,
+              borderColor: draft.coverUrl ? colors.outlineVariant : colors.primaryContainer,
+              borderStyle: draft.coverUrl ? 'solid' : 'dashed',
+              borderRadius: radii.xl,
+            },
+          ]}
         >
           {draft.coverUrl ? (
             <Image source={{ uri: draft.coverUrl }} resizeMode="cover" style={styles.coverImage} />
@@ -116,7 +139,8 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
           )}
           <View style={styles.coverActions}>
             <Button
-              label={upload.isUploading ? 'Preparing cover…' : 'Customize cover'}
+              label={upload.isUploading ? 'Preparing cover…' : 'Upload cover photo'}
+              iconName="photo_camera"
               variant="secondary"
               compact
               loading={upload.isUploading}
@@ -330,8 +354,10 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
+  loadingRoot: { flex: 1 },
+  loadingHeader: { paddingHorizontal: 16, paddingTop: 12, alignItems: 'flex-start' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  coverCard: { borderWidth: 1, overflow: 'hidden', backgroundColor: '#F0F4F8' },
+  coverCard: { borderWidth: 1, overflow: 'hidden' },
   coverImage: { width: '100%', height: 164 },
   coverActions: {
     position: 'absolute',

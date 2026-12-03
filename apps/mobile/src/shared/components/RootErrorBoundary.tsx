@@ -1,5 +1,6 @@
 import React, { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { lightColors } from '../theme/tokens';
 
 export interface RootErrorBoundaryProps {
   children: ReactNode;
@@ -68,17 +69,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    backgroundColor: '#F6FAFE',
+    backgroundColor: lightColors.background,
   },
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#171C1F',
+    color: lightColors.onSurface,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
-    color: '#434655',
+    color: lightColors.onSurfaceVariant,
     textAlign: 'center',
     marginBottom: 20,
   },
@@ -88,11 +89,11 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1D4ED8',
+    backgroundColor: lightColors.primaryContainer,
   },
   buttonLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: lightColors.onPrimary,
   },
 });

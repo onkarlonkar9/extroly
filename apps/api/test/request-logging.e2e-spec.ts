@@ -61,13 +61,15 @@ describe('TASK-006 request logging (e2e)', () => {
     }
   });
 
-  it('logs unexpected errors with their stack server-side, tagged with the request ID', async () => {
+  it('logs unexpected errors with stack frames server-side without message text, tagged with request ID', async () => {
     const res = await request(app.getHttpServer()).get('/api/v1/__probe/crash').expect(500);
     await flushLogs();
 
     const output = capture.text();
     expect(res.text).not.toContain('relation "users"');
-    expect(output).toContain('relation \\"users\\" does not exist');
+    expect(output).not.toContain('relation');
+    expect(output).toContain('CrashController');
+    expect(output).toContain('"type":"Error"');
     expect(output).toContain(res.headers['x-request-id'] as string);
     expect(output).toContain('"level":50');
   });

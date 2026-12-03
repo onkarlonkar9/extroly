@@ -86,7 +86,7 @@ export function StartupSplash({
             accessibilityRole="header"
             style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}
           >
-              Couldn't reach EXTROLY
+            Couldn't reach EXTROLY
           </Text>
           <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
             {error.message}

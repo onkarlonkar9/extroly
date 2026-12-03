@@ -124,6 +124,7 @@ export default function NotificationsScreen(): React.JSX.Element {
               accessible
               accessibilityRole="tab"
               accessibilityState={{ selected }}
+              hitSlop={{ top: 4, bottom: 4 }}
               onPress={() => setCategory(filter.key)}
               style={({ pressed }) => [
                 styles.filter,

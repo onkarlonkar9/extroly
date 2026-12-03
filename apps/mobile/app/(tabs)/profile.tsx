@@ -6,13 +6,14 @@ import {
   Button,
   ActivityCard,
   ExtrolyBrandMark,
+  IconButton,
   OfflineStatusBanner,
   SegmentedTabPills,
   StateWrapper,
   SkeletonLoader,
   TopAppHeader,
 } from '../../src/shared/components';
-import { AppIcon } from '../../src/shared/components/AppIcon';
+import { AppIcon, type AppIconName } from '../../src/shared/components/AppIcon';
 import { useKeyboardAndSafeArea } from '../../src/shared/hooks/useKeyboardAndSafeArea';
 import { selectIsOffline, useNetworkStore } from '../../src/shared/store/networkStore';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
@@ -45,7 +46,7 @@ function QuickLink({
   onPress,
   testID,
 }: {
-  icon: 'bookmark' | 'shield';
+  icon: AppIconName;
   label: string;
   onPress: () => void;
   testID: string;
@@ -105,7 +106,10 @@ export default function ProfileTabScreen(): React.JSX.Element {
 
   if (!profileQuery.data && profileQuery.isLoading) {
     return (
-      <View style={[styles.loading, { backgroundColor: colors.background }]}>
+      <View
+        style={[styles.loading, { backgroundColor: colors.background }]}
+        testID="screen-SCR-PRO-01"
+      >
         <ActivityIndicator color={colors.primary} accessibilityLabel="Loading profile" />
       </View>
     );
@@ -113,16 +117,34 @@ export default function ProfileTabScreen(): React.JSX.Element {
 
   if (!profileQuery.data) {
     return (
-      <View style={[styles.errorPage, { backgroundColor: colors.background }]}>
-        <StateWrapper
-          isLoading={false}
-          isError
-          errorTitle="Your profile didn’t load"
-          errorMessage="Check your connection and try again."
-          onRetry={() => void profileQuery.refetch()}
-        >
-          <View />
-        </StateWrapper>
+      <View
+        style={[styles.errorPage, { backgroundColor: colors.background }]}
+        testID="screen-SCR-PRO-01"
+      >
+        <TopAppHeader
+          variant="stickyBar"
+          title="Profile"
+          rightSlot={
+            <IconButton
+              iconName="tune"
+              accessibilityLabel="Settings"
+              surface="neutral"
+              onPress={() => router.push('/settings')}
+              testID="profile-settings"
+            />
+          }
+        />
+        <View style={styles.errorBody}>
+          <StateWrapper
+            isLoading={false}
+            isError
+            errorTitle="Your profile didn’t load"
+            errorMessage="Check your connection and try again."
+            onRetry={() => void profileQuery.refetch()}
+          >
+            <View />
+          </StateWrapper>
+        </View>
       </View>
     );
   }
@@ -153,6 +175,7 @@ export default function ProfileTabScreen(): React.JSX.Element {
                 accessibilityRole="button"
                 accessibilityLabel="EXTROLY home"
                 onPress={() => router.navigate('/(tabs)')}
+                hitSlop={6}
                 style={[
                   styles.brandPill,
                   { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
@@ -170,6 +193,7 @@ export default function ProfileTabScreen(): React.JSX.Element {
                 accessibilityRole="button"
                 accessibilityLabel="Settings"
                 onPress={() => router.push('/settings')}
+                hitSlop={6}
                 style={({ pressed }) => [
                   styles.settingsButton,
                   {
@@ -181,7 +205,7 @@ export default function ProfileTabScreen(): React.JSX.Element {
                 ]}
                 testID="profile-settings"
               >
-                <AppIcon name="tune" size={18} color={colors.onSurface} />
+                <AppIcon name="settings" size={18} color={colors.onSurface} />
               </Pressable>
             }
           />
@@ -281,6 +305,36 @@ export default function ProfileTabScreen(): React.JSX.Element {
                 testID="profile-saved-plans"
               />
               <QuickLink
+                icon="bookmarks"
+                label="Collections"
+                onPress={() => router.push('/collections' as Href)}
+                testID="profile-collections"
+              />
+              <QuickLink
+                icon="confirmation_number"
+                label="My Bookings"
+                onPress={() => router.push('/bookings' as Href)}
+                testID="profile-bookings"
+              />
+              <QuickLink
+                icon="qr_code_2"
+                label="Invite Friends"
+                onPress={() => router.push('/invites' as Href)}
+                testID="profile-invites"
+              />
+              <QuickLink
+                icon="trending_up"
+                label="Host Hub"
+                onPress={() => router.push('/host/dashboard' as Href)}
+                testID="profile-host-hub"
+              />
+              <QuickLink
+                icon="verified_user"
+                label="Verification"
+                onPress={() => router.push('/verification' as Href)}
+                testID="profile-verification"
+              />
+              <QuickLink
                 icon="shield"
                 label="Safety Centre"
                 onPress={() => router.push('/safety')}
@@ -300,6 +354,7 @@ export default function ProfileTabScreen(): React.JSX.Element {
                 accessibilityRole="button"
                 accessibilityLabel="See all my activities"
                 onPress={() => router.push('/profile/my-activities' as Href)}
+                hitSlop={4}
                 style={styles.seeAll}
               >
                 <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.primary }]}>
@@ -456,7 +511,8 @@ export default function ProfileTabScreen(): React.JSX.Element {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  errorPage: { flex: 1, justifyContent: 'center', padding: 16 },
+  errorPage: { flex: 1 },
+  errorBody: { flex: 1, justifyContent: 'center', padding: 16 },
   brandPill: {
     minHeight: 36,
     flexDirection: 'row',
@@ -470,10 +526,10 @@ const styles = StyleSheet.create({
   offlineBanner: { marginHorizontal: -16 },
   identity: { alignItems: 'center', gap: 6, marginTop: -52 },
   locationLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  quickLinks: { flexDirection: 'row', gap: 10 },
+  quickLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   quickLink: {
-    flex: 1,
-    minHeight: 68,
+    width: '48%',
+    minHeight: 62,
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',

@@ -101,7 +101,7 @@ export type JoinRule = (typeof JOIN_RULES)[number];
 export const SKILL_LEVELS = ['ALL_LEVELS', 'BEGINNER', 'INTERMEDIATE', 'ADVANCED'] as const;
 export type SkillLevel = (typeof SKILL_LEVELS)[number];
 
-export const COST_TYPES = ['FREE', 'SHARED_VENUE'] as const;
+export const COST_TYPES = ['FREE', 'SHARED_VENUE', 'PAID_EXPERIENCE'] as const;
 export type CostType = (typeof COST_TYPES)[number];
 
 export const CANCELLATION_REASONS = [
@@ -125,7 +125,7 @@ export type HostCancellationReason = (typeof HOST_CANCELLATION_REASONS)[number];
 export const PARTICIPANT_ROLES = ['HOST', 'PARTICIPANT'] as const;
 export type ParticipantRole = (typeof PARTICIPANT_ROLES)[number];
 
-export const PARTICIPANT_STATUSES = ['CONFIRMED', 'LEFT', 'REMOVED'] as const;
+export const PARTICIPANT_STATUSES = ['CONFIRMED', 'WAITLISTED', 'LEFT', 'REMOVED'] as const;
 export type ParticipantStatus = (typeof PARTICIPANT_STATUSES)[number];
 
 export const ATTENDANCE_STATUSES = ['UNKNOWN', 'ATTENDED', 'NO_SHOW'] as const;
@@ -169,7 +169,7 @@ export const CONNECTION_REQUEST_STATUSES = [
 ] as const;
 export type ConnectionRequestStatus = (typeof CONNECTION_REQUEST_STATUSES)[number];
 
-export const CONVERSATION_TYPES = ['ACTIVITY_GROUP', 'DIRECT'] as const;
+export const CONVERSATION_TYPES = ['ACTIVITY_GROUP', 'DIRECT', 'COMMUNITY'] as const;
 export type ConversationType = (typeof CONVERSATION_TYPES)[number];
 
 export const CONVERSATION_STATUSES = ['ACTIVE', 'READ_ONLY', 'ARCHIVED', 'LOCKED'] as const;
@@ -307,3 +307,87 @@ export type InboxFilter = (typeof INBOX_FILTERS)[number];
 
 export const NOTIFICATION_FILTERS = ['all', 'activities', 'requests', 'communities'] as const;
 export type NotificationFilter = (typeof NOTIFICATION_FILTERS)[number];
+
+export const ACTIVITY_VISIBILITIES = [
+  'PUBLIC',
+  'CONNECTIONS',
+  'COMMUNITY_ONLY',
+  'UNLISTED',
+] as const;
+export type ActivityVisibility = (typeof ACTIVITY_VISIBILITIES)[number];
+
+export const SPONTANEOUS_MOOD_TAGS = [
+  'coffee',
+  'walk',
+  'badminton',
+  'board_games',
+  'coworking',
+  'chill',
+] as const;
+export type SpontaneousMoodTag = (typeof SPONTANEOUS_MOOD_TAGS)[number];
+
+export const SPONTANEOUS_STATUSES = ['ACTIVE', 'EXPIRED', 'MATCHED', 'CANCELLED'] as const;
+export type SpontaneousStatus = (typeof SPONTANEOUS_STATUSES)[number];
+
+export const INVITE_TYPES = ['QR_CODE', 'SHARE_LINK', 'ACTIVITY_INVITE'] as const;
+export type InviteType = (typeof INVITE_TYPES)[number];
+
+export const CHECK_IN_METHODS = ['CODE', 'QR', 'HOST'] as const;
+export type CheckInMethod = (typeof CHECK_IN_METHODS)[number];
+
+export const REFUND_POLICIES = ['FLEXIBLE_24H', 'MODERATE_12H', 'STRICT', 'NONE'] as const;
+export type RefundPolicy = (typeof REFUND_POLICIES)[number];
+
+export const VERIFICATION_TYPES = ['IDENTITY_KYC', 'HOST_VERIFICATION'] as const;
+export type VerificationType = (typeof VERIFICATION_TYPES)[number];
+
+export const VERIFICATION_STATUSES = ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'] as const;
+export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
+
+export const VERIFICATION_DOC_TYPES = [
+  'AADHAAR_MASKED',
+  'PAN',
+  'PASSPORT',
+  'DRIVING_LICENSE',
+] as const;
+export type VerificationDocType = (typeof VERIFICATION_DOC_TYPES)[number];
+
+export const PAYOUT_METHODS = ['UPI', 'BANK_ACCOUNT'] as const;
+export type PayoutMethod = (typeof PAYOUT_METHODS)[number];
+
+export const BOOKING_STATUSES = [
+  'PENDING_PAYMENT',
+  'CONFIRMED',
+  'FAILED',
+  'REFUND_REQUESTED',
+  'REFUNDED',
+  'CANCELLED',
+] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+export const PAYMENT_METHODS = ['UPI', 'CARD', 'NETBANKING', 'WALLET', 'FREE'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const PAYOUT_STATUSES = ['PENDING', 'PROCESSING', 'SETTLED', 'FAILED'] as const;
+export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
+
+export const REVIEW_MODERATION_STATUSES = ['VISIBLE', 'FLAGGED', 'REMOVED'] as const;
+export type ReviewModerationStatus = (typeof REVIEW_MODERATION_STATUSES)[number];
+
+export const KUDOS_BADGES = [
+  'GREAT_HOST',
+  'WARM_WELCOME',
+  'PUNCTUAL',
+  'GREAT_CONVERSATION',
+  'SAFE_ORGANIZER',
+] as const;
+export type KudosBadge = (typeof KUDOS_BADGES)[number];
+
+export const ANNOUNCEMENT_AUDIENCES = [
+  'ALL',
+  'HOSTS',
+  'PUNE_EAST',
+  'PUNE_WEST',
+  'NEW_USERS',
+] as const;
+export type AnnouncementAudience = (typeof ANNOUNCEMENT_AUDIENCES)[number];

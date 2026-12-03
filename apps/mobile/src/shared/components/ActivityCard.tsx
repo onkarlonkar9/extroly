@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Image } from 'expo-image';
-import { Platform } from 'react-native';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { IllustrationKey } from '../assets/illustrations';
 import { resolveCategoryCoverIllustration } from '../assets/illustrations';
 import { getTextStyle, useTheme } from '../theme';
 import type { ActivitySummary } from '../models/activity';
+import { AppIcon } from './AppIcon';
 import { Button } from './Button';
 import { EditorialIllustration } from './EditorialIllustration';
 import { IconButton } from './IconButton';
@@ -22,6 +22,7 @@ export interface ActivityCardProps {
   variant?: ActivityCardVariant;
   onPress: () => void;
   onToggleSave?: () => void;
+  saveIconVariant?: 'bookmark' | 'favorite';
   isSaving?: boolean;
   pendingRequestCount?: number;
   onReviewRequests?: () => void;
@@ -130,8 +131,8 @@ function SpotRing({ activity }: { activity: ActivitySummary }): React.JSX.Elemen
   const urgencyColor = activity.isFull
     ? colors.onSurfaceVariant
     : activity.spotsLeft <= 1
-      ? colors.error
-      : colors.primary;
+      ? colors.primary
+      : colors.primaryContainer;
 
   return (
     <View
@@ -151,7 +152,7 @@ function SpotRing({ activity }: { activity: ActivitySummary }): React.JSX.Elemen
       <Text
         allowFontScaling={false}
         numberOfLines={1}
-        style={[getTextStyle('mono-sm', fontsLoaded), styles.spotText, { color: urgencyColor }]}
+        style={[getTextStyle('mono-sm', fontsLoaded), styles.spotText, { color: colors.onSurface }]}
       >
         {activity.joinedCount}/{activity.maxParticipants}
       </Text>
@@ -198,6 +199,7 @@ export function ActivityCard({
   variant = 'HomeFeedRow',
   onPress,
   onToggleSave,
+  saveIconVariant = 'bookmark',
   isSaving = false,
   pendingRequestCount = 0,
   onReviewRequests,
@@ -207,6 +209,7 @@ export function ActivityCard({
 }: ActivityCardProps): React.JSX.Element {
   const { colors, elevation, fontsLoaded, radii } = useTheme();
   const isMapCard = variant === 'MapPreviewCard';
+  const isExploreCard = variant === 'ExploreResultCard';
   const isOrganizerCard = variant === 'OrganizerDashboardCard';
   const isSavedCard = variant === 'SavedBookmarkCard';
   const showSpotRing = !isMapCard && !isSavedCard;
@@ -234,12 +237,54 @@ export function ActivityCard({
         style={({ pressed }) => [
           styles.cardBody,
           isMapCard && styles.mapCardBody,
-          onToggleSave && styles.cardBodyWithBookmark,
           pressed && styles.pressed,
         ]}
       >
         <ActivityArtwork activity={activity} size={isMapCard ? 72 : 64} />
         <View style={styles.copy}>
+          {isExploreCard ? (
+            <View style={styles.exploreBadgeRow}>
+              <View
+                style={[
+                  styles.inlinePill,
+                  {
+                    backgroundColor:
+                      activity.spotsLeft <= 1
+                        ? colors.secondaryContainer
+                        : colors.surfaceContainerLowest,
+                  },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    getTextStyle('label-sm', fontsLoaded),
+                    {
+                      color:
+                        activity.spotsLeft <= 1 ? colors.onSecondaryContainer : colors.primary,
+                    },
+                  ]}
+                >
+                  {activity.spotsLeft <= 1 && !activity.isFull
+                    ? '1 spot left'
+                    : activity.category.name}
+                </Text>
+              </View>
+              <Text
+                numberOfLines={1}
+                style={[
+                  getTextStyle(activity.costType === 'FREE' ? 'label-sm' : 'mono-sm', fontsLoaded),
+                  {
+                    color:
+                      activity.costType === 'FREE' ? colors.primary : colors.onSurfaceVariant,
+                  },
+                ]}
+              >
+                {activity.costLabel}
+              </Text>
+            </View>
+          ) : null}
+
           {isMapCard ? (
             <View style={[styles.scheduleBadge, { backgroundColor: colors.secondaryContainer }]}>
               <Text
@@ -252,13 +297,16 @@ export function ActivityCard({
               </Text>
             </View>
           ) : null}
+
           <Text
             numberOfLines={variant === 'OrganizerDashboardCard' ? 2 : 1}
             style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}
           >
             {activity.title}
           </Text>
+
           {!isMapCard ? <MetaLine activity={activity} variant={variant} /> : null}
+
           {isMapCard ? (
             <Text
               numberOfLines={1}
@@ -267,20 +315,25 @@ export function ActivityCard({
               {activity.venueName} · {activity.neighborhood.name}
             </Text>
           ) : null}
-          {!isOrganizerCard && !isMapCard ? (
+
+          {!isOrganizerCard && !isMapCard && !isExploreCard ? (
             <View style={styles.hostLine}>
+              {activity.host.emailVerified ? (
+                <AppIcon name="verified" size={14} filled color={colors.primary} />
+              ) : null}
               <Text
                 numberOfLines={1}
                 style={[
                   getTextStyle('label-sm', fontsLoaded),
                   styles.hostText,
-                  { color: colors.onSurfaceVariant },
+                  { color: colors.primary },
                 ]}
               >
                 {shortHostName(activity.host.displayName)} · {activity.costLabel}
               </Text>
             </View>
           ) : null}
+
           {isSavedCard ? <SavedStatus activity={activity} /> : null}
           {isOrganizerCard && pendingRequestCount > 0 ? (
             <View style={[styles.pendingPill, { backgroundColor: colors.secondaryContainer }]}>
@@ -295,7 +348,25 @@ export function ActivityCard({
             </View>
           ) : null}
         </View>
-        {showSpotRing ? <SpotRing activity={activity} /> : null}
+
+        <View style={styles.trailingColumn}>
+          {showSpotRing ? <SpotRing activity={activity} /> : null}
+          {onToggleSave ? (
+            <IconButton
+              iconName={saveIconVariant}
+              accessibilityLabel={`${activity.isSaved ? 'Remove' : 'Save'} ${activity.title} ${activity.isSaved ? 'from' : 'to'} saved plans`}
+              surface="neutral"
+              size="compact"
+              filled={activity.isSaved}
+              loading={isSaving}
+              onPress={onToggleSave}
+              style={{
+                backgroundColor: colors.surfaceContainerLowest,
+              }}
+              testID={testID ? `${testID}-bookmark` : `activity-card-${variant}-bookmark`}
+            />
+          ) : null}
+        </View>
       </Pressable>
 
       {isMapCard ? (
@@ -331,19 +402,6 @@ export function ActivityCard({
           ) : null}
         </View>
       ) : null}
-
-      {onToggleSave ? (
-        <IconButton
-          iconName="bookmark"
-          accessibilityLabel={`${activity.isSaved ? 'Remove' : 'Save'} ${activity.title} ${activity.isSaved ? 'from' : 'to'} saved plans`}
-          surface="neutral"
-          filled={activity.isSaved}
-          loading={isSaving}
-          onPress={onToggleSave}
-          style={[styles.bookmark, { backgroundColor: colors.surfaceContainerLowest }]}
-          testID={testID ? `${testID}-bookmark` : `activity-card-${variant}-bookmark`}
-        />
-      ) : null}
     </View>
   );
 }
@@ -364,13 +422,20 @@ const styles = StyleSheet.create({
   mapCardBody: {
     alignItems: 'flex-start',
   },
-  cardBodyWithBookmark: {
-    paddingRight: 52,
-  },
   copy: {
     flex: 1,
     minWidth: 0,
     gap: 4,
+  },
+  exploreBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  inlinePill: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
   metaLine: {
     minWidth: 0,
@@ -390,6 +455,12 @@ const styles = StyleSheet.create({
   hostText: {
     flexShrink: 1,
   },
+  trailingColumn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
   spotRing: {
     width: 44,
     height: 44,
@@ -399,13 +470,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   spotText: {
-    fontSize: 10,
-    lineHeight: 13,
-  },
-  bookmark: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
+    fontSize: 11,
+    lineHeight: 14,
   },
   scheduleBadge: {
     alignSelf: 'flex-start',

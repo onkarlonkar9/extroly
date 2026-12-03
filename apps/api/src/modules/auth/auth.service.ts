@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
+  type ActiveSessionDto,
   ageIsAtLeast18InIst,
   AUTH_NEXT_ROUTES,
   type AuthMe,
@@ -9,6 +10,7 @@ import {
   ERROR_CODES,
   type ForgotPasswordInput,
   type ForgotPasswordResponse,
+  type GoogleOAuthLoginInput,
   type LoginInput,
   type LogoutInput,
   OTP_RESEND_COOLDOWN_SEC,
@@ -21,10 +23,13 @@ import {
   type TokenPairResponse,
   type VerifyOtpInput,
 } from '@extroly/contracts';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { accountStandingError } from '../../common/auth/account-standing';
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user';
 import { hashPassword, verifyPassword } from '../../common/auth/password-hasher';
 import { DomainException } from '../../common/exceptions/domain.exception';
+import { APP_CONFIG } from '../../config/app-config.module';
+import type { AppConfig } from '../../config/env.config';
 import { translatePgError } from '../../infrastructure/database/pg-errors';
 import { RateLimiterService } from '../../infrastructure/redis/rate-limiter.service';
 import { RedisKeys } from '../../infrastructure/redis/redis-keys';
@@ -81,6 +86,7 @@ export class AuthService implements OnModuleInit {
     private readonly limiter: RateLimiterService,
     private readonly redis: RedisService,
     @Inject(EMAIL_SENDER) private readonly email: EmailSender,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -203,7 +209,7 @@ export class AuthService implements OnModuleInit {
       account?.passwordHash ?? this.timingDummyHash,
       input.password,
     );
-    if (!account || !passwordOk) {
+    if (!account || !account.passwordHash || !passwordOk) {
       throw invalidCredentials();
     }
     // Standing is checked in openSession, i.e. only after the password is proven, so a
@@ -238,7 +244,11 @@ export class AuthService implements OnModuleInit {
     input: ChangePasswordInput,
   ): Promise<{ updated: true }> {
     const account = await this.repository.findById(user.id);
-    if (!account || !(await verifyPassword(account.passwordHash, input.currentPassword))) {
+    if (
+      !account ||
+      !account.passwordHash ||
+      !(await verifyPassword(account.passwordHash, input.currentPassword))
+    ) {
       throw new DomainException(ERROR_CODES.WRONG_PASSWORD, 'Your current password is incorrect.', [
         { field: 'currentPassword', message: 'Incorrect password.' },
       ]);
@@ -260,6 +270,121 @@ export class AuthService implements OnModuleInit {
       );
     }
     return toAuthMe(account);
+  }
+
+  /** Sign in or register via verified Google ID token (or guarded dev mode outside production). */
+  async oauthGoogle(
+    input: GoogleOAuthLoginInput,
+    ipPrefix: string | null,
+  ): Promise<AuthSessionResponse> {
+    let verifiedEmail: string;
+    let subject: string;
+    let displayName: string;
+
+    if (input.idToken && this.config.GOOGLE_OAUTH_CLIENT_ID) {
+      try {
+        const jwks = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+        const { payload } = await jwtVerify(input.idToken, jwks, {
+          issuer: ['https://accounts.google.com', 'accounts.google.com'],
+          audience: this.config.GOOGLE_OAUTH_CLIENT_ID,
+        });
+        if (!payload.sub || typeof payload.email !== 'string' || payload.email_verified !== true) {
+          throw new DomainException(
+            ERROR_CODES.GOOGLE_OAUTH_FAILED,
+            'Google account email verification is required.',
+          );
+        }
+        verifiedEmail = payload.email.trim().toLowerCase();
+        subject = payload.sub;
+        displayName =
+          (typeof payload.name === 'string' && payload.name.trim()) ||
+          input.fullName ||
+          verifiedEmail.split('@')[0] ||
+          'Pune Member';
+      } catch (error) {
+        if (error instanceof DomainException) throw error;
+        throw new DomainException(
+          ERROR_CODES.GOOGLE_OAUTH_FAILED,
+          'Could not verify Google sign-in token.',
+        );
+      }
+    } else if (
+      this.config.NODE_ENV !== 'production' &&
+      (this.config.GOOGLE_OAUTH_DEV_MODE === 'true' || !this.config.GOOGLE_OAUTH_CLIENT_ID) &&
+      input.email
+    ) {
+      verifiedEmail = input.email.trim().toLowerCase();
+      subject = `dev-google:${verifiedEmail}`;
+      displayName = (input.fullName?.trim() || verifiedEmail.split('@')[0] || 'Pune Member').slice(
+        0,
+        40,
+      );
+    } else if (this.config.NODE_ENV === 'production' && !this.config.GOOGLE_OAUTH_CLIENT_ID) {
+      throw new DomainException(
+        ERROR_CODES.GOOGLE_OAUTH_NOT_CONFIGURED,
+        'Google sign-in is not configured on this server.',
+      );
+    } else {
+      throw new DomainException(
+        ERROR_CODES.GOOGLE_OAUTH_FAILED,
+        'Provide a valid Google ID token.',
+      );
+    }
+
+    const userId = await this.repository.transaction(async (tx) => {
+      const oauthMatch = await this.repository.findOAuthAccount('GOOGLE', subject, tx);
+      if (oauthMatch) return oauthMatch.userId;
+
+      const existing = await this.repository.findByEmail(verifiedEmail, tx);
+      if (existing) {
+        await this.repository.linkOAuthAccount(tx, {
+          userId: existing.id,
+          provider: 'GOOGLE',
+          providerSubject: subject,
+          email: verifiedEmail,
+        });
+        return existing.id;
+      }
+
+      const defaultNeighborhoodId = await this.repository.findDefaultNeighborhoodId(tx);
+      return this.repository.createOAuthUser(tx, {
+        email: verifiedEmail,
+        displayName: displayName.length >= 2 ? displayName.slice(0, 40) : 'Pune Member',
+        neighborhoodId: defaultNeighborhoodId,
+        provider: 'GOOGLE',
+        providerSubject: subject,
+      });
+    });
+
+    return this.openSession(userId, {
+      platform: input.platform,
+      deviceName: input.deviceName ?? 'Google OAuth',
+      ipPrefix,
+    });
+  }
+
+  async listSessions(user: AuthenticatedUser): Promise<ActiveSessionDto[]> {
+    const rows = await this.repository.listActiveSessions(user.id);
+    return rows.map((row) => ({
+      id: row.id,
+      platform: row.platform,
+      deviceName: row.deviceName,
+      lastActiveAt: row.lastActiveAt.toISOString(),
+      createdAt: row.createdAt.toISOString(),
+      expiresAt: row.expiresAt.toISOString(),
+      isCurrent: row.tokenFamilyId === user.sessionFamilyId,
+    }));
+  }
+
+  async revokeSessionById(
+    user: AuthenticatedUser,
+    sessionId: string,
+  ): Promise<{ revoked: boolean }> {
+    const revoked = await this.repository.revokeOwnedSession(user.id, sessionId);
+    if (!revoked) {
+      throw new DomainException(ERROR_CODES.NOT_FOUND, 'Active session was not found.');
+    }
+    return { revoked: true };
   }
 
   /** Refuse non-active accounts (with the safe status_reason if set), then start a login. */

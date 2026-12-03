@@ -28,7 +28,7 @@ import {
   useNetworkStore,
 } from '../src/shared/store/networkStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-import { EXTROLY_FONTS, ThemeProvider } from '../src/shared/theme';
+import { EXTROLY_FONTS, ThemeProvider, useTheme } from '../src/shared/theme';
 import { usePushAndDeepLinks } from '../src/shared/hooks/usePushAndDeepLinks';
 import { PrePermissionModal } from '../src/features/notifications/components/PrePermissionModal';
 
@@ -166,6 +166,11 @@ function RootNotificationBridge(): React.JSX.Element {
   );
 }
 
+function ThemeStatusBar(): React.JSX.Element {
+  const { mode } = useTheme();
+  return <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />;
+}
+
 export default function RootLayout(): React.JSX.Element | null {
   const [fontsLoaded, fontError] = useFonts(EXTROLY_FONTS);
   const status = useAuthStore((state) => state.status);
@@ -214,7 +219,7 @@ export default function RootLayout(): React.JSX.Element | null {
       <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
         <SafeAreaProvider>
           <PersistQueryClientProvider client={appQueryClient} persistOptions={queryPersistOptions}>
-            <StatusBar style="dark" />
+            <ThemeStatusBar />
             <AuthRouteGate />
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -228,6 +233,7 @@ export default function RootLayout(): React.JSX.Element | null {
                 name="activities/create"
                 options={{ headerShown: false, presentation: 'modal' }}
               />
+              <Stack.Screen name="inbox/index" options={{ headerShown: false }} />
               <Stack.Screen
                 name="chat/new"
                 options={{ headerShown: false, presentation: 'modal' }}
@@ -239,6 +245,9 @@ export default function RootLayout(): React.JSX.Element | null {
               <Stack.Screen name="communities/[id]" options={{ headerShown: false }} />
               <Stack.Screen name="safety/index" options={{ headerShown: false }} />
               <Stack.Screen name="settings/index" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/appearance" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/active-sessions" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/about" options={{ headerShown: false }} />
               <Stack.Screen name="settings/notifications" options={{ headerShown: false }} />
               <Stack.Screen name="settings/privacy" options={{ headerShown: false }} />
               <Stack.Screen name="settings/change-password" options={{ headerShown: false }} />

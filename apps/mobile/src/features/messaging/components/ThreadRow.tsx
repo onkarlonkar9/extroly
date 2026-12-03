@@ -75,8 +75,8 @@ export function ThreadRow({ conversation, onPress, testID }: ThreadRowProps): Re
       style={({ pressed }) => [
         styles.card,
         {
-          backgroundColor: pressed ? '#E7EDF4' : '#F0F4F8',
-          borderColor: '#C4C5D7',
+          backgroundColor: pressed ? colors.surfaceVariant : colors.surfaceContainerLow,
+          borderColor: colors.outlineVariant,
           borderRadius: 20,
         },
       ]}
@@ -89,7 +89,7 @@ export function ThreadRow({ conversation, onPress, testID }: ThreadRowProps): Re
           accessibilityLabel="Plan group"
           style={[
             styles.groupAvatar,
-            { backgroundColor: colors.primaryContainer, borderRadius: 14 },
+            { backgroundColor: colors.primaryContainer, borderRadius: radii.full },
           ]}
         >
           <AppIcon name="groups" size={24} color={colors.onPrimary} />
@@ -141,7 +141,7 @@ export function ThreadRow({ conversation, onPress, testID }: ThreadRowProps): Re
               getTextStyle('mono-sm', fontsLoaded),
               TABULAR_NUMS_STYLE,
               styles.timestamp,
-              { color: unread ? '#1D4ED8' : colors.onSurfaceVariant },
+              { color: unread ? colors.primaryContainer : colors.onSurfaceVariant },
             ]}
           >
             {timestamp}
@@ -149,11 +149,18 @@ export function ThreadRow({ conversation, onPress, testID }: ThreadRowProps): Re
         ) : null}
         {unread ? (
           <View
-            style={[styles.unreadPill, { backgroundColor: '#1D4ED8', borderRadius: radii.full }]}
+            style={[
+              styles.unreadPill,
+              { backgroundColor: colors.primaryContainer, borderRadius: radii.full },
+            ]}
           >
             <Text
               allowFontScaling={false}
-              style={[getTextStyle('label-sm', fontsLoaded), styles.unreadText]}
+              style={[
+                getTextStyle('label-sm', fontsLoaded),
+                styles.unreadText,
+                { color: colors.onPrimary },
+              ]}
             >
               {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
             </Text>
@@ -198,5 +205,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  unreadText: { color: '#FFFFFF', fontSize: 11, lineHeight: 14 },
+  unreadText: { fontSize: 11, lineHeight: 14 },
 });

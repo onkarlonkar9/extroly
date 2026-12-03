@@ -17,6 +17,7 @@ import {
   char,
   date,
   integer,
+  numeric,
   pgTable,
   primaryKey,
   smallint,
@@ -34,7 +35,7 @@ const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: varchar('email', { length: 255 }).notNull(),
-  passwordHash: text('password_hash').notNull(),
+  passwordHash: text('password_hash'),
   dobDate: date('dob_date', { mode: 'string' }),
   role: varchar('role', { length: 24 }).$type<UserRole>().notNull().default('MEMBER'),
   status: varchar('status', { length: 24 }).$type<UserStatus>().notNull().default('UNVERIFIED'),
@@ -120,6 +121,10 @@ export const userProfiles = pgTable('user_profiles', {
   lateCancelCount30d: smallint('late_cancel_count_30d').notNull().default(0),
   hostingRestrictedUntil: timestamptz('hosting_restricted_until'),
   onboardingCompletedAt: timestamptz('onboarding_completed_at'),
+  isVerifiedIdentity: boolean('is_verified_identity').notNull().default(false),
+  verifiedHostBadge: boolean('verified_host_badge').notNull().default(false),
+  ratingAvg: numeric('rating_avg', { precision: 3, scale: 2 }),
+  reviewCount: integer('review_count').notNull().default(0),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
 });

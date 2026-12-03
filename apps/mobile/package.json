@@ -9,7 +9,7 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "lint": "eslint app src",
-    "test": "jest"
+    "test": "jest --maxWorkers=2"
   },
   "dependencies": {
     "@expo-google-fonts/instrument-sans": "^0.4.2",

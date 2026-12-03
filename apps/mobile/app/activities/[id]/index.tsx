@@ -20,6 +20,7 @@ import {
   useWithdrawActivityRequestMutation,
 } from '../../../src/features/activities/hooks/useActivityDetail';
 import { useOwnProfileQuery } from '../../../src/features/profile/hooks/useProfileQueries';
+import { useCreateDirectConversationMutation } from '../../../src/features/messaging/hooks/useConversations';
 import {
   Avatar,
   AvatarStack,
@@ -35,8 +36,10 @@ import { EditorialIllustration } from '../../../src/shared/components/EditorialI
 import { BottomSheet } from '../../../src/shared/components/BottomSheet';
 import { resolveCategoryCoverIllustration } from '../../../src/shared/assets/illustrations';
 import { isApiClientError } from '../../../src/shared/api/types';
+import { joinErrorMessage } from '../../../src/features/activities/activityJoinErrors';
 import { useNetworkStore } from '../../../src/shared/store/networkStore';
 import { useToastStore } from '../../../src/shared/store/toastStore';
+import { TOAST_MESSAGES } from '../../../src/shared/constants/toastMessages';
 import { getTextStyle, useTheme } from '../../../src/shared/theme';
 
 type FeedbackAnswer = 'YES' | 'HOST_NO_SHOW' | 'CANCELLED_LATE';
@@ -146,6 +149,23 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   const [withdrawVisible, setWithdrawVisible] = useState(false);
   const [feedbackVisible, setFeedbackVisible] = useState(false);
   const [feedbackAnswer, setFeedbackAnswer] = useState<FeedbackAnswer | null>(null);
+  const [favorited, setFavorited] = useState(false);
+  const directConversation = useCreateDirectConversationMutation();
+
+  const messageHost = async () => {
+    if (isHost) return;
+    try {
+      const conversation = await directConversation.mutateAsync(activity.host.id);
+      router.push({
+        pathname: '/chat/[threadId]',
+        params: { threadId: conversation.conversationId },
+      });
+    } catch {
+      showToast({
+        message: 'Connect with the host or join the plan to start a direct chat.',
+      });
+    }
+  };
 
   const isHost = activity.viewerStatus === 'HOST';
   const isConfirmed = activity.viewerStatus === 'HOST' || activity.viewerStatus === 'JOINED';
@@ -194,7 +214,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
         await queryClient.invalidateQueries({ queryKey: activityQueryKeys.detail(activity.id) });
         return;
       }
-      showToast({ message: 'We couldn’t update your spot. Please try again.' });
+      showToast({ message: joinErrorMessage(error) });
     }
   };
 
@@ -202,7 +222,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
     try {
       await leaveMutation.mutateAsync();
       setLeaveVisible(false);
-      showToast({ message: 'You left this plan.' });
+      showToast({ message: TOAST_MESSAGES.ACTIVITY_LEFT });
     } catch {
       showToast({ message: 'We couldn’t free your spot. Please try again.' });
     }
@@ -298,6 +318,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
             }
           }}
           fullWidth
+          testID={isHost ? 'activity-manage-requests' : 'activity-open-chat'}
         />
         {!isHost ? (
           <Button
@@ -331,22 +352,29 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
         disabled={offline || loadingMutation}
         onPress={openJoinFlow}
         fullWidth
+        testID="activity-request-join"
       />
     );
   } else {
     footer = (
       <Button
         label={`Join plan · ${activity.costLabel}`}
+        variant="leadingIconAnchor"
+        iconName="double_arrow"
         disabled={offline || loadingMutation}
         loading={joinMutation.isPending}
         onPress={openJoinFlow}
         fullWidth
+        testID="activity-join"
       />
     );
   }
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.surfaceContainerLowest }]}>
+    <View
+      style={[styles.root, { backgroundColor: colors.surfaceContainerLowest }]}
+      testID="screen-SCR-ACT-01"
+    >
       <ScrollView
         contentContainerStyle={{ paddingBottom: 132 + insets.bottom }}
         showsVerticalScrollIndicator={false}
@@ -398,6 +426,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
                 accessibilityLabel="More activity actions"
                 surface="elevated"
                 onPress={() => setMenuVisible(true)}
+                testID="activity-more-options"
               />
             </View>
           </View>
@@ -465,7 +494,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
             />
             <PillBadge
               label={`${activity.joinedCount}/${activity.maxParticipants} going`}
-              tone={activity.isFull ? 'neutral' : 'secondary'}
+              tone="inverse"
               iconName="groups"
               style={styles.attendanceBadge}
             />
@@ -517,6 +546,16 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
                   {activity.neighborhood.name} · {activity.venueAddress}
                 </Text>
               </View>
+              {isConfirmed ? (
+                <Button
+                  label="Map"
+                  variant="secondary"
+                  compact
+                  iconName="map"
+                  onPress={openDirections}
+                  testID="activity-inline-map-button"
+                />
+              ) : null}
             </View>
             <View style={styles.infoDivider} />
             <View style={styles.infoRow}>
@@ -546,7 +585,39 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
           />
 
           <View style={styles.section}>
-            <SectionTitle>About this plan</SectionTitle>
+            <View style={styles.descriptionHeaderRow}>
+              <SectionTitle>Descriptions</SectionTitle>
+              <View style={styles.descriptionActions}>
+                {!isHost ? (
+                  <Button
+                    label="Message"
+                    variant="secondary"
+                    compact
+                    iconName="chat_bubble_outline"
+                    loading={directConversation.isPending}
+                    onPress={() => void messageHost()}
+                    testID="activity-message-host"
+                  />
+                ) : null}
+                <IconButton
+                  iconName="favorite"
+                  filled={favorited}
+                  accessibilityLabel={favorited ? 'Unlike plan' : 'Like plan'}
+                  surface="neutral"
+                  onPress={() => setFavorited((prev) => !prev)}
+                  testID="activity-favorite-toggle"
+                />
+                <IconButton
+                  iconName="bookmark"
+                  filled={activity.isSaved}
+                  accessibilityLabel={`${activity.isSaved ? 'Remove' : 'Save'} ${activity.title}`}
+                  surface="neutral"
+                  loading={savedMutation.isSaving(activity.id)}
+                  onPress={() => savedMutation.toggle(savedActivity)}
+                  testID="activity-description-bookmark"
+                />
+              </View>
+            </View>
             <Text
               style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}
             >
@@ -574,6 +645,33 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
             ) : null}
           </View>
 
+          {isConfirmed ? (
+            <View style={styles.quickPassRow}>
+              <Button
+                label="Check-in Pass"
+                variant="secondary"
+                compact
+                iconName="qr_code_2"
+                onPress={() =>
+                  router.push(`/activities/${activity.id}/check-in` as Href)
+                }
+                testID="activity-checkin-pass"
+              />
+              {activity.status === 'COMPLETED' ? (
+                <Button
+                  label="Rate & Review"
+                  variant="secondary"
+                  compact
+                  iconName="star"
+                  onPress={() =>
+                    router.push(`/activities/${activity.id}/review` as Href)
+                  }
+                  testID="activity-rate-review"
+                />
+              ) : null}
+            </View>
+          ) : null}
+
           <Pressable
             accessible
             accessibilityRole="button"
@@ -597,6 +695,13 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
               <View style={styles.hostTrustRow}>
                 {activity.host.emailVerified ? (
                   <PillBadge label="Email verified" tone="success" iconName="verified" />
+                ) : null}
+                {(activity.host as { ratingAvg?: number }).ratingAvg ? (
+                  <PillBadge
+                    label={`${Number((activity.host as { ratingAvg?: number }).ratingAvg).toFixed(1)} ★`}
+                    tone="secondary"
+                    iconName="star"
+                  />
                 ) : null}
                 <Text
                   style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
@@ -926,7 +1031,10 @@ export default function ActivityDetailScreen(): React.JSX.Element {
 
   if (query.isPending) {
     return (
-      <View style={[styles.loadingState, { backgroundColor: colors.surfaceContainerLowest }]}>
+      <View
+        style={[styles.loadingState, { backgroundColor: colors.surfaceContainerLowest }]}
+        testID="screen-SCR-ACT-01"
+      >
         <SkeletonLoader
           variant="block"
           count={1}
@@ -945,7 +1053,10 @@ export default function ActivityDetailScreen(): React.JSX.Element {
   if (!query.data) {
     const unavailable = isUnavailableError(query.error);
     return (
-      <View style={[styles.emptyRoot, { backgroundColor: colors.surfaceContainerLowest }]}>
+      <View
+        style={[styles.emptyRoot, { backgroundColor: colors.surfaceContainerLowest }]}
+        testID="screen-SCR-ACT-01"
+      >
         <EmptyState
           title={unavailable ? 'This plan is unavailable' : 'Couldn’t load this plan'}
           message={
@@ -1006,6 +1117,23 @@ const styles = StyleSheet.create({
   infoCopy: { flex: 1, gap: 3 },
   infoDivider: { height: StyleSheet.hairlineWidth, marginLeft: 32 },
   section: { gap: 10 },
+  descriptionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  descriptionActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  quickPassRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
   guidelines: { borderLeftWidth: 3, padding: 12, gap: 4, borderRadius: 8 },
   hostCard: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 14, borderWidth: 1 },
   hostCopy: { flex: 1, gap: 6 },

@@ -24,16 +24,51 @@ export const SENSITIVE_LOG_KEYS = [
 /** How many object levels below the root a sensitive key is redacted at. */
 const REDACT_DEPTH = 4;
 
-/** Keep useful server-side stack frames without persisting an error message that may echo input. */
-function serializeErrorWithoutMessage(error: unknown): Record<string, unknown> {
-  if (!(error instanceof Error)) {
-    return { type: typeof error };
+function extractStackFrames(stack: unknown): string | undefined {
+  if (typeof stack !== 'string') {
+    return undefined;
   }
+  const frames = stack
+    .split('\n')
+    .filter((line) => /^\s+at\s/.test(line))
+    .join('\n');
+  return frames.length > 0 ? frames : undefined;
+}
 
-  return {
-    type: error.name,
-    stack: error.stack?.split('\n').slice(1).join('\n'),
-  };
+/**
+ * Keep useful server-side stack frames without persisting an error message that may echo input.
+ * Supports both raw Error objects and pino-std-serializers wrapped error objects (`{ type, stack, raw }`),
+ * since pino-http wraps `serializers.err` with `wrapErrorSerializer`.
+ */
+function serializeErrorWithoutMessage(error: unknown): Record<string, unknown> {
+  if (error instanceof Error) {
+    return {
+      type: error.name,
+      stack: extractStackFrames(error.stack),
+    };
+  }
+  if (typeof error === 'object' && error !== null) {
+    const record = error as Record<string, unknown>;
+    if (record.raw instanceof Error) {
+      return {
+        type: record.raw.name,
+        stack: extractStackFrames(record.stack ?? record.raw.stack),
+      };
+    }
+    if (typeof record.stack === 'string' && typeof record.type === 'string') {
+      return {
+        type: record.type,
+        stack: extractStackFrames(record.stack),
+      };
+    }
+    if (typeof record.stack === 'string' && typeof record.name === 'string') {
+      return {
+        type: record.name,
+        stack: extractStackFrames(record.stack),
+      };
+    }
+  }
+  return { type: typeof error };
 }
 
 const SAFE_LOG_SERIALIZERS = { err: serializeErrorWithoutMessage };

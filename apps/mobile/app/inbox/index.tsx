@@ -7,7 +7,8 @@ import {
   View,
   type ListRenderItem,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   EmptyState,
   IconButton,
@@ -26,8 +27,9 @@ import { getTextStyle, useTheme } from '../../src/shared/theme';
 
 type InboxFilter = 'all' | 'activity_group' | 'direct';
 
-export default function InboxTabScreen(): React.JSX.Element {
+export default function MessagesInboxScreen(): React.JSX.Element {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { colors, fontsLoaded } = useTheme();
   const offline = useNetworkStore((state) => state.isConnected === false);
   const pressCount = useInboxTabPressStore((state) => state.pressCount);
@@ -64,17 +66,13 @@ export default function InboxTabScreen(): React.JSX.Element {
     });
   };
 
-  const renderItem: ListRenderItem<ConversationSummary> = ({ item }) => (
-    <ThreadRow conversation={item} onPress={() => openConversation(item)} />
-  );
-
   const emptyContent = conversationsQuery.isPending ? (
     <View style={styles.skeletons}>
       <SkeletonLoader variant="card" count={4} accessibilityLabel="Loading conversations" />
     </View>
   ) : conversationsQuery.isError && conversations.length === 0 ? (
     <EmptyState
-      title="Inbox didn’t load"
+      title="Messages didn’t load"
       message={
         offline
           ? 'Reconnect to refresh your conversations.'
@@ -121,19 +119,32 @@ export default function InboxTabScreen(): React.JSX.Element {
     />
   );
 
+  const renderItem: ListRenderItem<ConversationSummary> = ({ item }) => (
+    <ThreadRow conversation={item} onPress={() => openConversation(item)} />
+  );
+
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]} testID="screen-SCR-MSG-01">
+    <View style={[styles.root, { backgroundColor: colors.surfaceContainerLowest }]} testID="screen-SCR-MSG-01">
       <TopAppHeader
         variant="stickyBar"
-        title="Inbox"
+        title="Messages"
+        onBackPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as Href))}
         rightSlot={
-          <IconButton
-            iconName="edit"
-            accessibilityLabel="Compose direct message"
-            surface="neutral"
-            onPress={() => router.push('/chat/new')}
-            testID="inbox-compose"
-          />
+          <View style={styles.headerActions}>
+            <IconButton
+              iconName="notifications"
+              accessibilityLabel="Notifications"
+              surface="neutral"
+              onPress={() => router.push('/notifications' as Href)}
+            />
+            <IconButton
+              iconName="edit"
+              accessibilityLabel="Compose direct message"
+              surface="neutral"
+              onPress={() => router.push('/chat/new')}
+              testID="inbox-compose"
+            />
+          </View>
         }
       />
       <OfflineStatusBanner
@@ -147,7 +158,7 @@ export default function InboxTabScreen(): React.JSX.Element {
           onDebouncedChange={setSearchQuery}
           onSubmit={setSearchQuery}
           debounceMs={250}
-          placeholder="Search conversations"
+          placeholder="Search chats or hosts..."
           accessibilityLabel="Search conversations"
           testID="inbox-search"
         />
@@ -179,10 +190,11 @@ export default function InboxTabScreen(): React.JSX.Element {
         keyExtractor={(item) => item.conversationId}
         contentContainerStyle={[
           styles.listContent,
+          { paddingBottom: Math.max(28, insets.bottom + 16) },
           conversations.length === 0 && styles.listContentEmpty,
         ]}
         ItemSeparatorComponent={ConversationSeparator}
-        ListEmptyComponent={emptyContent ?? undefined}
+        ListEmptyComponent={emptyContent}
         onEndReached={() => {
           if (conversationsQuery.hasNextPage && !conversationsQuery.isFetchingNextPage) {
             void conversationsQuery.fetchNextPage();
@@ -191,6 +203,11 @@ export default function InboxTabScreen(): React.JSX.Element {
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        removeClippedSubviews={true}
+        maxToRenderPerBatch={10}
+        updateCellsBatchingPeriod={50}
+        initialNumToRender={8}
+        windowSize={5}
         refreshControl={
           <RefreshControl
             refreshing={conversationsQuery.isRefetching && !conversationsQuery.isFetchingNextPage}
@@ -215,8 +232,9 @@ function ConversationSeparator(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   controls: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 12 },
-  listContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 96 },
+  listContent: { paddingHorizontal: 16, paddingTop: 8 },
   listContentEmpty: { flexGrow: 1, justifyContent: 'center' },
   separator: { height: 10 },
   empty: { paddingHorizontal: 8 },

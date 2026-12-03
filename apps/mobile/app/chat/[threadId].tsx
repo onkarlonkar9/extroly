@@ -3,6 +3,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -306,6 +307,24 @@ export default function ChatThreadScreen(): React.JSX.Element {
               />
             ) : null}
             <IconButton
+              iconName="info"
+              accessibilityLabel={isGroup ? 'View plan details' : 'View profile'}
+              surface="neutral"
+              onPress={() => {
+                if (isGroup && activityId) {
+                  router.push({ pathname: '/activities/[id]', params: { id: activityId } });
+                } else if (summary.peerUser?.userId) {
+                  router.push({
+                    pathname: '/people/[userId]',
+                    params: { userId: summary.peerUser.userId },
+                  });
+                } else {
+                  setActionsVisible(true);
+                }
+              }}
+              testID="chat-info"
+            />
+            <IconButton
               iconName="more_vert"
               accessibilityLabel="Conversation options"
               surface="neutral"
@@ -319,7 +338,7 @@ export default function ChatThreadScreen(): React.JSX.Element {
         {!isGroup && summary.peerUser ? (
           <Avatar name={summary.peerUser.displayName} uri={summary.peerUser.avatarUrl} size={28} />
         ) : null}
-        <Text style={[getTextStyle('label-md', fontsLoaded), { color: '#00677F' }]}>
+        <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.secondary }]}>
           {subtitle}
         </Text>
         {summary.isMuted ? (
@@ -372,53 +391,98 @@ export default function ChatThreadScreen(): React.JSX.Element {
         </Text>
       ) : null}
 
-      <FlatList
-        data={messages}
-        inverted
-        keyExtractor={(item) => item.id}
-        renderItem={renderMessage}
-        contentContainerStyle={[
-          styles.messageList,
-          messages.length === 0 && styles.messageListEmpty,
-        ]}
-        ItemSeparatorComponent={MessageSeparator}
-        ListEmptyComponent={
-          messagesQuery.isPending ? (
-            <View style={styles.loadingMessages}>
-              <SkeletonLoader variant="card" count={4} accessibilityLabel="Loading messages" />
+      {!messagesQuery.isPending && !messagesQuery.isError && messages.length === 0 ? (
+        <View style={styles.emptyIcebreakerContainer} testID="chat-message-list">
+          <EmptyState
+            title={isGroup ? 'Say hello to the group!' : `Say hello to ${title}`}
+            message={
+              isGroup
+                ? 'Use this chat to share what landmark you’re waiting near.'
+                : 'Break the ice with a friendly opener to coordinate your meetup.'
+            }
+            iconName="chat_bubble_outline"
+            carded={false}
+          />
+          {!readOnly ? (
+            <View style={styles.icebreakerChips} testID="chat-empty-icebreakers">
+              {(isGroup
+                ? [
+                    'Hey everyone! Looking forward to this plan.',
+                    'Where near the entrance should we meet?',
+                    'On my way — see you all soon!',
+                  ]
+                : [
+                    'Hey! Looking forward to catching up in Pune.',
+                    'Are you still free for a plan this week?',
+                    'Where would be easiest to meet up?',
+                  ]
+              ).map((starter) => (
+                <Pressable
+                  key={starter}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use icebreaker: ${starter}`}
+                  onPress={() => updateDraft(starter)}
+                  style={({ pressed }) => [
+                    styles.icebreakerChip,
+                    {
+                      backgroundColor: colors.surfaceContainerLow,
+                      borderColor: colors.outlineVariant,
+                      borderRadius: radii.full,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.primary }]}>
+                    {starter}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
-          ) : messagesQuery.isError ? (
-            <EmptyState
-              title="Messages didn’t load"
-              message="Check your connection and try again."
-              iconName="chat_bubble"
-              primaryActionLabel="Try again"
-              onPrimaryAction={() => void messagesQuery.refetch()}
-              carded={false}
-            />
-          ) : (
-            <EmptyState
-              title="Say hello!"
-              message="Use this chat to share what landmark you’re waiting near."
-              iconName="chat_bubble"
-              carded={false}
-            />
-          )
-        }
-        onEndReached={() => {
-          if (messagesQuery.hasNextPage && !messagesQuery.isFetchingNextPage) {
-            void messagesQuery.fetchNextPage();
+          ) : null}
+        </View>
+      ) : (
+        <FlatList
+          data={messages}
+          inverted
+          keyExtractor={(item) => item.id}
+          renderItem={renderMessage}
+          contentContainerStyle={[
+            styles.messageList,
+            messages.length === 0 && styles.messageListEmpty,
+          ]}
+          ItemSeparatorComponent={MessageSeparator}
+          ListEmptyComponent={
+            messagesQuery.isPending ? (
+              <View style={styles.loadingMessages}>
+                <SkeletonLoader variant="card" count={4} accessibilityLabel="Loading messages" />
+              </View>
+            ) : (
+              <EmptyState
+                title="Messages didn’t load"
+                message="Check your connection and try again."
+                iconName="chat_bubble"
+                primaryActionLabel="Try again"
+                onPrimaryAction={() => void messagesQuery.refetch()}
+                carded={false}
+              />
+            )
           }
-        }}
-        onEndReachedThreshold={0.4}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-        showsVerticalScrollIndicator={false}
-        ListFooterComponent={
-          messagesQuery.isFetchingNextPage ? <SkeletonLoader variant="card" count={1} /> : undefined
-        }
-        testID="chat-message-list"
-      />
+          onEndReached={() => {
+            if (messagesQuery.hasNextPage && !messagesQuery.isFetchingNextPage) {
+              void messagesQuery.fetchNextPage();
+            }
+          }}
+          onEndReachedThreshold={0.4}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          showsVerticalScrollIndicator={false}
+          ListFooterComponent={
+            messagesQuery.isFetchingNextPage ? <SkeletonLoader variant="card" count={1} /> : undefined
+          }
+          testID="chat-message-list"
+        />
+      )}
 
       {roomSocket.remoteTypingName && !readOnly ? (
         <Text
@@ -485,7 +549,7 @@ export default function ChatThreadScreen(): React.JSX.Element {
                 style={[
                   getTextStyle('mono-sm', fontsLoaded),
                   styles.remaining,
-                  { color: characterCount > 1000 ? '#BA1A1A' : colors.onSurfaceVariant },
+                  { color: characterCount > 1000 ? colors.error : colors.onSurfaceVariant },
                 ]}
               >
                 {1000 - characterCount}
@@ -656,6 +720,24 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   messageListEmpty: { justifyContent: 'center' },
+  emptyIcebreakerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    gap: 16,
+  },
+  icebreakerChips: {
+    gap: 8,
+    alignItems: 'center',
+  },
+  icebreakerChip: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   messageSeparator: { height: 14 },
   loadingMessages: { gap: 10, paddingVertical: 16 },
   typing: { paddingHorizontal: 16, paddingVertical: 4 },

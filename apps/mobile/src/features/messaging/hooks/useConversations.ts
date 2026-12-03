@@ -6,13 +6,14 @@ export const conversationQueryKeys = {
   list: (query: string) => ['inbox', 'conversations', query] as const,
 };
 
-export function useConversationsQuery(query: string) {
+export function useConversationsQuery(query: string, enabled = true) {
   return useInfiniteQuery({
     queryKey: conversationQueryKeys.list(query),
     queryFn: ({ pageParam, signal }) => messagingApi.conversations(query, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) =>
       lastPage.hasMore && lastPage.cursor ? lastPage.cursor : undefined,
+    enabled,
     staleTime: 15_000,
     meta: { persist: true },
   });

@@ -3,12 +3,20 @@ import { DiscoveryController } from './discovery.controller';
 import { ExploreService } from './explore.service';
 import { HomeFeedService } from './home-feed.service';
 import { MapDiscoveryService } from './map-discovery.service';
+import { PeopleDiscoveryController } from './people-discovery.controller';
+import { PeopleDiscoveryService } from './people-discovery.service';
 import { SavedController } from './saved.controller';
 import { SavedActivitiesService } from './saved-activities.service';
 
-/** Home feed, Explore search/filters, map viewport pins, saved bookmarks (TRD §6.2 #6, TASK-016/026/042). */
+/** Home feed, Explore search/filters, People directory, map viewport pins, saved bookmarks. */
 @Module({
-  controllers: [DiscoveryController, SavedController],
-  providers: [HomeFeedService, ExploreService, MapDiscoveryService, SavedActivitiesService],
+  controllers: [DiscoveryController, PeopleDiscoveryController, SavedController],
+  providers: [
+    HomeFeedService,
+    ExploreService,
+    MapDiscoveryService,
+    PeopleDiscoveryService,
+    SavedActivitiesService,
+  ],
 })
 export class DiscoveryModule {}

@@ -48,7 +48,7 @@ export function AuthScreenShell({
         <TopAppHeader
           variant="illustratedHero"
           illustration={illustration}
-          heroHeight={210}
+          heroHeight={184}
           topLeftSlot={
             onBack ? (
               <IconButton

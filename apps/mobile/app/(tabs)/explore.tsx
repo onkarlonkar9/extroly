@@ -18,12 +18,15 @@ import {
   AppIcon,
   Button,
   EmptyState,
+  ExtrolyBrandMark,
   FilterBottomSheet,
   FilterChip,
+  IconButton,
   SearchBar,
   SegmentedTabPills,
   SkeletonLoader,
   SortBottomSheet,
+  TopAppHeader,
 } from '../../src/shared/components';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 import type {
@@ -304,8 +307,14 @@ export default function ExploreTabScreen(): React.JSX.Element {
       >
         {query.isLoading
           ? 'Finding plans…'
-          : `${items.length} ${items.length === 1 ? 'plan' : 'plans'} loaded`}
+          : `Showing ${items.length} ${items.length === 1 ? 'plan' : 'plans'}`}
       </Text>
+      <View style={styles.verifiedTagRow}>
+        <AppIcon name="verified" size={14} color={colors.primary} />
+        <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.primary }]}>
+          Verified hosts
+        </Text>
+      </View>
     </View>
   );
 
@@ -388,62 +397,165 @@ export default function ExploreTabScreen(): React.JSX.Element {
   const sortTitle = filters.sort === 'recommended' ? 'Sort' : SORT_LABELS[filters.sort];
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <View style={[styles.root, { backgroundColor: colors.background }]} testID="screen-SCR-EXP-01">
+      {filterState.viewMode === 'list' ? (
+        <TopAppHeader
+          variant="illustratedHero"
+          illustration="hero_explore_pune"
+          heroHeight={196}
+          testID="explore-hero"
+          topLeftSlot={
+            <View style={styles.heroLeftPills}>
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Go to Home"
+                onPress={() => router.push('/(tabs)' as Href)}
+                style={({ pressed }) => [
+                  styles.brandPill,
+                  { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <ExtrolyBrandMark size={18} accessibilityLabel="Extroly" />
+                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                  EXTROLY
+                </Text>
+              </Pressable>
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Filter distance in Pune"
+                onPress={() => setFilterSheetVisible(true)}
+                style={({ pressed }) => [
+                  styles.compactLocationPill,
+                  { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <AppIcon name="location_on" size={16} color={colors.primary} />
+                <Text
+                  numberOfLines={1}
+                  style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}
+                >
+                  Pune
+                </Text>
+                <AppIcon name="expand_more" size={16} color={colors.onSurfaceVariant} />
+              </Pressable>
+            </View>
+          }
+          topRightSlot={
+            <View style={styles.heroRightActions}>
+              <IconButton
+                iconName="notifications"
+                accessibilityLabel="Notifications"
+                surface="neutral"
+                onPress={() => router.push('/notifications' as Href)}
+                testID="explore-notifications"
+              />
+              <IconButton
+                iconName="chat_bubble_outline"
+                accessibilityLabel="Messages"
+                surface="neutral"
+                onPress={() => router.push('/inbox' as Href)}
+                testID="explore-inbox"
+              />
+            </View>
+          }
+          bottomContent={
+            <View style={styles.titleRow}>
+              <Text
+                accessibilityRole="header"
+                style={[
+                  getTextStyle('headline-sm', fontsLoaded),
+                  styles.title,
+                  { color: colors.onPrimary },
+                ]}
+              >
+                Explore Pune
+              </Text>
+              <SegmentedTabPills
+                items={VIEW_ITEMS}
+                selectedKey={filterState.viewMode}
+                onSelect={selectViewMode}
+                fullWidth={false}
+                style={styles.viewToggle}
+                testID="explore-view-toggle"
+              />
+            </View>
+          }
+        />
+      ) : (
+        <View
+          style={[
+            styles.stickyHeader,
+            {
+              paddingTop: insets.top + 8,
+              backgroundColor: colors.surfaceContainerLowest,
+              borderBottomColor: colors.outlineVariant,
+            },
+          ]}
+        >
+          <View style={styles.titleRow}>
+            <Text
+              accessibilityRole="header"
+              style={[
+                getTextStyle('headline-sm', fontsLoaded),
+                styles.title,
+                { color: colors.onSurface },
+              ]}
+            >
+              Explore Pune
+            </Text>
+            <SegmentedTabPills
+              items={VIEW_ITEMS}
+              selectedKey={filterState.viewMode}
+              onSelect={selectViewMode}
+              fullWidth={false}
+              style={styles.viewToggle}
+              testID="explore-view-toggle"
+            />
+          </View>
+        </View>
+      )}
+
       <View
         style={[
-          styles.stickyHeader,
+          filterState.viewMode === 'list' ? styles.searchSheet : undefined,
           {
-            paddingTop: insets.top + 8,
             backgroundColor: colors.surfaceContainerLowest,
             borderBottomColor: colors.outlineVariant,
+            borderTopLeftRadius: filterState.viewMode === 'list' ? radii['2xl'] : 0,
+            borderTopRightRadius: filterState.viewMode === 'list' ? radii['2xl'] : 0,
           },
         ]}
       >
-        <View style={styles.titleRow}>
-          <Text
-            accessibilityRole="header"
-            style={[
-              getTextStyle('headline-sm', fontsLoaded),
-              styles.title,
-              { color: colors.onSurface },
-            ]}
-          >
-            Explore Pune
-          </Text>
-          <SegmentedTabPills
-            items={VIEW_ITEMS}
-            selectedKey={filterState.viewMode}
-            onSelect={selectViewMode}
-            fullWidth={false}
-            style={styles.viewToggle}
-            testID="explore-view-toggle"
+        <View style={styles.searchSheetInner}>
+          <SearchBar
+            value={searchText}
+            onChangeText={updateSearch}
+            onDebouncedChange={commitSearch}
+            debounceMs={300}
+            onSubmit={commitSearch}
+            placeholder="Search plans, cafes, Baner..."
+            accessibilityLabel="Search Pune plans"
+            testID="explore-search"
           />
         </View>
-        <SearchBar
-          value={searchText}
-          onChangeText={updateSearch}
-          onDebouncedChange={commitSearch}
-          debounceMs={300}
-          onSubmit={commitSearch}
-          placeholder="Search plans, cafes, Baner..."
-          accessibilityLabel="Search Pune plans"
-          testID="explore-search"
-        />
-      </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.quickFilters}
-        style={[
-          styles.quickFilterBar,
-          {
-            backgroundColor: colors.surfaceContainerLowest,
-            borderBottomColor: colors.outlineVariant,
-          },
-        ]}
-        testID="explore-quick-filters"
-      >
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.quickFilters}
+          style={[
+            styles.quickFilterBar,
+            {
+              backgroundColor: colors.surfaceContainerLowest,
+              borderBottomColor: colors.outlineVariant,
+            },
+          ]}
+          testID="explore-quick-filters"
+        >
         <FilterChip
           label={`Filters (${activeFilterCount})`}
           selected={activeFilterCount > 0}
@@ -476,6 +588,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
           />
         ))}
       </ScrollView>
+      </View>
 
       {activeChips.length > 0 ? (
         <ScrollView
@@ -574,6 +687,9 @@ export default function ExploreTabScreen(): React.JSX.Element {
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         onEndReached={loadMore}
         onEndReachedThreshold={0.45}
+        removeClippedSubviews={true}
+        maxToRenderPerBatch={10}
+        updateCellsBatchingPeriod={50}
         initialNumToRender={6}
         windowSize={7}
         showsVerticalScrollIndicator={false}
@@ -614,6 +730,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
       <FilterBottomSheet
         visible={filterSheetVisible}
         filters={filters}
+        matchingCount={items.length}
         onClose={() => setFilterSheetVisible(false)}
         onApply={filterState.applyFilters}
       />
@@ -631,11 +748,44 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
+  heroLeftPills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  brandPill: {
+    height: 36,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  compactLocationPill: {
+    height: 36,
+    maxWidth: 150,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  heroRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   stickyHeader: {
     paddingHorizontal: 16,
     paddingBottom: 12,
     borderBottomWidth: 1,
     gap: 12,
+  },
+  searchSheet: {
+    marginTop: -20,
+    paddingTop: 14,
+  },
+  searchSheetInner: {
+    paddingHorizontal: 16,
+    paddingTop: 4,
   },
   titleRow: {
     minHeight: 40,
@@ -654,7 +804,6 @@ const styles = StyleSheet.create({
   quickFilterBar: {
     flexGrow: 0,
     borderBottomWidth: 1,
-    borderBottomColor: '#C4C5D7',
   },
   quickFilters: {
     gap: 8,
@@ -707,6 +856,15 @@ const styles = StyleSheet.create({
   },
   resultsHeader: {
     paddingBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  verifiedTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   activityCard: {
     width: '100%',
