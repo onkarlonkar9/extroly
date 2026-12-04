@@ -4,11 +4,7 @@ nixPkgs = ["nodejs_20", "postgresql"]
 [phases.install]
 cmds = ["npm install"]
 
-[phases.build]
-cmds = [
-  "npm run build --workspace=@extroly/contracts",
-  "npm run build --workspace=@extroly/api"
-]
+# Skip build phase - we run TypeScript directly with ts-node
 
 [start]
 cmd = "node --loader ts-node/esm apps/api/src/main.ts"
