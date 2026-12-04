@@ -36,6 +36,8 @@ export const CreateSpontaneousSchema = z.object({
   moodTag: z.enum(SPONTANEOUS_MOOD_TAGS).default('coffee'),
   durationMinutes: z.number().int().min(30).max(360).default(90),
   note: sanitizedTextSchema({ max: 280, multiline: true, label: 'Availability note' }).optional(),
+  lat: z.number().min(18.0).max(19.0).optional(),
+  lng: z.number().min(73.0).max(74.5).optional(),
 });
 export type CreateSpontaneousInput = z.infer<typeof CreateSpontaneousSchema>;
 

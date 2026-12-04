@@ -17,6 +17,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: 'portrait',
   userInterfaceStyle: 'light',
   platforms: ['ios', 'android', 'web'],
+  extra: {
+    eas: {
+      projectId: '8cf81eac-68ea-4056-871c-e18f0e1f38ef',
+    },
+  },
   ios: {
     bundleIdentifier: 'com.extroly.app',
     supportsTablet: false,

@@ -1,0 +1,93 @@
+appId: com.extroly.app
+---
+# Test: Discovery Flow
+# Map View → Filters → Activity Detail → Share
+
+- launchApp
+
+# Prerequisite: User logged in, location permission granted
+
+# Step 1: Navigate to Explore
+- tapOn:
+    id: "explore-tab"
+- assertVisible: "Explore"
+
+# Step 2: Switch to Map View
+- assertVisible: "List"
+- tapOn: "Map"
+- waitForAnimationToEnd
+
+# Step 3: Verify map loaded
+- assertVisible:
+    id: "map-view"
+# Map should show activity markers
+- assertVisible: "Pune"  # Map center
+
+# Step 4: Zoom in/out (optional, depends on gestures support)
+# - pinchToZoom: "in"
+# - pinchToZoom: "out"
+
+# Step 5: Tap on cluster marker
+- tapOn:
+    id: "cluster-marker"  # First cluster on map
+- waitForAnimationToEnd
+
+# Step 6: Cluster expanded - tap activity marker
+- tapOn:
+    id: "activity-marker"
+- waitForAnimationToEnd
+
+# Step 7: Activity preview bottom sheet
+- assertVisible: "Activity Preview"
+- assertVisible: "View Details"
+- tapOn: "View Details"
+
+# Step 8: Activity detail screen (full)
+- assertVisible: "Activity Details"
+- assertVisible: "Host"
+- assertVisible: "When"
+- assertVisible: "Where"
+- scroll
+
+# Step 9: Open filters
+- tapOn: "Back"  # Back to map
+- tapOn:
+    id: "filter-button"
+
+# Step 10: Apply filters
+- assertVisible: "Filters"
+- tapOn: "This Weekend"
+- tapOn: "Free Only"
+- tapOn: "Category"
+- tapOn: "Hiking"
+- tapOn: "Apply Filters"
+
+# Step 11: Verify filtered results
+- assertVisible: "Showing activities"
+- assertVisible: "This Weekend"
+- assertVisible: "Free"
+
+# Step 12: Switch back to List View
+- tapOn: "List"
+- waitForAnimationToEnd
+
+# Step 13: Verify filtered list
+- assertVisible: "Activities near you"
+- scroll
+
+# Step 14: Share an activity
+- tapOn:
+    text: "Hiking"  # First activity
+- waitForAnimationToEnd
+- tapOn:
+    id: "share-button"
+
+# Step 15: Share sheet
+- assertVisible: "Share Activity"
+# Different options depending on platform/installed apps
+# - tapOn: "Copy Link"  # Safest option for tests
+# OR just verify share sheet opened
+- tapOn: "Cancel"
+
+# Success!
+- takeScreenshot

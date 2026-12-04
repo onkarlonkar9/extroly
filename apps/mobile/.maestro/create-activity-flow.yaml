@@ -1,0 +1,84 @@
+appId: com.extroly.app
+---
+# Test: Create Activity Flow
+# Navigate to Create → Fill form → Publish
+
+- launchApp
+
+# Prerequisite: User must be logged in (run auth-flow.yaml first)
+
+# Step 1: Navigate to Create tab
+- tapOn:
+    id: "create-tab"
+- assertVisible: "Create Activity"
+
+# Step 2: Activity title
+- tapOn: "What's the activity?"
+- inputText: "Morning Hike at Sinhagad Fort"
+- tapOn: "Continue"
+
+# Step 3: Description
+- assertVisible: "Describe your activity"
+- inputText: "Join us for a refreshing morning hike! We'll meet at the base and trek to the top together. All fitness levels welcome."
+- tapOn: "Continue"
+
+# Step 4: Category selection
+- assertVisible: "Choose a category"
+- tapOn: "Outdoor & Adventure"
+- tapOn: "Continue"
+
+# Step 5: Date & Time
+- assertVisible: "When is it?"
+- tapOn: "Select Date"
+- tapOn: "Tomorrow"  # Assumes date picker shows "Tomorrow" button
+- tapOn: "10:00 AM"  # Time picker
+- tapOn: "Confirm"
+
+# Step 6: Duration
+- assertVisible: "How long will it last?"
+- tapOn: "3 hours"
+- tapOn: "Continue"
+
+# Step 7: Location
+- assertVisible: "Where will you meet?"
+- tapOn: "Search location"
+- inputText: "Sinhagad Fort"
+- tapOn: "Sinhagad Fort, Pune, Maharashtra"
+- tapOn: "Confirm"
+
+# Step 8: Group size
+- assertVisible: "How many people?"
+- inputText: "15"
+- tapOn: "Continue"
+
+# Step 9: Price (optional)
+- assertVisible: "What's the cost?"
+- tapOn: "Free"  # OR input "299" for paid
+- tapOn: "Continue"
+
+# Step 10: Guidelines (optional)
+- assertVisible: "Any guidelines?"
+- inputText: "Please bring water and wear comfortable shoes. We'll start exactly at 10 AM."
+- tapOn: "Continue"
+
+# Step 11: Review & Publish
+- assertVisible: "Review your activity"
+- assertVisible: "Morning Hike at Sinhagad Fort"
+- assertVisible: "15 participants"
+- scroll
+- tapOn: "Publish Activity"
+
+# Step 12: Success screen
+- waitForAnimationToEnd
+- assertVisible: "Activity Published!"
+- assertVisible: "Your activity is now live"
+- tapOn: "View Activity"
+
+# Step 13: Activity detail screen
+- assertVisible: "Morning Hike at Sinhagad Fort"
+- assertVisible: "Sinhagad Fort"
+- assertVisible: "0 / 15 joined"
+- assertVisible: "Edit Activity"
+
+# Success!
+- takeScreenshot

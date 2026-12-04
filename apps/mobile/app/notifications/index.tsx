@@ -138,7 +138,7 @@ export default function NotificationsScreen(): React.JSX.Element {
               <Text
                 style={[
                   getTextStyle('label-md', fontsLoaded),
-                  { color: selected ? colors.onPrimary : colors.onSurfaceVariant },
+                  { color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant },
                 ]}
               >
                 {filter.label}
@@ -148,29 +148,31 @@ export default function NotificationsScreen(): React.JSX.Element {
         })}
       </ScrollView>
 
-      <View style={styles.utilityRow}>
-        <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
-          {unreadCount > 0 ? `${unreadCount} unread` : 'You’re all caught up'}
-        </Text>
-        {unreadCount > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Mark all notifications read"
-            disabled={markAllMutation.isPending}
-            onPress={() =>
-              markAllMutation.mutate(category, {
-                onError: () => showToast({ message: 'We couldn’t mark these as read. Try again.' }),
-              })
-            }
-            hitSlop={8}
-            style={({ pressed }) => ({ opacity: pressed || markAllMutation.isPending ? 0.65 : 1 })}
-          >
-            <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.primary }]}>
-              Mark all read
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
+      {items.length > 0 && !query.isPending && (
+        <View style={styles.utilityRow}>
+          <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+            {unreadCount > 0 ? `${unreadCount} unread` : "You're all caught up"}
+          </Text>
+          {unreadCount > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Mark all notifications read"
+              disabled={markAllMutation.isPending}
+              onPress={() =>
+                markAllMutation.mutate(category, {
+                  onError: () => showToast({ message: "We couldn't mark these as read. Try again." }),
+                })
+              }
+              hitSlop={8}
+              style={({ pressed }) => ({ opacity: pressed || markAllMutation.isPending ? 0.65 : 1 })}
+            >
+              <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.primary }]}>
+                Mark all read
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
 
       <ScrollView
         contentContainerStyle={[styles.feed, { paddingBottom: insets.bottom + 28 }]}
@@ -263,8 +265,8 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1 },
   filters: { paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
   filter: {
-    minHeight: 40,
-    paddingHorizontal: 16,
+    height: 40,
+    paddingHorizontal: 20,
     borderRadius: 999,
     borderWidth: 1,
     alignItems: 'center',

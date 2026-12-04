@@ -230,7 +230,7 @@ export function ActivityCard({
     >
       <Pressable
         accessible
-        accessibilityRole="button"
+        accessibilityRole={Platform.OS === 'web' && onToggleSave ? 'none' : 'button'}
         accessibilityLabel={activityCardAccessibilityLabel(activity)}
         accessibilityHint="Opens activity details. Exact meetup instructions are only available after confirmation."
         onPress={onPress}

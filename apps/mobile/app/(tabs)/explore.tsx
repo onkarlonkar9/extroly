@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,6 +17,7 @@ import {
   ActivityCard,
   AppIcon,
   Button,
+  ConfirmDialog,
   EmptyState,
   ExtrolyBrandMark,
   FilterBottomSheet,
@@ -53,7 +54,8 @@ const VIEW_ITEMS = [
   { key: 'map', label: 'Map', iconName: 'map' },
 ] as const;
 
-const LazyExploreMapView = lazy(() => import('../../src/features/map/components/ExploreMapView'));
+// Note: Map view requires a Development Build with Mapbox native modules
+// In Expo Go, tapping "Map" will show a helpful dialog
 
 const DATE_LABELS: Record<ExploreDateWindow, string> = {
   any: 'Anytime',
@@ -120,7 +122,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
   const [searchText, setSearchText] = useState(filterState.q);
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
   const [sortSheetVisible, setSortSheetVisible] = useState(false);
-  const [mapActivated, setMapActivated] = useState(false);
+  const [mapUnavailableVisible, setMapUnavailableVisible] = useState(false);
 
   const categoryParam = getFirstParam(params.categorySlug);
   const radiusParam = getFirstParam(params.radiusKm);
@@ -263,10 +265,14 @@ export default function ExploreTabScreen(): React.JSX.Element {
     filterState.setFilter('categorySlug', filters.categorySlug === slug ? undefined : slug);
   const selectViewMode = useCallback(
     (mode: ExploreViewMode) => {
-      if (mode === 'map') setMapActivated(true);
-      filterState.setViewMode(mode);
+      if (mode === 'map') {
+        // Map requires Development Build with Mapbox native modules
+        setMapUnavailableVisible(true);
+      } else {
+        filterState.setViewMode(mode);
+      }
     },
-    [filterState.setViewMode],
+    [filterState],
   );
 
   const openActivity = useCallback(
@@ -697,35 +703,17 @@ export default function ExploreTabScreen(): React.JSX.Element {
         style={[styles.list, filterState.viewMode === 'map' && styles.hiddenList]}
       />
 
-      {mapActivated ? (
-        <View
-          pointerEvents={filterState.viewMode === 'map' ? 'auto' : 'none'}
-          style={[
-            styles.mapViewport,
-            filterState.viewMode === 'map' ? styles.mapVisible : styles.hiddenMap,
-          ]}
-          testID="explore-map-container"
-        >
-          <Suspense
-            fallback={
-              <View style={[styles.mapLoading, { backgroundColor: colors.background }]}>
-                <ActivityIndicator color={colors.primary} />
-                <Text
-                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
-                >
-                  Preparing the Pune map
-                </Text>
-              </View>
-            }
-          >
-            <LazyExploreMapView
-              filters={filters}
-              isActive={filterState.viewMode === 'map'}
-              onSwitchToList={() => filterState.setViewMode('list')}
-            />
-          </Suspense>
-        </View>
-      ) : null}
+      {/* Map temporarily disabled in Expo Go - requires Development Build */}
+
+      <ConfirmDialog
+        visible={mapUnavailableVisible}
+        title="Map requires custom build"
+        message="The interactive Pune map with real GPS locations requires a Development Build with Mapbox native modules. Currently testing in Expo Go."
+        confirmLabel="Got it"
+        onConfirm={() => setMapUnavailableVisible(false)}
+        onCancel={() => setMapUnavailableVisible(false)}
+        testID="map-unavailable-dialog"
+      />
 
       <FilterBottomSheet
         visible={filterSheetVisible}

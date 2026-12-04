@@ -1,4 +1,69 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { getTextStyle, useTheme } from '../../../shared/theme';
+import { Button } from '../../../shared/components';
+import type { ExploreFilterValues } from '../../../shared/models/explore';
+
+export interface ExploreMapViewProps {
+  filters: ExploreFilterValues;
+  isActive: boolean;
+  onSwitchToList: () => void;
+}
+
+// Mapbox native module requires a Development Build with expo-dev-client
+// In Expo Go, show a helpful message instead
+export default function ExploreMapView({
+  onSwitchToList,
+}: ExploreMapViewProps): React.JSX.Element {
+  const { colors, fontsLoaded } = useTheme();
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={styles.messageBox}>
+        <Text style={[getTextStyle('title-lg', fontsLoaded), { color: colors.onSurface }]}>
+          Map requires Development Build
+        </Text>
+        <Text
+          style={[
+            getTextStyle('body-md', fontsLoaded),
+            { color: colors.onSurfaceVariant, marginTop: 12 },
+          ]}
+        >
+          The interactive Pune map with real GPS locations and Snapchat-style 3D perspective
+          requires a custom Development Build with Mapbox native modules.
+        </Text>
+        <Text
+          style={[
+            getTextStyle('body-sm', fontsLoaded),
+            { color: colors.onSurfaceVariant, marginTop: 8 },
+          ]}
+        >
+          Currently running in Expo Go for quick testing.
+        </Text>
+        <Button
+          label="Back to List"
+          variant="primary"
+          onPress={onSwitchToList}
+          style={{ marginTop: 24 }}
+        />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  messageBox: {
+    maxWidth: 400,
+    alignItems: 'center',
+    textAlign: 'center',
+  },
+});
 import Mapbox from '@rnmapbox/maps';
 import * as Location from 'expo-location';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
@@ -15,10 +80,11 @@ import { useExploreFilterStore } from '../../explore/store/exploreFilterStore';
 import { useNeighborhoodsQuery } from '../../auth/hooks/useAuthMutations';
 import type { NeighborhoodDto } from '../../auth/api/authApi';
 import { useCreateActivityDraftStore } from '../../activities/store/createDraftStore';
-import { useMapDiscovery, useMapPreview } from '../hooks/useMapDiscovery';
-import type { MapFilterValues, MapPin, MapServerCluster, MapViewport } from '../api/mapApi';
+import { useMapDiscovery, useMapPreview, useMapSpontaneous } from '../hooks/useMapDiscovery';
+import type { MapFilterValues, MapPin, MapServerCluster, MapViewport, MapSpontaneousUser } from '../api/mapApi';
 import { ClusterListSheet, type ClusterListEntry } from './ClusterListSheet';
 import { MapPinMarker } from './MapPinMarker';
+import { SpontaneousMarker } from './SpontaneousMarker';
 import { MapPreviewCard } from './MapPreviewCard';
 import { MapEmptyOverlay } from './MapEmptyOverlay';
 import {
@@ -214,10 +280,16 @@ export default function ExploreMapView({
     mapFilters,
     isActive && isFocused && !mapUnavailable,
   );
+  const spontaneousQuery = useMapSpontaneous(
+    viewport,
+    isActive && isFocused && !mapUnavailable && currentZoom >= 12,
+  );
   const previewQuery = useMapPreview(selectedActivityId, isActive && isFocused && !mapUnavailable);
   const refetchPreview = previewQuery.refetch;
   const result = discoveryQuery.data;
+  const spontaneousUsers = spontaneousQuery.data?.items ?? [];
   const pins = result?.mode === 'PINS' ? result.items : [];
+  const [selectedSpontaneousId, setSelectedSpontaneousId] = useState<string | null>(null);
   const neighborhood = profile.data?.neighborhood;
   const initialCenter: [number, number] =
     mapCamera?.center ??
@@ -685,15 +757,22 @@ export default function ExploreMapView({
         styleURL={EXTROLY_MAP_STYLE}
         onMapIdle={onMapIdle}
         onMapLoadingError={() => setMapUnavailable(true)}
-        compassEnabled={false}
+        compassEnabled={true}
         scaleBarEnabled={false}
+        pitchEnabled={true}
+        rotateEnabled={true}
+        scrollEnabled={true}
+        zoomEnabled={true}
+        attributionEnabled={false}
+        logoEnabled={false}
       >
         <Mapbox.Camera
           ref={cameraRef}
           centerCoordinate={initialCenter}
           zoomLevel={initialZoom}
+          pitch={45}
           minZoomLevel={8}
-          maxZoomLevel={17}
+          maxZoomLevel={18}
           maxBounds={PUNE_MAP_BOUNDS}
           allowUpdates={isActive && isFocused}
         />
@@ -760,6 +839,25 @@ export default function ExploreMapView({
           />
         </Mapbox.ShapeSource>
 
+        {/* NOTE: 3D Buildings layer commented out - requires @rnmapbox/maps v10+
+             To enable: Upgrade to latest version and uncomment below
+        {currentZoom >= 15 && (
+          <Mapbox.FillExtrusionLayer
+            id="extroly-3d-buildings"
+            sourceID="composite"
+            sourceLayerID="building"
+            minZoomLevel={15}
+            filter={['==', ['get', 'extrude'], 'true']}
+            style={{
+              fillExtrusionColor: MAP_BRAND_COLORS.building,
+              fillExtrusionHeight: ['get', 'height'],
+              fillExtrusionBase: ['get', 'min_height'],
+              fillExtrusionOpacity: 0.7,
+            }}
+          />
+        )}
+        */}
+
         {result?.mode === 'PINS' && currentZoom >= 15
           ? pins.slice(0, MAP_PIN_MARKER_LIMIT).map((pin) => (
               <Mapbox.MarkerView
@@ -779,6 +877,29 @@ export default function ExploreMapView({
               </Mapbox.MarkerView>
             ))
           : null}
+
+        {/* Spontaneous "I'm Free Now" User Markers */}
+        {spontaneousUsers.length > 0 && currentZoom >= 12
+          ? spontaneousUsers.map((user) => (
+              <Mapbox.MarkerView
+                key={user.id}
+                coordinate={[user.lng, user.lat]}
+                anchor={{ x: 0.5, y: 0.5 }}
+                allowOverlap
+                isSelected={user.id === selectedSpontaneousId}
+              >
+                <SpontaneousMarker
+                  user={user}
+                  selected={user.id === selectedSpontaneousId}
+                  onPress={() => {
+                    setSelectedSpontaneousId(user.id === selectedSpontaneousId ? null : user.id);
+                    setSelectedActivityId(null);
+                    router.push(`/people/${user.userId}` as Href);
+                  }}
+                />
+              </Mapbox.MarkerView>
+            ))
+          : null}
       </Mapbox.MapView>
 
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
@@ -793,6 +914,30 @@ export default function ExploreMapView({
             <ActivityIndicator size="small" color={colors.primary} />
             <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
               Finding plans nearby
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Spontaneous Users Live Badge */}
+        {spontaneousUsers.length > 0 && !loadingInitialPins ? (
+          <View
+            style={[
+              styles.spontaneousBadge,
+              elevation.level2,
+              {
+                backgroundColor: colors.tertiaryContainer,
+                borderRadius: 20,
+              },
+            ]}
+          >
+            <AppIcon name="bolt" size={16} color={colors.onTertiaryContainer} />
+            <Text
+              style={[
+                getTextStyle('label-sm', fontsLoaded),
+                { color: colors.onTertiaryContainer },
+              ]}
+            >
+              {spontaneousUsers.length} free now
             </Text>
           </View>
         ) : null}
@@ -982,6 +1127,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  spontaneousBadge: {
+    position: 'absolute',
+    top: 120,
+    alignSelf: 'center',
+    minHeight: 36,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   apiError: {
     position: 'absolute',

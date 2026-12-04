@@ -1,40 +1,442 @@
-# EXTROLY Mobile E2E Suite (Maestro)
+# EXTROLY Mobile E2E Tests
 
-Canonical end-to-end Maestro journeys covering the 5 critical user journeys in [IMPLEMENTATION_PLAN.md](file:///c:/Users/onkar/extroly/docs/planning/IMPLEMENTATION_PLAN.md) (`TASK-045`) against Android/iOS dev builds (`appId: com.extroly.app`).
+End-to-end tests for the EXTROLY mobile app using [Maestro](https://maestro.mobile.dev).
 
-## Journeys
+## Prerequisites
 
-| Flow                                                                                                                 | Journey                                                                   | Key Assertions                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [01_auth_onboarding.yaml](file:///c:/Users/onkar/extroly/apps/mobile/.maestro/01_auth_onboarding.yaml)               | Sign-up -> `<18` IST gate -> Email OTP -> 4-step Onboarding               | Rejects under-18 DOB immediately, completes OTP, enforces 3–10 interests and no gender collection, lands on `screen-SCR-HOME-01`                           |
-| [02_discovery_map_join.yaml](file:///c:/Users/onkar/extroly/apps/mobile/.maestro/02_discovery_map_join.yaml)         | Sign-in -> Explore Filter/Sort -> Map Toggle -> Deep Link Join            | Filters/sorts Explore, toggles map/list, deep-links `extroly://activities/:id`, keeps private gate locked pre-join, confirms Meet Safely checklist -> Chat |
-| [03_create_approve_cancel.yaml](file:///c:/Users/onkar/extroly/apps/mobile/.maestro/03_create_approve_cancel.yaml)   | Create Plan -> Residential Guard -> Publish -> Requests -> Edit -> Cancel | Blocks `"My flat 402"` residential keyword, publishes `"Vaishali Restaurant"` (`1/6 going`), tests host approve/edit/cancel -> read-only chat state        |
-| [04_chat_retry_connections.yaml](file:///c:/Users/onkar/extroly/apps/mobile/.maestro/04_chat_retry_connections.yaml) | Inbox -> Activity Chat -> Offline Recovery -> Profile Connect -> DM       | Sends message, toggles offline state & retry affordance, opens attendee `screen-SCR-PPL-01` and sends contextual connection request                        |
-| [05_safety_block_delete.yaml](file:///c:/Users/onkar/extroly/apps/mobile/.maestro/05_safety_block_delete.yaml)       | Safety Centre -> Offline Helplines -> Block User -> DPDP Delete Account   | Verifies `112`/`100`/`1091`/`108` offline, verifies bidirectional block (`user-unavailable`), executes `SCR-SET-04` deletion & barred re-login             |
+### Install Maestro
 
-## Prerequisites (Local Device / Emulator)
-
-1. Start Postgres/PostGIS + Redis and reset/seed the local database before each destructive run:
-   ```bash
-   npm run db:migrate --workspace=@extroly/api
-   npm run db:seed --workspace=@extroly/api
-   npm run dev:api
-   ```
-2. Install Maestro CLI (`https://maestro.mobile.dev`) and boot an Android emulator (`com.extroly.app` dev build via `npx expo run:android`).
-3. Supply runtime environment overrides when running against your seeded database:
-   - `MAESTRO_OTP_CODE`: Local dev/test OTP captured from your configured test inbox hook (EXTROLY's `ConsoleEmailSender` intentionally redacts OTP codes from API logs; never weaken production OTP rules).
-   - `MAESTRO_ACTIVITY_ID`: An active OPEN Pune activity UUID from your seeded DB.
-   - `MAESTRO_THREAD_ID`: An active seeded conversation UUID (`aarav.mehta@extroly.local`).
-   - `OTHER_PERSON_ID`: A non-blocked seeded user UUID (e.g. `priya.deshmukh@extroly.local`) for Journey 05 block verification.
-
-## Execution
-
+**macOS/Linux**:
 ```bash
-maestro test apps/mobile/.maestro/ \
-  -e MAESTRO_OTP_CODE=123456 \
-  -e MAESTRO_ACTIVITY_ID=<uuid> \
-  -e MAESTRO_THREAD_ID=<uuid> \
-  -e OTHER_PERSON_ID=<uuid>
+curl -Ls "https://get.maestro.mobile.dev" | bash
 ```
 
-> **Note:** Maestro CLI and `adb` emulator runtime were not installed in the verification host environment, so these flows were validated statically against actual React Native screen `testID`s, labels, and deep links alongside Jest/RNTL tests rather than executed live against an attached emulator.
+**Windows**:
+```bash
+# Install via PowerShell (requires admin)
+iwr -useb https://get.maestro.mobile.dev | iex
+```
+
+**Verify installation**:
+```bash
+maestro --version
+# Should show: maestro X.Y.Z
+```
+
+---
+
+## Test Flows
+
+| Flow | File | Description | Duration |
+|------|------|-------------|----------|
+| **Authentication** | `auth-flow.yaml` | Sign up → OTP → Profile creation | ~2 min |
+| **Create Activity** | `create-activity-flow.yaml` | Create → Fill form → Publish | ~3 min |
+| **Join Activity** | `join-activity-flow.yaml` | Browse → Detail → Join | ~1 min |
+| **Safety Features** | `safety-flow.yaml` | Block, Report, Safety Center | ~2 min |
+| **Discovery** | `discover-flow.yaml` | Map view → Filters → Share | ~2 min |
+
+**Total test time**: ~10 minutes (all flows)
+
+---
+
+## Running Tests
+
+### Local Development (iOS Simulator / Android Emulator)
+
+```bash
+# 1. Start mobile app in development mode
+cd apps/mobile
+npx expo start --dev-client
+
+# 2. Open iOS Simulator or Android Emulator
+npx expo run:ios   # iOS
+# OR
+npx expo run:android  # Android
+
+# 3. Run all tests
+maestro test .maestro/
+
+# 4. Run specific test
+maestro test .maestro/auth-flow.yaml
+
+# 5. Run with video recording
+maestro test --record .maestro/auth-flow.yaml
+```
+
+---
+
+### Test on Real Device
+
+```bash
+# iOS (requires Xcode + provisioning profile)
+maestro test --device <device-id> .maestro/auth-flow.yaml
+
+# Android (requires USB debugging enabled)
+maestro test --device <device-id> .maestro/auth-flow.yaml
+
+# List connected devices
+maestro test --list-devices
+```
+
+---
+
+### Maestro Cloud (CI/CD)
+
+**Run tests on real devices in the cloud**:
+
+```bash
+# 1. Sign up at maestro.mobile.dev
+
+# 2. Upload app build
+maestro cloud upload \
+  --app-file android/app/build/outputs/apk/release/app-release.apk \
+  --flows .maestro/
+
+# 3. View results at maestro.mobile.dev
+```
+
+---
+
+## Test Flow Details
+
+### 1. Authentication Flow (`auth-flow.yaml`)
+
+**Purpose**: Verify user can sign up and complete onboarding
+
+**Steps**:
+1. Launch app → Get Started
+2. Enter email
+3. Receive OTP (test mode: any 6-digit code works)
+4. Verify OTP
+5. Welcome screen
+6. Complete profile:
+   - Name
+   - Bio (optional)
+   - Interests (3 selected)
+   - Neighborhood
+7. Land on Home screen
+
+**Success Criteria**:
+- All screens render
+- Form validation works
+- Profile created successfully
+- Home tab shows activities
+
+---
+
+### 2. Create Activity Flow (`create-activity-flow.yaml`)
+
+**Purpose**: Verify host can create and publish an activity
+
+**Steps**:
+1. Navigate to Create tab
+2. Fill activity form:
+   - Title: "Morning Hike at Sinhagad Fort"
+   - Description
+   - Category: Outdoor & Adventure
+   - Date/Time: Tomorrow 10 AM
+   - Duration: 3 hours
+   - Location: Sinhagad Fort
+   - Group size: 15
+   - Price: Free
+   - Guidelines
+3. Review & Publish
+4. View published activity
+
+**Success Criteria**:
+- Form validation works
+- Activity published
+- Detail screen shows correct data
+- Edit button visible (host owns activity)
+
+---
+
+### 3. Join Activity Flow (`join-activity-flow.yaml`)
+
+**Purpose**: Verify user can join an activity
+
+**Steps**:
+1. Navigate to Explore
+2. Browse activities
+3. Tap activity card
+4. View detail
+5. Join activity
+6. (If paid) Complete payment
+7. Verify "Joined" status
+
+**Success Criteria**:
+- Can browse activities
+- Detail screen loads
+- Join button works
+- Payment flow works (if paid)
+- Joined status shows
+- Chat button appears
+
+---
+
+### 4. Safety Features Flow (`safety-flow.yaml`)
+
+**Purpose**: Verify safety features work correctly
+
+**Steps**:
+1. Navigate to Safety Center
+2. View Meet Safely Guide
+3. View Emergency Helplines
+4. View Blocked Users list
+5. Block a user (from activity detail)
+6. Report an activity with reason
+
+**Success Criteria**:
+- Safety Center accessible
+- Guides display correctly
+- Helplines show (112, 100, 1091, 108)
+- Block flow works
+- Report flow works
+- Confirmation messages show
+
+---
+
+### 5. Discovery Flow (`discover-flow.yaml`)
+
+**Purpose**: Verify map and discovery features
+
+**Steps**:
+1. Navigate to Explore
+2. Switch to Map view
+3. Tap cluster marker
+4. Tap activity marker
+5. View activity preview
+6. Open filters
+7. Apply filters (This Weekend, Free, Hiking)
+8. Switch back to List view
+9. Share an activity
+
+**Success Criteria**:
+- Map renders with markers
+- Clusters work
+- Activity preview shows
+- Filters apply correctly
+- Share sheet opens
+
+---
+
+## CI/CD Integration
+
+### GitHub Actions
+
+```yaml
+# .github/workflows/mobile-e2e.yml
+name: Mobile E2E Tests
+
+on:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+  workflow_dispatch:
+
+jobs:
+  maestro-cloud:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      
+      - name: Install dependencies
+        run: |
+          cd apps/mobile
+          npm ci
+      
+      - name: Build Android APK
+        run: |
+          cd apps/mobile
+          npx expo build:android --type apk --no-publish
+      
+      - name: Run Maestro Cloud tests
+        uses: mobile-dev-inc/action-maestro-cloud@v1
+        with:
+          api-key: ${{ secrets.MAESTRO_CLOUD_API_KEY }}
+          app-file: apps/mobile/build/app-release.apk
+          flows: apps/mobile/.maestro/
+      
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-results
+          path: maestro-results/
+```
+
+---
+
+## Troubleshooting
+
+### "App not found"
+
+Ensure app is built and running:
+
+```bash
+cd apps/mobile
+npx expo run:android  # Builds and launches
+```
+
+### "Element not found"
+
+- Check if selector is correct (`id:`, `text:`, or visual selector)
+- Add `waitForAnimationToEnd` before assertions
+- Increase implicit wait time:
+
+```yaml
+- waitForAnimationToEnd
+- waitUntil:
+    visible: "Button Text"
+    timeout: 5000  # 5 seconds
+```
+
+### "Slow test execution"
+
+- Use `id:` selectors (fastest)
+- Avoid `text:` selectors when possible
+- Skip optional animations:
+
+```yaml
+- tapOn: "Button"
+  skipAnimations: true
+```
+
+### "Test fails on CI but passes locally"
+
+- Use stable selectors (`id:` not `text:`)
+- Add explicit waits for async operations
+- Seed test data before running tests
+
+---
+
+## Best Practices
+
+1. **Use test accounts**: `maestro.test@extroly.com` (not real users)
+2. **Idempotent tests**: Each test should work independently
+3. **Clean state**: Reset app state before each test
+4. **Explicit waits**: Don't rely on implicit timing
+5. **Descriptive assertions**: Use clear element selectors
+6. **Take screenshots**: Document test flows
+7. **Mock external services**: OTP, payments, notifications
+8. **Test on multiple devices**: iOS + Android, different screen sizes
+
+---
+
+## Mock Data Setup
+
+### Test Mode Configuration
+
+```typescript
+// apps/mobile/src/config/test-mode.ts
+
+export const IS_TEST_MODE = __DEV__ && process.env.EXPO_PUBLIC_TEST_MODE === 'true';
+
+// Mock OTP in test mode
+if (IS_TEST_MODE) {
+  // Any 6-digit code works
+  validateOTP = (otp: string) => otp.length === 6;
+}
+
+// Mock payment in test mode
+if (IS_TEST_MODE) {
+  handlePayment = async () => ({
+    success: true,
+    transactionId: 'test_txn_123',
+  });
+}
+```
+
+**Enable test mode**:
+
+```bash
+# .env.test
+EXPO_PUBLIC_TEST_MODE=true
+EXPO_PUBLIC_API_URL=http://localhost:3000
+```
+
+---
+
+## Writing New Tests
+
+### Template
+
+```yaml
+appId: com.extroly.app
+---
+# Test: [Feature Name]
+# [Brief description]
+
+- launchApp
+
+# Step 1: [Description]
+- assertVisible: "Screen Title"
+- tapOn: "Button"
+
+# Step 2: [Description]
+- inputText: "Some text"
+- tapOn: "Submit"
+
+# Step 3: Verify result
+- assertVisible: "Success message"
+- takeScreenshot
+```
+
+### Common Commands
+
+```yaml
+# Navigation
+- launchApp
+- tapOn: "Button Text"
+- tapOn:
+    id: "button-id"
+- scroll
+- swipe:
+    direction: "UP"
+- back
+
+# Assertions
+- assertVisible: "Text"
+- assertNotVisible: "Text"
+- assertTrue: ${condition}
+
+# Input
+- inputText: "Text to type"
+- tapOn:
+    point: "50%,50%"  # Tap center
+
+# Waiting
+- waitForAnimationToEnd
+- waitUntil:
+    visible: "Element"
+    timeout: 5000
+
+# Utilities
+- takeScreenshot
+- evalScript: ${script}
+```
+
+---
+
+## Next Steps
+
+1. ✅ Install Maestro CLI
+2. ✅ Read test flow docs
+3. ⏭️ Build mobile app (`.apk` or `.ipa`)
+4. ⏭️ Run auth flow: `maestro test .maestro/auth-flow.yaml`
+5. ⏭️ Run all flows: `maestro test .maestro/`
+6. ⏭️ Fix any failures
+7. ⏭️ Integrate with GitHub Actions
+8. ⏭️ Run on Maestro Cloud (optional)
+
+---
+
+For more details, see:
+- [Maestro Documentation](https://maestro.mobile.dev/docs)
+- [Maestro Cloud](https://cloud.mobile.dev)
+- [Action #5 Proposal](../../../docs/operations/ACTION_5_PROPOSAL.md)

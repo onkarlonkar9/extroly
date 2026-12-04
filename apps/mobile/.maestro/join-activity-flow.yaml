@@ -1,0 +1,56 @@
+appId: com.extroly.app
+---
+# Test: Join Activity Flow
+# Browse → View Detail → Join → Payment (if paid)
+
+- launchApp
+
+# Prerequisite: User logged in, activities exist
+
+# Step 1: Navigate to Explore
+- tapOn:
+    id: "explore-tab"
+- assertVisible: "Explore"
+
+# Step 2: Browse activities
+- assertVisible: "Activities near you"
+- scroll
+
+# Step 3: Tap on an activity card
+- tapOn:
+    text: "Hiking"  # Assumes at least one hiking activity exists
+- waitForAnimationToEnd
+
+# Step 4: Activity detail screen
+- assertVisible: "Activity Details"
+- assertVisible: "Host"
+- assertVisible: "When"
+- assertVisible: "Where"
+- assertVisible: "Who's joining"
+- scroll
+
+# Step 5: Join button
+- assertVisible: "Join Activity"
+- tapOn: "Join Activity"
+
+# Step 6a: If FREE activity
+- assertVisible: "You're in!"
+- assertVisible: "Successfully joined"
+- tapOn: "Chat with group"
+
+# Step 6b: If PAID activity (alternative path)
+# - assertVisible: "Payment Required"
+# - assertVisible: "₹299"
+# - tapOn: "Pay Now"
+# - assertVisible: "Razorpay"  # Payment gateway
+# - tapOn: "Pay with Test Card"  # Test mode
+# - assertVisible: "Payment Successful"
+# - tapOn: "Done"
+
+# Step 7: Verify joined status
+- assertVisible: "Joined"
+- assertVisible: "Chat"
+- assertVisible: "Leave Activity"
+
+# Success!
+- takeScreenshot

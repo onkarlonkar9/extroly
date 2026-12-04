@@ -119,8 +119,8 @@ export function IconButton({
             backgroundColor: palette.backgroundColor,
             borderColor: palette.borderColor,
             borderWidth: surface === 'primary' ? 0 : 1,
-            transform: pressed && !isDisabled ? [{ scale: 0.95 }] : undefined,
           },
+          pressed && !isDisabled && styles.pressed,
           size === 'floating' ? elevation.level2 : undefined,
           style,
         ];
@@ -148,5 +148,8 @@ const styles = StyleSheet.create({
   circle: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pressed: {
+    transform: [{ scale: 0.95 }],
   },
 });

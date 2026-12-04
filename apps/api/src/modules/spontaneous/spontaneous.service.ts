@@ -83,11 +83,11 @@ export class SpontaneousService {
 
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO spontaneous_availabilities (
-           user_id, neighborhood_id, status, mood_tag, duration_minutes, note, expires_at
+           user_id, neighborhood_id, status, mood_tag, duration_minutes, note, expires_at, lat, lng
          )
-         VALUES ($1, $2, 'ACTIVE', $3, $4::smallint, $5, NOW() + make_interval(mins => $4::int))
+         VALUES ($1, $2, 'ACTIVE', $3, $4::smallint, $5, NOW() + make_interval(mins => $4::int), $6, $7)
          RETURNING id`,
-        [userId, neighborhoodId, input.moodTag, input.durationMinutes, input.note ?? null],
+        [userId, neighborhoodId, input.moodTag, input.durationMinutes, input.note ?? null, input.lat ?? null, input.lng ?? null],
       );
       const id = inserted.rows[0]?.id;
       await client.query('COMMIT');

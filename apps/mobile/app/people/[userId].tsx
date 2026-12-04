@@ -23,7 +23,8 @@ import {
 } from '../../src/features/connections/hooks/useConnections';
 import { usePublicProfileQuery } from '../../src/features/profile/hooks/useProfileQueries';
 import { useCreateDirectConversationMutation } from '../../src/features/messaging/hooks/useConversations';
-import { useBlockUserMutation } from '../../src/features/safety/hooks/useSafetyMutations';
+import { useBlockUserMutation, useCreateSafetyReportMutation } from '../../src/features/safety/hooks/useSafetyMutations';
+import { ReportReasonBottomSheet, BlockUserDialog } from '../../src/features/safety/components';
 import { isApiClientError } from '../../src/shared/api/types';
 import { useNetworkStore } from '../../src/shared/store/networkStore';
 import { useToastStore } from '../../src/shared/store/toastStore';
@@ -58,10 +59,12 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
   const removeMutation = useRemoveConnectionMutation();
   const directMessageMutation = useCreateDirectConversationMutation();
   const blockMutation = useBlockUserMutation();
+  const createReportMutation = useCreateSafetyReportMutation();
   const [noteVisible, setNoteVisible] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const [removeConfirmVisible, setRemoveConfirmVisible] = useState(false);
-  const [safetyAction, setSafetyAction] = useState<'block' | 'report' | null>(null);
+  const [reportSheetVisible, setReportSheetVisible] = useState(false);
+  const [blockDialogVisible, setBlockDialogVisible] = useState(false);
 
   const profile = profileQuery.data;
   const sharedInterestIds = useMemo(() => new Set(profile?.sharedInterestIds ?? []), [profile]);
@@ -499,7 +502,7 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
             fullWidth
             onPress={() => {
               setMenuVisible(false);
-              setSafetyAction('block');
+              setBlockDialogVisible(true);
             }}
             testID="profile-block-action"
           />
@@ -509,7 +512,7 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
             fullWidth
             onPress={() => {
               setMenuVisible(false);
-              setSafetyAction('report');
+              setReportSheetVisible(true);
             }}
             testID="profile-report-action"
           />
@@ -528,54 +531,41 @@ export default function PublicMemberProfileScreen(): React.JSX.Element {
         testID="remove-connection-dialog"
       />
 
-      <ConfirmDialog
-        visible={safetyAction === 'block'}
-        title="Block user?"
-        message="This removes any connection, withdraws pending requests, hides this profile, and locks your direct chat."
-        confirmLabel="Block user"
-        cancelLabel="Cancel"
-        destructive
+      <BlockUserDialog
+        visible={blockDialogVisible}
+        targetUsername={profile.displayName}
+        onConfirm={() => void blockMutation.mutateAsync(profile.id).then(() => {
+          setBlockDialogVisible(false);
+          showToast({ message: `${profile.displayName} was blocked.` });
+          router.back();
+        }).catch(() => {
+          showToast({ message: 'We could not block this person. Please try again.' });
+        })}
+        onCancel={() => setBlockDialogVisible(false)}
         loading={blockMutation.isPending}
-        onCancel={() => setSafetyAction(null)}
-        onConfirm={() => {
-          void blockMutation
-            .mutateAsync(profile.id)
-            .then(() => {
-              setSafetyAction(null);
-              showToast({ message: `${profile.displayName} was blocked.` });
-              router.back();
-            })
-            .catch(() =>
-              showToast({ message: 'We couldn’t block this person. Please try again.' }),
-            );
-        }}
         testID="block-user-dialog"
       />
-      <ConfirmDialog
-        visible={safetyAction === 'report'}
-        title="Report user"
-        message="You can add details and choose whether to block this person before submitting."
-        confirmLabel="Continue to report"
-        cancelLabel="Cancel"
-        onCancel={() => setSafetyAction(null)}
-        onConfirm={() => {
-          setSafetyAction(null);
-          router.push({
-            pathname: '/safety/report',
-            params: {
-              targetType: 'USER',
-              targetId: profile.id,
-              targetLabel: profile.displayName,
-              reportedUserId: profile.id,
-            },
-          } as unknown as Href);
+      <ReportReasonBottomSheet
+        visible={reportSheetVisible}
+        onClose={() => setReportSheetVisible(false)}
+        targetLabel={`${profile.displayName}'s profile`}
+        onSubmit={async (reason, details) => {
+          await createReportMutation.mutateAsync({
+            targetType: 'USER',
+            targetId: profile.id,
+            reason,
+            details,
+            alsoBlockUser: false,
+            reportedUserId: profile.id,
+          });
+          showToast({ message: 'Report submitted. Our team will review this profile.' });
         }}
-        testID="report-user-dialog"
+        loading={createReportMutation.isPending}
+        testID="report-user-sheet"
       />
     </View>
   );
 }
-
 function Stat({ label, value }: { label: string; value: number }): React.JSX.Element {
   const { colors, fontsLoaded } = useTheme();
   return (

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
 import type { SpontaneousMoodTag } from '@extroly/contracts';
 import {
   useActivateSpontaneousMutation,
@@ -56,14 +57,36 @@ export default function SpontaneousModeScreen(): React.JSX.Element {
 
   const goLive = async () => {
     try {
+      // Get user's current location
+      let lat: number | undefined;
+      let lng: number | undefined;
+      
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const location = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+          lat = location.coords.latitude;
+          lng = location.coords.longitude;
+        }
+      } catch (locationError) {
+        // Location permission denied or unavailable - will fallback to neighborhood centroid
+        console.log('Location not available, using neighborhood fallback');
+      }
+
       await activateMutation.mutateAsync({
         moodTag: mood,
         durationMinutes,
         note: note.trim() || undefined,
+        lat,
+        lng,
       });
       showToast({ message: "You're live in I'm Free! Neighbors nearby can say hi." });
-    } catch {
-      showToast({ message: 'Could not turn on spontaneous availability right now.' });
+    } catch (error: any) {
+      const message = error?.response?.data?.message || error?.message || 'Could not turn on spontaneous availability right now.';
+      showToast({ message });
+      console.error('Spontaneous activation error:', error);
     }
   };
 
@@ -71,8 +94,10 @@ export default function SpontaneousModeScreen(): React.JSX.Element {
     try {
       await deactivateMutation.mutateAsync();
       showToast({ message: 'Spontaneous signal turned off.' });
-    } catch {
-      showToast({ message: 'Could not turn off availability.' });
+    } catch (error: any) {
+      const message = error?.response?.data?.message || error?.message || 'Could not turn off availability.';
+      showToast({ message });
+      console.error('Spontaneous deactivation error:', error);
     }
   };
 
@@ -80,8 +105,10 @@ export default function SpontaneousModeScreen(): React.JSX.Element {
     try {
       const result = await connectMutation.mutateAsync(availabilityId);
       router.push(`/chat/${result.conversationId}` as Href);
-    } catch {
-      showToast({ message: 'Could not start a chat right now.' });
+    } catch (error: any) {
+      const message = error?.response?.data?.message || error?.message || 'Could not start a chat right now.';
+      showToast({ message });
+      console.error('Spontaneous connect error:', error);
     }
   };
 
@@ -90,7 +117,13 @@ export default function SpontaneousModeScreen(): React.JSX.Element {
       <TopAppHeader
         variant="stickyBar"
         title="I'm Free Now"
-        onBackPress={() => router.back()}
+        onBackPress={() => {
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace('/(tabs)' as Href);
+          }
+        }}
       />
 
       <ScrollView

@@ -8,6 +8,8 @@ import type { AppConfig } from './config/env.config';
 import { loadLocalEnvFile } from './config/load-env-file';
 import { RedisService } from './infrastructure/redis/redis.service';
 import { RedisIoAdapter } from './modules/messaging/adapters/redis-io.adapter';
+import { initSentry, closeSentry } from './infrastructure/monitoring/sentry';
+import { PerformanceInterceptor } from './infrastructure/monitoring/performance.interceptor';
 
 async function bootstrap(): Promise<void> {
   loadLocalEnvFile();
@@ -16,6 +18,13 @@ async function bootstrap(): Promise<void> {
     AppModule.forRoot({ env: process.env }),
     { bufferLogs: true },
   );
+
+  // Initialize Sentry BEFORE other middleware (to catch all errors)
+  initSentry(app);
+
+  // Apply performance monitoring to all routes
+  app.useGlobalInterceptors(new PerformanceInterceptor());
+
   configureApp(app);
 
   const socketAdapter = new RedisIoAdapter(
@@ -29,6 +38,19 @@ async function bootstrap(): Promise<void> {
   const config = app.get<AppConfig>(APP_CONFIG);
   await app.listen(config.PORT);
 }
+
+// Graceful shutdown
+process.on('SIGTERM', async () => {
+  console.log('[extroly-api] SIGTERM received, shutting down gracefully...');
+  await closeSentry();
+  process.exit(0);
+});
+
+process.on('SIGINT', async () => {
+  console.log('[extroly-api] SIGINT received, shutting down gracefully...');
+  await closeSentry();
+  process.exit(0);
+});
 
 bootstrap().catch((error: unknown) => {
   // The logger may not exist yet (for example on invalid env), so write directly to stderr.

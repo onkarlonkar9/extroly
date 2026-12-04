@@ -158,8 +158,8 @@ export function Button({
                   : spacing.gutterXl,
             paddingVertical: isLeadingAnchor ? 6 : spacing.gutterSm,
             width: fullWidth ? '100%' : undefined,
-            transform: pressed && !isDisabled ? [{ scale: 0.985 }] : undefined,
           },
+          pressed && !isDisabled && styles.pressed,
           isLeadingAnchor && styles.leadingAnchorContainer,
           style,
         ];
@@ -219,6 +219,9 @@ const styles = StyleSheet.create({
   base: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pressed: {
+    transform: [{ scale: 0.985 }],
   },
   contentRow: {
     flexDirection: 'row',

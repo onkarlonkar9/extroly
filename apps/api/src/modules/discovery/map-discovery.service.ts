@@ -211,6 +211,76 @@ export class MapDiscoveryService {
     };
   }
 
+  async searchSpontaneous(viewerId: string, rawQuery: unknown) {
+    const query = parseMapBoundsDto(rawQuery);
+    const result = await this.database.pool.query<{
+      id: string;
+      userId: string;
+      displayName: string;
+      avatarUrl: string | null;
+      neighborhoodId: string;
+      neighborhoodName: string;
+      lat: number | string;
+      lng: number | string;
+      status: string;
+      moodTag: string;
+      durationMinutes: number;
+      note: string | null;
+      expiresAt: Date | string;
+    }>(
+      `SELECT s.id,
+              s.user_id AS "userId",
+              p.display_name AS "displayName",
+              ma.public_url AS "avatarUrl",
+              s.neighborhood_id AS "neighborhoodId",
+              n.name AS "neighborhoodName",
+              COALESCE(s.lat, n.centroid_lat) AS "lat",
+              COALESCE(s.lng, n.centroid_lng) AS "lng",
+              s.status,
+              s.mood_tag AS "moodTag",
+              s.duration_minutes AS "durationMinutes",
+              s.note,
+              s.expires_at AS "expiresAt"
+       FROM spontaneous_availabilities s
+       INNER JOIN users u ON u.id = s.user_id
+       INNER JOIN user_profiles p ON p.user_id = s.user_id
+       INNER JOIN neighborhoods n ON n.id = s.neighborhood_id
+       LEFT JOIN media_assets ma ON ma.id = p.avatar_asset_id AND ma.status = 'ACTIVE'
+       WHERE s.status = 'ACTIVE'
+         AND s.expires_at > NOW()
+         AND u.status = 'ACTIVE'
+         AND s.user_id != $1
+         AND COALESCE(s.lat, n.centroid_lat) BETWEEN $2 AND $3
+         AND COALESCE(s.lng, n.centroid_lng) BETWEEN $4 AND $5
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_id = $1 AND b.blocked_id = s.user_id)
+              OR (b.blocker_id = s.user_id AND b.blocked_id = $1)
+         )
+       ORDER BY s.created_at DESC
+       LIMIT 50`,
+      [viewerId, query.south, query.north, query.west, query.east],
+    );
+
+    return {
+      items: result.rows.map((row) => ({
+        id: row.id,
+        userId: row.userId,
+        displayName: row.displayName,
+        avatarUrl: row.avatarUrl,
+        neighborhoodId: row.neighborhoodId,
+        neighborhoodName: row.neighborhoodName,
+        lat: Number(row.lat),
+        lng: Number(row.lng),
+        status: row.status,
+        moodTag: row.moodTag,
+        durationMinutes: Number(row.durationMinutes),
+        note: row.note,
+        expiresAt: row.expiresAt instanceof Date ? row.expiresAt.toISOString() : new Date(row.expiresAt).toISOString(),
+      })),
+    };
+  }
+
   async preview(viewerId: string, activityId: string, query: MapPreviewQuery) {
     const location: ActivityLocationQuery = {
       ...(query.lat !== undefined && query.lng !== undefined

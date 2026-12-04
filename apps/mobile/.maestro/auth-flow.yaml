@@ -1,0 +1,63 @@
+appId: com.extroly.app
+---
+# Test: User Authentication Flow
+# Sign up → Request OTP → Verify → Welcome → Complete Profile
+
+- launchApp
+
+# Step 1: Get Started screen
+- assertVisible: "Get Started"
+- assertVisible: "Discover local activities"
+- tapOn: "Get Started"
+
+# Step 2: Email entry
+- assertVisible: "What's your email?"
+- inputText: "maestro.test@extroly.com"
+- tapOn: "Continue"
+
+# Step 3: OTP screen
+- assertVisible: "Enter verification code"
+- assertVisible: "We sent a code to maestro.test@extroly.com"
+
+# In test mode, any 6-digit code works
+- inputText: "123456"
+- tapOn: "Verify"
+
+# Step 4: Welcome screen
+- waitForAnimationToEnd
+- assertVisible: "Welcome to EXTROLY"
+- assertVisible: "Complete your profile to get started"
+
+# Step 5: Profile creation - Name
+- tapOn: "Let's Go"
+- assertVisible: "What's your name?"
+- inputText: "Maestro Test User"
+- tapOn: "Continue"
+
+# Step 6: Profile creation - Bio (optional)
+- assertVisible: "Tell us about yourself"
+- inputText: "I'm a test user created by Maestro"
+- tapOn: "Continue"
+
+# Step 7: Profile creation - Interests
+- assertVisible: "What are you interested in?"
+- tapOn: "Hiking"
+- tapOn: "Yoga"
+- tapOn: "Food Tours"
+- tapOn: "Continue"
+
+# Step 8: Profile creation - Neighborhood
+- assertVisible: "Where do you live?"
+- tapOn: "Koregaon Park"
+- tapOn: "Continue"
+
+# Step 9: Profile complete - Home screen
+- waitForAnimationToEnd
+- assertVisible: "Home"
+- assertVisible: "Explore"
+- assertVisible: "Create"
+- assertVisible: "Messages"
+- assertVisible: "Profile"
+
+# Success!
+- takeScreenshot

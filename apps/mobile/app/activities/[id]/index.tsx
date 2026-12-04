@@ -21,6 +21,8 @@ import {
 } from '../../../src/features/activities/hooks/useActivityDetail';
 import { useOwnProfileQuery } from '../../../src/features/profile/hooks/useProfileQueries';
 import { useCreateDirectConversationMutation } from '../../../src/features/messaging/hooks/useConversations';
+import { useCreateSafetyReportMutation } from '../../../src/features/safety/hooks/useSafetyMutations';
+import { ReportReasonBottomSheet } from '../../../src/features/safety/components';
 import {
   Avatar,
   AvatarStack,
@@ -127,6 +129,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   const leaveMutation = useLeaveActivityMutation(activity.id);
   const feedbackMutation = useSubmitActivityFeedbackMutation(activity.id);
   const savedMutation = useToggleSaveMutation();
+  const createReportMutation = useCreateSafetyReportMutation();
   const showToast = useToastStore((state) => state.showToast);
   const savedActivity = useMemo<ActivitySummary>(
     () => ({
@@ -142,6 +145,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   const [safetyVisible, setSafetyVisible] = useState(false);
   const [requestVisible, setRequestVisible] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [reportSheetVisible, setReportSheetVisible] = useState(false);
   const [infoSheet, setInfoSheet] = useState<InfoSheet>(null);
   const [fullRaceVisible, setFullRaceVisible] = useState(false);
   const [joinSuccessVisible, setJoinSuccessVisible] = useState(false);
@@ -254,6 +258,21 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
     } catch {
       showToast({ message: 'Sharing is unavailable right now.' });
     }
+  };
+
+  const handleSubmitReport = async (
+    reason: Parameters<typeof createReportMutation.mutateAsync>[0]['reason'],
+    details?: string,
+  ): Promise<void> => {
+    const result = await createReportMutation.mutateAsync({
+      targetType: 'ACTIVITY',
+      targetId: activity.id,
+      reason,
+      details,
+      alsoBlockUser: false,
+      reportedUserId: activity.host.id,
+    });
+    showToast({ message: 'Report submitted. Our team will review this activity.' });
   };
 
   const submitFeedback = async (): Promise<void> => {
@@ -818,16 +837,9 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
           fullWidth
           onPress={() => {
             setMenuVisible(false);
-            router.push({
-              pathname: '/safety/report',
-              params: {
-                targetType: 'ACTIVITY',
-                targetId: activity.id,
-                targetLabel: activity.title,
-                reportedUserId: activity.host.id,
-              },
-            } as unknown as Href);
+            setReportSheetVisible(true);
           }}
+          testID="activity-report-button"
         />
         <Button
           label="Meet safely guide"
@@ -1010,6 +1022,14 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
         loading={withdrawMutation.isPending}
         onCancel={() => setWithdrawVisible(false)}
         onConfirm={() => void confirmWithdraw()}
+      />
+      <ReportReasonBottomSheet
+        visible={reportSheetVisible}
+        onClose={() => setReportSheetVisible(false)}
+        targetLabel={activity.title}
+        onSubmit={handleSubmitReport}
+        loading={createReportMutation.isPending}
+        testID="activity-report-sheet"
       />
     </View>
   );

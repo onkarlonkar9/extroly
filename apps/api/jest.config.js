@@ -16,4 +16,27 @@ module.exports = {
   transform: {
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }],
   },
+  
+  // Coverage configuration
+  collectCoverageFrom: [
+    'src/**/*.ts',
+    '!src/**/*.spec.ts',
+    '!src/**/*.e2e-spec.ts',
+    '!src/**/*.int-spec.ts',
+    '!src/main.ts',
+    '!src/**/*.module.ts',
+    '!src/infrastructure/database/migrations/**',
+    '!src/infrastructure/database/seeds/**',
+    '!src/**/*.cli.ts',
+  ],
+  coverageDirectory: '<rootDir>/coverage',
+  coverageReporters: ['html', 'text', 'lcov', 'json-summary'],
+  coverageThreshold: {
+    global: {
+      branches: 70,
+      functions: 75,
+      lines: 80,
+      statements: 80,
+    },
+  },
 };

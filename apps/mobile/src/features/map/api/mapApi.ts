@@ -40,6 +40,22 @@ export type MapDiscoveryResult =
   | { mode: 'PINS'; totalInBounds: number; items: MapPin[] }
   | { mode: 'CLUSTERS'; totalInBounds: number; items: MapServerCluster[] };
 
+export interface MapSpontaneousUser {
+  id: string;
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  neighborhoodId: string;
+  neighborhoodName: string;
+  lat: number;
+  lng: number;
+  status: string;
+  moodTag: string;
+  durationMinutes: number;
+  note: string | null;
+  expiresAt: string;
+}
+
 export interface MapPreview {
   id: string;
   title: string;
@@ -84,6 +100,11 @@ export const mapApi = {
         matchInterests: filters.matchInterests,
         joinRule: 'all',
       },
+      signal,
+    }),
+  searchSpontaneous: (viewport: MapViewport, signal?: AbortSignal) =>
+    apiClient.get<{ items: MapSpontaneousUser[] }>('/discovery/map/spontaneous', {
+      query: { ...viewport } as Record<string, number>,
       signal,
     }),
   preview: (activityId: string, signal?: AbortSignal) =>

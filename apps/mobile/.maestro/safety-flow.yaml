@@ -1,0 +1,102 @@
+appId: com.extroly.app
+---
+# Test: Safety Features Flow
+# Safety Center → Meet Safely Guide → Block User → Report User
+
+- launchApp
+
+# Prerequisite: User logged in
+
+# Step 1: Navigate to Profile
+- tapOn:
+    id: "profile-tab"
+- assertVisible: "Profile"
+
+# Step 2: Open Settings
+- tapOn:
+    id: "settings-button"
+- assertVisible: "Settings"
+
+# Step 3: Navigate to Safety Center
+- tapOn: "Safety Center"
+- assertVisible: "Safety Center"
+- assertVisible: "Meet Safely"
+- assertVisible: "Emergency Helplines"
+- assertVisible: "Blocked Users"
+- assertVisible: "Community Guidelines"
+
+# Step 4: View Meet Safely Guide
+- tapOn: "Meet Safely"
+- assertVisible: "Meet Safely Guide"
+- assertVisible: "Before the Meetup"
+- assertVisible: "During the Activity"
+- assertVisible: "After the Activity"
+- scroll
+- assertVisible: "Tell a friend where you're going"
+- assertVisible: "Meet in a public place"
+- assertVisible: "Trust your instincts"
+- tapOn: "Back"
+
+# Step 5: View Emergency Helplines
+- tapOn: "Emergency Helplines"
+- assertVisible: "Emergency Contacts"
+- assertVisible: "112"  # National Emergency
+- assertVisible: "100"  # Police
+- assertVisible: "1091" # Women's Helpline
+- assertVisible: "108"  # Ambulance
+- tapOn: "Back"
+
+# Step 6: View Blocked Users
+- tapOn: "Blocked Users"
+- assertVisible: "Blocked Users"
+# If no blocked users:
+- assertVisible: "No blocked users"
+- tapOn: "Back"
+
+# Step 7: Block a user (from activity detail)
+- tapOn: "Back"  # Exit Safety Center
+- tapOn: "Back"  # Exit Settings
+- tapOn:
+    id: "explore-tab"
+- tapOn:
+    text: "Hiking"  # Tap any activity
+- waitForAnimationToEnd
+
+# Step 8: Open safety menu (3-dot menu)
+- tapOn:
+    id: "activity-menu"
+- assertVisible: "Report Activity"
+- assertVisible: "Block Host"
+- tapOn: "Block Host"
+
+# Step 9: Confirm block
+- assertVisible: "Block this user?"
+- assertVisible: "They won't be able to see your activities or message you"
+- tapOn: "Block"
+
+# Step 10: Verify blocked
+- assertVisible: "User blocked"
+- tapOn: "OK"
+
+# Step 11: Report activity
+- tapOn:
+    id: "activity-menu"
+- tapOn: "Report Activity"
+
+# Step 12: Select report reason
+- assertVisible: "Why are you reporting this?"
+- tapOn: "Inappropriate content"
+- tapOn: "Continue"
+
+# Step 13: Add details (optional)
+- assertVisible: "Tell us more"
+- inputText: "This activity contains misleading information."
+- tapOn: "Submit Report"
+
+# Step 14: Report submitted
+- assertVisible: "Report submitted"
+- assertVisible: "Thanks for helping keep EXTROLY safe"
+- tapOn: "Done"
+
+# Success!
+- takeScreenshot

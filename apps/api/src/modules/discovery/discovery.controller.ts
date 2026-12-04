@@ -39,6 +39,11 @@ export class DiscoveryController {
     return this.map.search(viewer.id, query);
   }
 
+  @Get('map/spontaneous')
+  getMapSpontaneous(@CurrentUser() viewer: AuthenticatedUser, @Query() query: unknown) {
+    return this.map.searchSpontaneous(viewer.id, query);
+  }
+
   @Get('map/:activityId/preview')
   getMapPreview(
     @CurrentUser() viewer: AuthenticatedUser,
