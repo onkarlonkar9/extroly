@@ -1,4 +1,4 @@
-name: API - Deploy to Railway
+name: API - Deploy to Render
 
 on:
   push:
@@ -79,7 +79,7 @@ jobs:
           retention-days: 1
 
   deploy:
-    name: Deploy to Railway
+    name: Deploy to Render
     runs-on: ubuntu-latest
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -88,20 +88,49 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install Railway CLI
-        run: npm install -g @railway/cli
+      - name: Trigger Render Deploy
+        run: |
+          response=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}")
+          if [ "$response" != "200" ] && [ "$response" != "201" ]; then
+            echo "Deploy hook failed with status $response"
+            exit 1
+          fi
+          echo "Deploy triggered successfully"
 
-      - name: Deploy to Railway
-        run: railway up --service extroly-api
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-
-      - name: Run database migrations
-        run: railway run npm run db:migrate --workspace=@extroly/api
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      - name: Wait for deployment
+        run: |
+          echo "Waiting 60 seconds for deployment to complete..."
+          sleep 60
 
       - name: Health check
         run: |
-          sleep 30
-          curl -f https://${{ secrets.RAILWAY_DOMAIN }}/api/v1/health || exit 1
+          max_retries=10
+          retry_count=0
+          
+          while [ $retry_count -lt $max_retries ]; do
+            echo "Health check attempt $((retry_count + 1))/$max_retries"
+            
+            if curl -f -s "${{ secrets.RENDER_API_URL }}/api/v1/health"; then
+              echo "✓ API is healthy"
+              exit 0
+            fi
+            
+            retry_count=$((retry_count + 1))
+            if [ $retry_count -lt $max_retries ]; then
+              echo "Waiting 10 seconds before retry..."
+              sleep 10
+            fi
+          done
+          
+          echo "✗ Health check failed after $max_retries attempts"
+          exit 1
+
+      - name: Notify deployment status
+        if: always()
+        run: |
+          if [ "${{ job.status }}" == "success" ]; then
+            echo "🚀 Deployment successful!"
+            echo "API URL: ${{ secrets.RENDER_API_URL }}"
+          else
+            echo "❌ Deployment failed"
+          fi
