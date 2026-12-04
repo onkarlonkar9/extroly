@@ -5,7 +5,7 @@
     "buildCommand": "npm install && npm run build --workspace=@extroly/api"
   },
   "deploy": {
-    "startCommand": "node apps/api/dist/main.js",
+    "startCommand": "node --no-warnings=ExperimentalWarning --experimental-specifier-resolution=node apps/api/dist/main.js",
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 10
   }

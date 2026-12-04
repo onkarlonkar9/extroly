@@ -11,4 +11,4 @@ cmds = [
 ]
 
 [start]
-cmd = "node apps/api/dist/main.js"
+cmd = "node --no-warnings=ExperimentalWarning --experimental-specifier-resolution=node apps/api/dist/main.js"
