@@ -2,10 +2,10 @@
   "$schema": "https://railway.app/railway.schema.json",
   "build": {
     "builder": "NIXPACKS",
-    "buildCommand": "npm install && npm run build --workspace=@extroly/api"
+    "buildCommand": "npm install"
   },
   "deploy": {
-    "startCommand": "node --no-warnings=ExperimentalWarning --experimental-specifier-resolution=node apps/api/dist/main.js",
+    "startCommand": "node --loader ts-node/esm apps/api/src/main.ts",
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 10
   }

@@ -13,7 +13,7 @@
   },
   "scripts": {
     "build": "npm run build --workspace=@extroly/contracts && npm run build --workspace=@extroly/api",
-    "start": "node --no-warnings=ExperimentalWarning --experimental-specifier-resolution=node apps/api/dist/main.js",
+    "start": "node --loader ts-node/esm apps/api/src/main.ts",
     "typecheck": "npm run --workspaces --if-present typecheck",
     "lint": "eslint . && npm run --workspaces --if-present lint",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md}\"",

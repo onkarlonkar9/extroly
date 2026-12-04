@@ -1,1 +1,1 @@
-web: node --no-warnings=ExperimentalWarning --experimental-specifier-resolution=node apps/api/dist/main.js
+web: node --loader ts-node/esm apps/api/src/main.ts
