@@ -1,1 +1,1 @@
-web: node --loader ts-node/esm apps/api/src/main.ts
+web: node apps/api/dist/main.js

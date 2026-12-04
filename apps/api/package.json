@@ -7,9 +7,8 @@
   "main": "dist/main.js",
   "scripts": {
     "build:contracts": "npm run build --workspace=@extroly/contracts",
-    "build": "npm run build:contracts && tsc -p tsconfig.build.json",
-    "start": "node --loader ts-node/esm src/main.ts",
-    "start:prod": "node dist/main.js",
+    "build": "npm run build:contracts && tsc -p tsconfig.build.json && node ../../scripts/fix-esm-imports.mjs",
+    "start": "node dist/main.js",
     "db:migrate": "npm run build && node dist/infrastructure/database/migrate.cli.js",
     "db:seed": "npm run build && node dist/infrastructure/database/seeds/run-seed.js",
     "typecheck": "npm run build:contracts && tsc -p tsconfig.json --noEmit",

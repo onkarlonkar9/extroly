@@ -7,6 +7,39 @@ import { existsSync } from 'fs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const distPath = join(__dirname, '../apps/api/dist');
 
+// Step 1: Add __dirname/__filename polyfill to all files
+const dirnamePolyfill = `
+import { fileURLToPath as __fileURLToPath } from 'url';
+import { dirname as __getDirname } from 'path';
+const __filename = __fileURLToPath(import.meta.url);
+const __dirname = __getDirname(__filename);
+`;
+
+async function addDirnamePolyfill(filePath) {
+  const content = await readFile(filePath, 'utf8');
+  
+  // Skip if already has polyfill
+  if (content.includes('__fileURLToPath')) return;
+  
+  // Skip if doesn't use __dirname or __filename
+  if (!content.includes('__dirname') && !content.includes('__filename')) return;
+  
+  // Add polyfill at the top after imports
+  const lines = content.split('\n');
+  let insertIndex = 0;
+  
+  // Find the last import statement
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('import ')) {
+      insertIndex = i + 1;
+    }
+  }
+  
+  lines.splice(insertIndex, 0, dirnamePolyfill);
+  await writeFile(filePath, lines.join('\n'));
+}
+
+// Step 2: Fix import paths
 async function fixFile(filePath) {
   const content = await readFile(filePath, 'utf8');
   const fileDir = dirname(filePath);
@@ -42,10 +75,11 @@ async function walkDir(dir) {
     if (file.isDirectory()) {
       await walkDir(path);
     } else if (file.name.endsWith('.js')) {
+      await addDirnamePolyfill(path);
       await fixFile(path);
     }
   }
 }
 
 await walkDir(distPath);
-console.log('ESM imports fixed!');
+console.log('ESM imports fixed and __dirname polyfills added!');
