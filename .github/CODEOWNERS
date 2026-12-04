@@ -1,0 +1,24 @@
+# EXTROLY Code Owners
+# These owners will be automatically requested for review when PRs modify these paths
+
+# Default owner for everything
+* @onkarlonkar9
+
+# Backend API
+/apps/api/ @onkarlonkar9
+/packages/contracts/ @onkarlonkar9
+
+# Mobile App
+/apps/mobile/ @onkarlonkar9
+
+# Infrastructure & CI/CD
+/.github/ @onkarlonkar9
+/railway.json @onkarlonkar9
+/nixpacks.toml @onkarlonkar9
+/Procfile @onkarlonkar9
+
+# Database migrations (require extra review)
+/apps/api/migrations/ @onkarlonkar9
+
+# Documentation
+*.md @onkarlonkar9

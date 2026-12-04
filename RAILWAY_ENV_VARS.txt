@@ -1,0 +1,41 @@
+# EXTROLY Railway Environment Variables
+# Copy these into Railway dashboard → Your Service → Variables
+
+# ✅ Already set by Railway Redis plugin:
+# REDIS_URL=redis://default:XYfEpAOlILfFiHzyDKKyWvYBgGsJCZHd@...
+# REDISHOST, REDISPORT, REDISUSER, REDIS_PASSWORD
+
+# ==== Required Environment Variables ====
+
+NODE_ENV=production
+PORT=3000
+DEFAULT_LAUNCH_CITY=pune
+LOG_LEVEL=info
+
+# Your Neon Postgres Database
+DATABASE_URL=postgresql://neondb_owner:npg_dQWbTXB8I6Ak@ep-dawn-field-bdy6kdya-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require
+
+# JWT Secrets (GENERATE NEW ONES FOR PRODUCTION!)
+# Use: openssl rand -base64 32
+JWT_ACCESS_SECRET=REPLACE_WITH_32_CHAR_RANDOM_STRING_HERE
+JWT_ACCESS_TTL_SEC=900
+JWT_REFRESH_SECRET=REPLACE_WITH_DIFFERENT_32_CHAR_STRING_HERE
+JWT_REFRESH_TTL_DAYS=30
+
+# Email via Resend
+EMAIL_PROVIDER=resend
+EMAIL_FROM=auth@yourdomain.com
+EMAIL_API_KEY=re_YOUR_RESEND_API_KEY_HERE
+
+# Cloudflare R2 Storage
+R2_ACCOUNT_ID=your_cloudflare_account_id
+R2_BUCKET_NAME=extroly-prod-media
+R2_ACCESS_KEY_ID=your_r2_access_key_id
+R2_SECRET_ACCESS_KEY=your_r2_secret_access_key
+R2_PUBLIC_BASE_URL=https://your-bucket.r2.dev
+
+# Optional: Expo Push Notifications
+EXPO_ACCESS_TOKEN=
+
+# Optional: Sentry Error Tracking
+SENTRY_DSN=
