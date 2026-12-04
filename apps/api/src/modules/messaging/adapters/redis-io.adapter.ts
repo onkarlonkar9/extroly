@@ -21,8 +21,16 @@ export class RedisIoAdapter extends IoAdapter {
     private readonly config: AppConfig,
   ) {
     super(app);
-    this.pubClient = redis.duplicate({ connectionName: 'extroly-socket-pub' });
-    this.subClient = redis.duplicate({ connectionName: 'extroly-socket-sub' });
+    // Create duplicated clients with enableOfflineQueue: true for Socket.IO adapter
+    // The adapter needs to queue commands until Redis is ready
+    this.pubClient = redis.duplicate({ 
+      connectionName: 'extroly-socket-pub',
+      enableOfflineQueue: true,
+    });
+    this.subClient = redis.duplicate({ 
+      connectionName: 'extroly-socket-sub',
+      enableOfflineQueue: true,
+    });
     this.pubClient.on('error', (error) =>
       this.adapterLogger.warn({ err: error }, 'Socket.IO Redis publisher connection error'),
     );
@@ -32,9 +40,7 @@ export class RedisIoAdapter extends IoAdapter {
   }
 
   async connectToRedis(): Promise<void> {
-    this.adapterConstructor = createAdapter(this.pubClient, this.subClient, {
-      key: 'extroly:realtime',
-    });
+    // Wait for Redis clients to be ready before creating adapter
     await Promise.all([
       this.waitUntilReady(this.pubClient),
       this.waitUntilReady(this.subClient),
@@ -42,6 +48,11 @@ export class RedisIoAdapter extends IoAdapter {
       // Keep the REST API available while Redis reconnects. Socket handshakes still fail
       // closed if presence/revocation checks cannot safely initialize.
       this.adapterLogger.warn({ err: error }, 'Socket.IO Redis adapter is waiting for Redis');
+    });
+
+    // Now create the adapter after clients are ready
+    this.adapterConstructor = createAdapter(this.pubClient, this.subClient, {
+      key: 'extroly:realtime',
     });
   }
 
