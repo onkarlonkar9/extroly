@@ -2,7 +2,6 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import {
   ActivityIndicator,
   FlatList,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -43,11 +42,8 @@ import { useExploreSearch } from '../../src/features/explore/hooks/useExploreSea
 import { useToggleSaveMutation } from '../../src/features/discovery/hooks/useToggleSaveMutation';
 import { selectIsOffline, useNetworkStore } from '../../src/shared/store/networkStore';
 
-// Import map view only on native platforms
-const ExploreMapView = Platform.select({
-  native: () => require('../../src/features/map/components/ExploreMapView.native').default,
-  default: () => null,
-})();
+// Import map view - Metro will auto-select .native or .web based on platform
+import ExploreMapView from '../../src/features/map/components/ExploreMapView';
 
 const CATEGORY_QUICK_FILTERS = [
   { slug: 'wellness', label: 'Wellness' },
@@ -271,11 +267,6 @@ export default function ExploreTabScreen(): React.JSX.Element {
     filterState.setFilter('categorySlug', filters.categorySlug === slug ? undefined : slug);
   const selectViewMode = useCallback(
     (mode: ExploreViewMode) => {
-      // Map only works on native (not web)
-      if (mode === 'map' && !ExploreMapView) {
-        // Show dialog on web
-        return;
-      }
       filterState.setViewMode(mode);
     },
     [filterState],
@@ -709,27 +700,14 @@ export default function ExploreTabScreen(): React.JSX.Element {
         style={[styles.list, filterState.viewMode === 'map' && styles.hiddenList]}
       />
 
-      {/* Map View - Native only */}
-      {filterState.viewMode === 'map' && ExploreMapView && (
+      {/* Map View - Metro auto-selects .native.tsx or .web.tsx */}
+      {filterState.viewMode === 'map' && (
         <View style={styles.mapViewport}>
           <ExploreMapView
             filters={filters}
             isActive={true}
             onSwitchToList={() => filterState.setViewMode('list')}
           />
-        </View>
-      )}
-      
-      {/* Map unavailable on web */}
-      {filterState.viewMode === 'map' && !ExploreMapView && (
-        <View style={[styles.mapViewport, { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', padding: 24 }]}>
-          <Text style={[getTextStyle('headline-sm', fontsLoaded), { color: colors.onSurface, marginBottom: 12 }]}>
-            Map Not Available
-          </Text>
-          <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant, textAlign: 'center', marginBottom: 24 }]}>
-            The interactive map is only available on mobile devices. Use the mobile app to explore activities on the map.
-          </Text>
-          <Button label="Back to List" onPress={() => filterState.setViewMode('list')} />
         </View>
       )}
 
