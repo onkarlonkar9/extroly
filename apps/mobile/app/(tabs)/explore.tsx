@@ -42,6 +42,9 @@ import { useExploreSearch } from '../../src/features/explore/hooks/useExploreSea
 import { useToggleSaveMutation } from '../../src/features/discovery/hooks/useToggleSaveMutation';
 import { selectIsOffline, useNetworkStore } from '../../src/shared/store/networkStore';
 
+// Import map view
+import ExploreMapView from '../../src/features/map/components/ExploreMapView.native';
+
 const CATEGORY_QUICK_FILTERS = [
   { slug: 'wellness', label: 'Wellness' },
   { slug: 'cafes', label: 'Cafes' },
@@ -122,7 +125,6 @@ export default function ExploreTabScreen(): React.JSX.Element {
   const [searchText, setSearchText] = useState(filterState.q);
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
   const [sortSheetVisible, setSortSheetVisible] = useState(false);
-  const [mapUnavailableVisible, setMapUnavailableVisible] = useState(false);
 
   const categoryParam = getFirstParam(params.categorySlug);
   const radiusParam = getFirstParam(params.radiusKm);
@@ -265,12 +267,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
     filterState.setFilter('categorySlug', filters.categorySlug === slug ? undefined : slug);
   const selectViewMode = useCallback(
     (mode: ExploreViewMode) => {
-      if (mode === 'map') {
-        // Map requires Development Build with Mapbox native modules
-        setMapUnavailableVisible(true);
-      } else {
-        filterState.setViewMode(mode);
-      }
+      filterState.setViewMode(mode);
     },
     [filterState],
   );
@@ -703,17 +700,16 @@ export default function ExploreTabScreen(): React.JSX.Element {
         style={[styles.list, filterState.viewMode === 'map' && styles.hiddenList]}
       />
 
-      {/* Map temporarily disabled in Expo Go - requires Development Build */}
-
-      <ConfirmDialog
-        visible={mapUnavailableVisible}
-        title="Map requires custom build"
-        message="The interactive Pune map with real GPS locations requires a Development Build with Mapbox native modules. Currently testing in Expo Go."
-        confirmLabel="Got it"
-        onConfirm={() => setMapUnavailableVisible(false)}
-        onCancel={() => setMapUnavailableVisible(false)}
-        testID="map-unavailable-dialog"
-      />
+      {/* Map View */}
+      {filterState.viewMode === 'map' && (
+        <View style={styles.mapViewport}>
+          <ExploreMapView
+            filters={filters}
+            isActive={true}
+            onSwitchToList={() => filterState.setViewMode('list')}
+          />
+        </View>
+      )}
 
       <FilterBottomSheet
         visible={filterSheetVisible}

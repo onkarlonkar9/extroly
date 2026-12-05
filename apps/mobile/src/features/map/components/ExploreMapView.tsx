@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
+import { StyleSheet, Text, View, Platform } from 'react-native';
 import { getTextStyle, useTheme } from '../../../shared/theme';
 import { Button } from '../../../shared/components';
 import type { ExploreFilterValues } from '../../../shared/models/explore';
@@ -11,8 +11,8 @@ export interface ExploreMapViewProps {
 }
 
 // Mapbox native module requires a Development Build with expo-dev-client
-// In Expo Go, show a helpful message instead
-export default function ExploreMapView({
+// In Expo Go or if Mapbox not configured, show a helpful message
+export default function ExploreMapViewFallback({
   onSwitchToList,
 }: ExploreMapViewProps): React.JSX.Element {
   const { colors, fontsLoaded } = useTheme();
