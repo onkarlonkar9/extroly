@@ -181,12 +181,27 @@ export default function ExploreMapView({
   const clusters = result?.mode === 'CLUSTERS' ? result.items : [];
   const spontaneousUsers = spontaneousQuery.data?.items || [];
   
-  // Initial map position
+  // Initial map position with safety checks
   const neighborhood = profile.data?.neighborhood;
-  const initialCenter: [number, number] =
-    mapCamera?.center ??
-    (neighborhood ? [neighborhood.centroidLng, neighborhood.centroidLat] : PUNE_MAP_CENTER);
-  const initialZoom = mapCamera?.zoom ?? 13.5;
+  const initialCenter: [number, number] = useMemo(() => {
+    // Try mapCamera first
+    if (mapCamera?.center && Array.isArray(mapCamera.center) && 
+        typeof mapCamera.center[0] === 'number' && typeof mapCamera.center[1] === 'number') {
+      return mapCamera.center as [number, number];
+    }
+    // Try neighborhood
+    if (neighborhood && 
+        typeof neighborhood.centroidLng === 'number' && 
+        typeof neighborhood.centroidLat === 'number') {
+      return [neighborhood.centroidLng, neighborhood.centroidLat];
+    }
+    // Fallback to Pune center
+    return PUNE_MAP_CENTER;
+  }, [mapCamera?.center, neighborhood]);
+  
+  const initialZoom = (typeof mapCamera?.zoom === 'number' && mapCamera.zoom > 0) 
+    ? mapCamera.zoom 
+    : 13.5;
   
   // Focus handling
   useFocusEffect(
