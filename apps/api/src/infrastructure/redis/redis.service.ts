@@ -24,15 +24,39 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   readonly client: Redis;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
-    this.client = new Redis(config.REDIS_URL, {
-      keyPrefix: redisKeyPrefix(config.NODE_ENV),
-      connectionName: 'extroly-api',
-      enableOfflineQueue: false,
-      maxRetriesPerRequest: 1,
-      connectTimeout: 2_000,
-      commandTimeout: 1_000,
-      retryStrategy: (attempt) => Math.min(attempt * 200, 2_000),
-    });
+    // Parse Upstash Redis URL if it's an HTTPS URL
+    const redisUrl = config.REDIS_URL;
+    const isUpstash = redisUrl.startsWith('https://');
+    
+    if (isUpstash) {
+      // Upstash Redis - use REST API compatible mode
+      // Extract host from URL
+      const url = new URL(redisUrl);
+      this.client = new Redis({
+        host: url.hostname,
+        port: 443,
+        tls: {},
+        password: process.env.UPSTASH_REDIS_REST_TOKEN,
+        keyPrefix: redisKeyPrefix(config.NODE_ENV),
+        connectionName: 'extroly-api',
+        enableOfflineQueue: false,
+        maxRetriesPerRequest: 1,
+        connectTimeout: 5_000,
+        commandTimeout: 3_000,
+        retryStrategy: (attempt) => Math.min(attempt * 200, 2_000),
+      });
+    } else {
+      // Local or standard Redis URL
+      this.client = new Redis(redisUrl, {
+        keyPrefix: redisKeyPrefix(config.NODE_ENV),
+        connectionName: 'extroly-api',
+        enableOfflineQueue: false,
+        maxRetriesPerRequest: 1,
+        connectTimeout: 2_000,
+        commandTimeout: 1_000,
+        retryStrategy: (attempt) => Math.min(attempt * 200, 2_000),
+      });
+    }
 
     // Without an 'error' listener ioredis would crash the process. Log once per outage.
     this.client.on('error', (error: Error) => {

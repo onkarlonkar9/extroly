@@ -32,7 +32,9 @@ export const EnvSchema = z
     DEFAULT_LAUNCH_CITY: z.literal(EXTROLY_LAUNCH_CITY).default(EXTROLY_LAUNCH_CITY),
 
     DATABASE_URL: urlWithProtocol('DATABASE_URL', ['postgres:', 'postgresql:']),
-    REDIS_URL: urlWithProtocol('REDIS_URL', ['redis:', 'rediss:']),
+    REDIS_URL: z.string().trim().min(1).url('REDIS_URL must be a valid URL'), // Allow redis://, rediss://, or https:// for Upstash
+    UPSTASH_REDIS_REST_URL: z.string().trim().url().optional(),
+    UPSTASH_REDIS_REST_TOKEN: z.string().trim().optional(),
 
     JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
     JWT_ACCESS_TTL_SEC: z.coerce.number().int().min(60).max(3600).default(900),
