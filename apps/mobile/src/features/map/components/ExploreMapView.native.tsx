@@ -23,7 +23,7 @@ import { useExploreFilterStore } from '../../explore/store/exploreFilterStore';
 import { useOwnProfileQuery } from '../../profile/hooks/useProfileQueries';
 import { useNeighborhoodsQuery } from '../../auth/hooks/useAuthMutations';
 import { useCreateActivityDraftStore } from '../../activities/store/createDraftStore';
-import { useMapDiscovery, useMapPreview } from '../hooks/useMapDiscovery';
+import { useMapDiscovery, useMapSpontaneous, useMapPreview } from '../hooks/useMapDiscovery';
 import { isApiClientError } from '../../../shared/api/types';
 import type { ExploreFilterValues } from '../../../shared/models/explore';
 import type { MapFilterValues, MapPin, MapViewport } from '../api/mapApi';
