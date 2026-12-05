@@ -1,0 +1,61 @@
+services:
+  - type: web
+    name: extroly-api
+    env: node
+    region: oregon
+    plan: free
+    branch: main
+    rootDir: .
+    buildCommand: npm install && npm run build --workspace=@extroly/api
+    startCommand: node apps/api/dist/main.js
+    dockerfilePath: null
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: DEFAULT_LAUNCH_CITY
+        value: pune
+      - key: LOG_LEVEL
+        value: info
+      
+      # Database
+      - key: DATABASE_URL
+        sync: false
+      
+      # Redis
+      - key: REDIS_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      
+      # JWT Secrets
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_ACCESS_TTL_SEC
+        value: 900
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: JWT_REFRESH_TTL_DAYS
+        value: 30
+      
+      # Email
+      - key: EMAIL_PROVIDER
+        value: console
+      - key: EMAIL_FROM
+        value: noreply@extroly.app
+      
+      # R2 Storage
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET_NAME
+        value: extroly-prod-media
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_PUBLIC_BASE_URL
+        sync: false

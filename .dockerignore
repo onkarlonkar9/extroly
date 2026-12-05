@@ -1,0 +1,2 @@
+# Tell Docker to ignore these when Render tries to use Dockerfile
+# This forces Render to use render.yaml instead
