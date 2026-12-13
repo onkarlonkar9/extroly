@@ -32,9 +32,28 @@ export class ReportService {
           'You cannot report your own content or account.',
         );
       }
-      const severityTier = ['OFFLINE_INCIDENT', 'SUSPECTED_UNDERAGE'].includes(input.reason)
-        ? 'P0'
-        : 'P1';
+      const severityTier =
+        input.priorityOverride === 'P0' ||
+        ['OFFLINE_INCIDENT', 'SUSPECTED_UNDERAGE'].includes(input.reason)
+          ? 'P0'
+          : 'P1';
+      const attachmentAssetIds = [...new Set(input.attachmentAssetIds ?? [])];
+      if (attachmentAssetIds.length > 0) {
+        const assets = await client.query<{ id: string }>(
+          `SELECT id FROM media_assets
+           WHERE id = ANY($1::uuid[])
+             AND owner_user_id = $2
+             AND status = 'ACTIVE'
+             AND purpose = 'REPORT_EVIDENCE'`,
+          [attachmentAssetIds, reporterId],
+        );
+        if (assets.rows.length !== attachmentAssetIds.length) {
+          throw new DomainException(
+            ERROR_CODES.VALIDATION_ERROR,
+            'One or more report evidence photos are invalid or not uploaded.',
+          );
+        }
+      }
       const report = await client.query<{ id: string; created_at: Date }>(
         `INSERT INTO reports (reporter_user_id, target_type, target_id, reported_user_id, reason,
           details, evidence_snapshot, severity_tier)
@@ -58,6 +77,14 @@ export class ReportService {
           ERROR_CODES.ALREADY_REPORTED,
           'You have already reported this item.',
         );
+
+      for (const assetId of attachmentAssetIds) {
+        await client.query(
+          `INSERT INTO report_attachments (report_id, media_asset_id)
+           VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+          [createdReport.id, assetId],
+        );
+      }
 
       let autoBlocked = false;
       if (input.alsoBlockUser && evidence.reportedUserId) {

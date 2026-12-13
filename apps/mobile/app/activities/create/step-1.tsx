@@ -22,7 +22,12 @@ const VIBE_TAGS = ACTIVITY_VIBE_TAGS.filter((tag) => tag !== 'women_only');
 
 export default function CreateActivityStepOneScreen(): React.JSX.Element {
   const router = useRouter();
-  const params = useLocalSearchParams<{ title?: string; query?: string; category?: string }>();
+  const params = useLocalSearchParams<{
+    title?: string;
+    query?: string;
+    category?: string;
+    categorySlug?: string;
+  }>();
   const { colors, fontsLoaded, radii } = useTheme();
   const profile = useOwnProfileQuery();
   const home = useHomeFeed(profile.data?.neighborhood?.id, profile.data?.discoveryRadiusKm);
@@ -36,7 +41,9 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
 
   const queryTitle = Array.isArray(params.title) ? params.title[0] : params.title;
   const query = Array.isArray(params.query) ? params.query[0] : params.query;
-  const categorySlug = Array.isArray(params.category) ? params.category[0] : params.category;
+  const categorySlug =
+    (Array.isArray(params.category) ? params.category[0] : params.category) ||
+    (Array.isArray(params.categorySlug) ? params.categorySlug[0] : params.categorySlug);
 
   useEffect(() => {
     if (profile.data?.id) {
@@ -121,6 +128,14 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
         continueLabel="Next: Schedule & venue"
         testID="screen-SCR-CRT-01"
       >
+        <Button
+          label="Start from a Pune template"
+          variant="tertiary"
+          compact
+          iconName="auto_awesome"
+          onPress={() => router.push('/activities/create')}
+          testID="create-open-templates"
+        />
         <View
           style={[
             styles.coverCard,

@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { ClientPlatform, SessionRevokeReason } from '@extroly/contracts';
+import type {
+  ClientPlatform,
+  LegalConsentDto,
+  RecordLegalConsentInput,
+  SessionRevokeReason,
+} from '@extroly/contracts';
 import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { type Database, DatabaseService } from '../../infrastructure/database/database.service';
 import {
@@ -7,6 +12,7 @@ import {
   neighborhoods,
   notificationPreferences,
   pushTokens,
+  userLegalConsents,
   userProfiles,
   users,
   userSessions,
@@ -39,6 +45,8 @@ export interface NewAccount {
   displayName: string;
   neighborhoodId: string;
   acceptedAt: Date;
+  safetyGuidelinesAccepted?: boolean;
+  weeklyDigestOptIn?: boolean;
 }
 
 export interface NewSession {
@@ -134,7 +142,47 @@ export class AuthRepository {
       neighborhoodId: account.neighborhoodId,
     });
     await tx.insert(notificationPreferences).values({ userId: user.id });
+    await tx.insert(userLegalConsents).values({
+      userId: user.id,
+      tosVersion: '2026-01',
+      privacyVersion: '2026-01',
+      safetyGuidelinesAccepted: account.safetyGuidelinesAccepted ?? true,
+      weeklyDigestOptIn: account.weeklyDigestOptIn ?? false,
+      sourceScreen: 'sign_up',
+      acceptedAt: account.acceptedAt,
+    });
     return user.id;
+  }
+
+  async recordLegalConsent(
+    userId: string,
+    input: RecordLegalConsentInput,
+    db: DbExecutor = this.db,
+  ): Promise<LegalConsentDto> {
+    const [row] = await db
+      .insert(userLegalConsents)
+      .values({
+        userId,
+        tosVersion: input.tosVersion,
+        privacyVersion: input.privacyVersion,
+        safetyGuidelinesAccepted: input.safetyGuidelinesAccepted,
+        weeklyDigestOptIn: input.weeklyDigestOptIn,
+        sourceScreen: input.sourceScreen,
+      })
+      .returning();
+    if (!row) {
+      throw new Error('Legal consent insert returned no row');
+    }
+    return {
+      id: row.id,
+      userId: row.userId,
+      tosVersion: row.tosVersion,
+      privacyVersion: row.privacyVersion,
+      safetyGuidelinesAccepted: row.safetyGuidelinesAccepted,
+      weeklyDigestOptIn: row.weeklyDigestOptIn,
+      sourceScreen: row.sourceScreen,
+      acceptedAt: row.acceptedAt.toISOString(),
+    };
   }
 
   async markEmailVerified(userId: string, db: DbExecutor = this.db): Promise<void> {

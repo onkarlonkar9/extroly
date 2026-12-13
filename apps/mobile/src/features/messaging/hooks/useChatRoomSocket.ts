@@ -19,6 +19,9 @@ interface SocketMessagePayload {
   kind: 'TEXT' | 'SYSTEM';
   sender: { id: string; displayName: string | null; avatarUrl: string | null } | null;
   body: string | null;
+  attachmentAssetId?: string | null;
+  attachmentUrl?: string | null;
+  attachmentMime?: string | null;
   clientMessageId?: string;
   createdAt: string;
   isHiddenBlockedUser: boolean;
@@ -52,6 +55,9 @@ function normalizeSocketMessage(payload: SocketMessagePayload): ChatMessage {
     kind: payload.kind,
     systemEventType: null,
     body: payload.body,
+    attachmentAssetId: payload.attachmentAssetId ?? null,
+    attachmentUrl: payload.attachmentUrl ?? null,
+    attachmentMime: payload.attachmentMime ?? null,
     createdAt: payload.createdAt,
     sender: payload.sender
       ? {

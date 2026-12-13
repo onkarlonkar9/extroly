@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,7 +17,6 @@ import {
   ActivityCard,
   AppIcon,
   Button,
-  ConfirmDialog,
   EmptyState,
   ExtrolyBrandMark,
   FilterBottomSheet,
@@ -39,11 +38,16 @@ import type {
 } from '../../src/shared/models/explore';
 import { useExploreFilterStore } from '../../src/features/explore/store/exploreFilterStore';
 import { useExploreSearch } from '../../src/features/explore/hooks/useExploreSearch';
+import {
+  recordRecentExploreSearch,
+  SearchSuggestionsSheet,
+} from '../../src/features/explore/components/SearchSuggestionsSheet';
+import { ChooseCitySheet } from '../../src/features/explore/components/ChooseCitySheet';
 import { useToggleSaveMutation } from '../../src/features/discovery/hooks/useToggleSaveMutation';
 import { selectIsOffline, useNetworkStore } from '../../src/shared/store/networkStore';
 
-// Import map view - Metro will auto-select .native or .web based on platform
-import ExploreMapView from '../../src/features/map/components/ExploreMapView';
+// Lazy-load map view - Metro will auto-select .native or .web based on platform
+const ExploreMapView = lazy(() => import('../../src/features/map/components/ExploreMapView'));
 
 const CATEGORY_QUICK_FILTERS = [
   { slug: 'wellness', label: 'Wellness' },
@@ -83,6 +87,8 @@ const SORT_LABELS: Record<ExploreSort, string> = {
   soonest: 'Soonest',
   nearest: 'Nearest',
   filling_fast: 'Spots filling fast',
+  newest: 'Newest added',
+  popular: 'Most popular',
 };
 
 function getFirstParam(value: string | string[] | undefined): string | undefined {
@@ -125,6 +131,15 @@ export default function ExploreTabScreen(): React.JSX.Element {
   const [searchText, setSearchText] = useState(filterState.q);
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
   const [sortSheetVisible, setSortSheetVisible] = useState(false);
+  const [suggestionsVisible, setSuggestionsVisible] = useState(false);
+  const [chooseCityVisible, setChooseCityVisible] = useState(false);
+  const [mapActivated, setMapActivated] = useState(filterState.viewMode === 'map');
+
+  useEffect(() => {
+    if (filterState.viewMode === 'map') {
+      setMapActivated(true);
+    }
+  }, [filterState.viewMode]);
 
   const categoryParam = getFirstParam(params.categorySlug);
   const radiusParam = getFirstParam(params.radiusKm);
@@ -226,8 +241,12 @@ export default function ExploreTabScreen(): React.JSX.Element {
 
   const updateSearch = useCallback((value: string) => setSearchText(value), []);
   const commitSearch = useCallback(
-    (value: string) => filterState.setFilter('q', value.trim().slice(0, 80)),
-    [filterState.setFilter],
+    (value: string) => {
+      const clean = value.trim().slice(0, 80);
+      if (clean) void recordRecentExploreSearch(clean);
+      filterState.setFilter('q', clean);
+    },
+    [filterState],
   );
 
   const removeChip = (key: string) => {
@@ -261,12 +280,29 @@ export default function ExploreTabScreen(): React.JSX.Element {
       toDate: undefined,
     });
   };
+  const toggleTonight = () => {
+    filterState.applyFilters({
+      ...filters,
+      dateWindow: filters.dateWindow === 'tonight' ? 'any' : 'tonight',
+      fromDate: undefined,
+      toDate: undefined,
+    });
+  };
+  const toggleWeekend = () => {
+    filterState.applyFilters({
+      ...filters,
+      dateWindow: filters.dateWindow === 'weekend' ? 'any' : 'weekend',
+      fromDate: undefined,
+      toDate: undefined,
+    });
+  };
   const toggleFree = () =>
     filterState.setFilter('costType', filters.costType === 'free' ? 'all' : 'free');
   const toggleCategory = (slug?: string) =>
     filterState.setFilter('categorySlug', filters.categorySlug === slug ? undefined : slug);
   const selectViewMode = useCallback(
     (mode: ExploreViewMode) => {
+      if (mode === 'map') setMapActivated(true);
       filterState.setViewMode(mode);
     },
     [filterState],
@@ -428,8 +464,8 @@ export default function ExploreTabScreen(): React.JSX.Element {
               <Pressable
                 accessible
                 accessibilityRole="button"
-                accessibilityLabel="Filter distance in Pune"
-                onPress={() => setFilterSheetVisible(true)}
+                accessibilityLabel="Choose active city"
+                onPress={() => setChooseCityVisible(true)}
                 style={({ pressed }) => [
                   styles.compactLocationPill,
                   { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
@@ -522,28 +558,40 @@ export default function ExploreTabScreen(): React.JSX.Element {
         </View>
       )}
 
-      <View
-        style={[
-          filterState.viewMode === 'list' ? styles.searchSheet : undefined,
-          {
-            backgroundColor: colors.surfaceContainerLowest,
-            borderBottomColor: colors.outlineVariant,
-            borderTopLeftRadius: filterState.viewMode === 'list' ? radii['2xl'] : 0,
-            borderTopRightRadius: filterState.viewMode === 'list' ? radii['2xl'] : 0,
-          },
-        ]}
-      >
+      {filterState.viewMode === 'list' && (
+        <>
+          <View
+            style={[
+              styles.searchSheet,
+              {
+                backgroundColor: colors.surfaceContainerLowest,
+                borderBottomColor: colors.outlineVariant,
+                borderTopLeftRadius: radii['2xl'],
+                borderTopRightRadius: radii['2xl'],
+              },
+            ]}
+          >
         <View style={styles.searchSheetInner}>
-          <SearchBar
-            value={searchText}
-            onChangeText={updateSearch}
-            onDebouncedChange={commitSearch}
-            debounceMs={300}
-            onSubmit={commitSearch}
-            placeholder="Search plans, cafes, Baner..."
-            accessibilityLabel="Search Pune plans"
-            testID="explore-search"
-          />
+          <View style={styles.searchRow}>
+            <SearchBar
+              value={searchText}
+              onChangeText={updateSearch}
+              onDebouncedChange={commitSearch}
+              debounceMs={300}
+              onSubmit={commitSearch}
+              placeholder="Search plans, cafes, Baner..."
+              accessibilityLabel="Search Pune plans"
+              style={styles.searchBarFlex}
+              testID="explore-search"
+            />
+            <IconButton
+              iconName="history"
+              accessibilityLabel="Recent searches and trending topics"
+              surface="neutral"
+              onPress={() => setSuggestionsVisible(true)}
+              testID="explore-open-suggestions"
+            />
+          </View>
         </View>
 
         <ScrollView
@@ -574,7 +622,26 @@ export default function ExploreTabScreen(): React.JSX.Element {
           testID="explore-open-sort"
         />
         <FilterChip label="Today" selected={filters.dateWindow === 'today'} onPress={toggleToday} />
+        <FilterChip
+          label="Tonight"
+          selected={filters.dateWindow === 'tonight'}
+          onPress={toggleTonight}
+          testID="explore-filter-tonight"
+        />
+        <FilterChip
+          label="Weekend"
+          selected={filters.dateWindow === 'weekend'}
+          onPress={toggleWeekend}
+          testID="explore-filter-weekend"
+        />
         <FilterChip label="Free" selected={filters.costType === 'free'} onPress={toggleFree} />
+        <FilterChip
+          label="Browse categories"
+          iconName="category"
+          selected={false}
+          onPress={() => router.push('/explore/categories' as Href)}
+          testID="explore-browse-categories"
+        />
         <FilterChip
           label="All"
           selected={!filters.categorySlug}
@@ -593,7 +660,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
       </ScrollView>
       </View>
 
-      {activeChips.length > 0 ? (
+          {activeChips.length > 0 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -630,7 +697,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
         </ScrollView>
       ) : null}
 
-      {query.isError && query.data ? (
+          {query.isError && query.data ? (
         <View
           accessibilityRole="alert"
           style={[styles.errorBanner, { backgroundColor: colors.errorContainer }]}
@@ -649,7 +716,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
         </View>
       ) : null}
 
-      <FlatList
+          <FlatList
         ref={listRef}
         data={items}
         renderItem={renderItem}
@@ -697,17 +764,63 @@ export default function ExploreTabScreen(): React.JSX.Element {
         windowSize={7}
         showsVerticalScrollIndicator={false}
         testID="explore-results-list"
-        style={[styles.list, filterState.viewMode === 'map' && styles.hiddenList]}
+        style={styles.list}
       />
+        </>
+      )}
 
       {/* Map View - Metro auto-selects .native.tsx or .web.tsx */}
-      {filterState.viewMode === 'map' && (
-        <View style={styles.mapViewport}>
-          <ExploreMapView
-            filters={filters}
-            isActive={true}
-            onSwitchToList={() => filterState.setViewMode('list')}
-          />
+      {mapActivated && (
+        <View
+          style={[styles.mapViewport, filterState.viewMode !== 'map' && { display: 'none' }]}
+          pointerEvents={filterState.viewMode === 'map' ? 'auto' : 'none'}
+        >
+          {/* Map Header - Above map */}
+          <View
+            style={[
+              styles.mapHeader,
+              {
+                paddingTop: insets.top + 8,
+                backgroundColor: colors.surfaceContainerLowest,
+                borderBottomColor: colors.outlineVariant,
+              },
+            ]}
+          >
+            <View style={styles.titleRow}>
+              <Text
+                accessibilityRole="header"
+                style={[
+                  getTextStyle('headline-sm', fontsLoaded),
+                  styles.title,
+                  { color: colors.onSurface },
+                ]}
+              >
+                Explore Pune
+              </Text>
+              <SegmentedTabPills
+                items={VIEW_ITEMS}
+                selectedKey={filterState.viewMode}
+                onSelect={selectViewMode}
+                fullWidth={false}
+                style={styles.viewToggle}
+                testID="explore-view-toggle"
+              />
+            </View>
+          </View>
+
+          <Suspense
+            fallback={
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                <ActivityIndicator size="large" color={colors.primary} />
+              </View>
+            }
+          >
+            <ExploreMapView
+              filters={filters}
+              isActive={filterState.viewMode === 'map'}
+              onSwitchToList={() => filterState.setViewMode('list')}
+            />
+          </Suspense>
         </View>
       )}
 
@@ -723,6 +836,28 @@ export default function ExploreTabScreen(): React.JSX.Element {
         selectedSort={filters.sort}
         onSelect={(sort) => filterState.setFilter('sort', sort)}
         onClose={() => setSortSheetVisible(false)}
+      />
+      <SearchSuggestionsSheet
+        visible={suggestionsVisible}
+        initialQuery={searchText}
+        onSelectQuery={(query) => {
+          setSearchText(query);
+          filterState.setFilter('q', query);
+        }}
+        onOpenCategories={() => router.push('/explore/categories' as Href)}
+        onSelectForYou={() =>
+          filterState.applyFilters({
+            ...filters,
+            matchInterests: true,
+            sort: 'recommended',
+          })
+        }
+        onClose={() => setSuggestionsVisible(false)}
+      />
+      <ChooseCitySheet
+        visible={chooseCityVisible}
+        onSelectPune={() => setFilterSheetVisible(true)}
+        onClose={() => setChooseCityVisible(false)}
       />
     </View>
   );
@@ -770,6 +905,14 @@ const styles = StyleSheet.create({
   searchSheetInner: {
     paddingHorizontal: 16,
     paddingTop: 4,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  searchBarFlex: {
+    flex: 1,
   },
   titleRow: {
     minHeight: 40,
@@ -827,9 +970,6 @@ const styles = StyleSheet.create({
   },
   list: {
     flex: 1,
-  },
-  hiddenList: {
-    display: 'none',
   },
   listContent: {
     paddingHorizontal: 16,
@@ -889,19 +1029,21 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   mapViewport: {
-    flex: 1,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
-  mapVisible: {
-    display: 'flex',
-  },
-  hiddenMap: {
-    display: 'none',
-  },
-  mapLoading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
+  mapHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 100,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
   },
   pressed: {
     opacity: 0.82,

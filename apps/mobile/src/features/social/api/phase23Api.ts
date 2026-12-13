@@ -2,28 +2,38 @@ import type {
   ActivityCheckInPassDto,
   ActivityReviewDto,
   CheckInActivityInput,
+  CommunityInviteDto,
+  CommunityJoinRequestDto,
+  CommunityMemberRole,
   CommunityPostCommentDto,
   CommunityPostDto,
   CreateActivityReviewInput,
   CreateCommunityCommentInput,
   CreateCommunityInput,
+  CreateCommunityInviteInput,
   CreateCommunityPostInput,
   CreateExperienceBookingInput,
+  CreateExperienceSessionInput,
   CreateFriendInviteInput,
   CreateGroupKudosInput,
   CreateSavedCollectionInput,
   CreateSpontaneousInput,
   ExperienceBookingDto,
+  ExperienceSessionDto,
   FriendInviteDto,
   HostDashboardDto,
+  HostGuestItemDto,
   HostPayoutAccountDto,
   KudosSummaryDto,
   PeopleDirectoryItemDto,
+  PuneZone,
+  ReferralRewardDto,
   RequestBookingRefundInput,
   SavedCollectionDto,
   SpontaneousAvailabilityDto,
   SubmitVerificationInput,
   UpdateActivityVisibilityInput,
+  UpdateCommunityInput,
   UpsertPayoutAccountInput,
   UserVerificationDto,
 } from '@extroly/contracts';
@@ -31,10 +41,47 @@ import { apiClient } from '../../../shared/api/client';
 import type { ActivitySummary } from '../../../shared/models/activity';
 
 export interface PaidExperienceItem extends ActivitySummary {
+  hostUserId: string;
   isPaidExperience: boolean;
   refundPolicy: string;
   ratingAvg: number | null;
   reviewCount: number;
+}
+
+export interface HostPublicProfileResponse {
+  host: {
+    userId: string;
+    displayName: string;
+    bio: string | null;
+    avatarUrl: string | null;
+    neighborhoodName: string | null;
+    isVerifiedIdentity: boolean;
+    verifiedHostBadge: boolean;
+    hostedCompletedCount: number;
+    ratingAvg: number | null;
+    reviewCount: number;
+  };
+  experiences: PaidExperienceItem[];
+  reviews: Array<{
+    id: string;
+    activityTitle: string;
+    reviewerName: string;
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+  }>;
+}
+
+export interface ExperienceDetailResponse {
+  experience: PaidExperienceItem | null;
+  sessions: ExperienceSessionDto[];
+  reviews: Array<{
+    id: string;
+    rating: number;
+    comment: string | null;
+    reviewerName: string;
+    createdAt: string;
+  }>;
 }
 
 export const phase23Api = {
@@ -54,14 +101,20 @@ export const phase23Api = {
   searchPeople: (params?: {
     q?: string;
     neighborhoodId?: string;
+    zone?: PuneZone;
     verifiedOnly?: boolean;
+    mutualOnly?: boolean;
+    minSharedInterests?: number;
     mode?: 'directory' | 'suggested' | 'nearby';
   }) =>
     apiClient.get<{ items: PeopleDirectoryItemDto[] }>('/discovery/people', {
       query: {
         q: params?.q || undefined,
         neighborhoodId: params?.neighborhoodId,
+        zone: params?.zone,
         verifiedOnly: params?.verifiedOnly !== undefined ? String(params.verifiedOnly) : undefined,
+        mutualOnly: params?.mutualOnly ? 'true' : undefined,
+        minSharedInterests: params?.minSharedInterests,
         mode: params?.mode,
       },
     }),
@@ -83,6 +136,13 @@ export const phase23Api = {
       `/invites/${code}/redeem`,
       {},
     ),
+  getReferralRewards: () =>
+    apiClient.get<{
+      totalReferred: number;
+      totalEarnedInr: number;
+      rewards: ReferralRewardDto[];
+      milestones: Array<{ target: number; title: string; unlocked: boolean }>;
+    }>('/invites/rewards'),
 
   // Check-in Pass & Waitlist & Visibility
   joinWaitlist: (activityId: string) =>
@@ -136,9 +196,43 @@ export const phase23Api = {
     ),
   openCommunityChat: (communityId: string) =>
     apiClient.post<{ conversationId: string }>(`/communities/${communityId}/chat`, {}),
+  updateCommunity: (communityId: string, input: UpdateCommunityInput) =>
+    apiClient.patch<{ id: string }>(`/communities/${communityId}`, input),
+  updateCommunityMemberRole: (
+    communityId: string,
+    input: { userId: string; role: CommunityMemberRole },
+  ) =>
+    apiClient.patch<{ userId: string; role: CommunityMemberRole }>(
+      `/communities/${communityId}/admins`,
+      input,
+    ),
+  submitCommunityJoinRequest: (communityId: string, introNote?: string) =>
+    apiClient.post<{ outcome: 'JOINED' | 'PENDING'; status: string }>(
+      `/communities/${communityId}/requests`,
+      introNote?.trim() ? { introNote: introNote.trim() } : {},
+    ),
+  listCommunityJoinRequests: (communityId: string) =>
+    apiClient.get<CommunityJoinRequestDto[]>(`/communities/${communityId}/requests`),
+  reviewCommunityJoinRequest: (
+    communityId: string,
+    requestId: string,
+    decision: 'APPROVED' | 'REJECTED',
+  ) =>
+    apiClient.patch<{ id: string; status: 'APPROVED' | 'REJECTED' }>(
+      `/communities/${communityId}/requests/${requestId}`,
+      { decision },
+    ),
+  createCommunityInvite: (communityId: string, input: CreateCommunityInviteInput = {}) =>
+    apiClient.post<CommunityInviteDto>(`/communities/${communityId}/invites`, input),
 
   // Paid Experiences & Bookings & Host Dashboard
   listExperiences: () => apiClient.get<PaidExperienceItem[]>('/experiences'),
+  getExperienceDetail: (activityId: string) =>
+    apiClient.get<ExperienceDetailResponse>(`/experiences/${activityId}`),
+  listExperienceSessions: (activityId: string) =>
+    apiClient.get<ExperienceSessionDto[]>(`/experiences/${activityId}/sessions`),
+  createExperienceSession: (activityId: string, input: CreateExperienceSessionInput) =>
+    apiClient.post<ExperienceSessionDto>(`/experiences/${activityId}/sessions`, input),
   createBookingOrder: (input: CreateExperienceBookingInput) =>
     apiClient.post<{
       booking: ExperienceBookingDto;
@@ -150,13 +244,29 @@ export const phase23Api = {
         mode: string;
       };
     }>('/bookings', input),
-  confirmBooking: (bookingId: string, input: { providerPaymentId?: string; simulateFailure?: boolean }) =>
-    apiClient.post<ExperienceBookingDto>(`/bookings/${bookingId}/confirm`, input),
+  confirmBooking: (
+    bookingId: string,
+    input: {
+      providerOrderId?: string;
+      providerPaymentId?: string;
+      providerSignature?: string;
+      simulateFailure?: boolean;
+    },
+  ) => apiClient.post<ExperienceBookingDto>(`/bookings/${bookingId}/confirm`, input),
   listMyBookings: () => apiClient.get<ExperienceBookingDto[]>('/bookings/me'),
   getBooking: (bookingId: string) => apiClient.get<ExperienceBookingDto>(`/bookings/${bookingId}`),
   requestRefund: (bookingId: string, input: RequestBookingRefundInput) =>
     apiClient.post<ExperienceBookingDto>(`/bookings/${bookingId}/refund`, input),
   getHostDashboard: () => apiClient.get<HostDashboardDto>('/host/dashboard'),
+  getHostPublicProfile: (hostId: string) =>
+    apiClient.get<HostPublicProfileResponse>(`/host/profile/${hostId}`),
+  listHostGuests: (activityId: string) =>
+    apiClient.get<HostGuestItemDto[]>(`/host/guests/${activityId}`),
+  checkInHostGuest: (activityId: string, guestUserId: string) =>
+    apiClient.post<{ checkedIn: boolean; guestUserId: string }>(
+      `/host/guests/${activityId}/check-in`,
+      { guestUserId },
+    ),
   upsertPayoutAccount: (input: UpsertPayoutAccountInput) =>
     apiClient.put<HostPayoutAccountDto>('/host/payout-account', input),
   requestPayout: () =>
@@ -170,6 +280,12 @@ export const phase23Api = {
     apiClient.get<{ ratingAvg: number | null; reviewCount: number; items: ActivityReviewDto[] }>(
       `/activities/${activityId}/reviews`,
     ),
+  getMyReviews: () =>
+    apiClient.get<{
+      reviewsGiven: ActivityReviewDto[];
+      reviewsReceived: ActivityReviewDto[];
+      kudosReceived: KudosSummaryDto[];
+    }>('/reviews/me'),
   submitActivityReview: (activityId: string, input: CreateActivityReviewInput) =>
     apiClient.post<ActivityReviewDto>(`/activities/${activityId}/reviews`, input),
   listHostReviews: (hostUserId: string) =>

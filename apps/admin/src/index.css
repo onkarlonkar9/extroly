@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Sora", "Instrument Sans", sans-serif;
+  --font-sans: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, monospace;
+}
+
+:root {
+  --bg: #f6fafe;
+  --surface-lowest: #ffffff;
+  --surface-low: #f0f4f8;
+  --surface-container: #eaeef2;
+  --surface-high: #e4e9ed;
+  --on-surface: #171c1f;
+  --on-surface-variant: #434655;
+  --outline-variant: #c4c5d7;
+  --primary: #0037b0;
+  --primary-container: #1d4ed8;
+  --on-primary: #ffffff;
+  --secondary: #00677f;
+  --secondary-container: #e0f2fe;
+  --on-secondary-container: #004e60;
+  --error: #ba1a1a;
+  --error-container: #ffdad6;
+  --on-error-container: #93000a;
+  --success: #15803d;
+  --success-container: #dcfce7;
+  --warning: #9a5000;
+  --warning-container: #fef3c7;
+}
+
+.dark {
+  --bg: #0f1417;
+  --surface-lowest: #0a0f12;
+  --surface-low: #171c1f;
+  --surface-container: #1b2023;
+  --surface-high: #262b2e;
+  --on-surface: #dfe3e7;
+  --on-surface-variant: #c4c5d7;
+  --outline-variant: #434655;
+  --primary: #b7c4ff;
+  --primary-container: #2563eb;
+  --on-primary: #081c54;
+  --secondary: #80d2ee;
+  --secondary-container: #004e60;
+  --on-secondary-container: #c6efff;
+  --error: #ffb4ab;
+  --error-container: #93000a;
+  --on-error-container: #ffdad6;
+  --success: #4ade80;
+  --success-container: #052e16;
+  --warning: #ffb77c;
+  --warning-container: #451a03;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--on-surface);
+  font-family: var(--font-sans);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+.card-surface {
+  background-color: var(--surface-lowest);
+  border: 1px solid var(--outline-variant);
+  border-radius: 20px;
+}
+
+.pill-surface {
+  background-color: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 20;
+  line-height: 1;
+  user-select: none;
+}

@@ -31,6 +31,7 @@ import { useToastStore } from '../src/shared/store/toastStore';
 import { EXTROLY_FONTS, ThemeProvider, useTheme } from '../src/shared/theme';
 import { usePushAndDeepLinks } from '../src/shared/hooks/usePushAndDeepLinks';
 import { PrePermissionModal } from '../src/features/notifications/components/PrePermissionModal';
+import { WebSocketProvider } from '../src/shared/components/WebSocketProvider';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
   // Ignore duplicate calls during Fast Refresh or unit tests.
@@ -203,24 +204,25 @@ export default function RootLayout(): React.JSX.Element | null {
 
   if (status === 'bootstrapping') {
     return (
-      <RootErrorBoundary>
-        <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
+      <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
+        <RootErrorBoundary>
           <SafeAreaProvider>
             <StatusBar style="light" />
             <BootstrapRecoveryScreen />
           </SafeAreaProvider>
-        </ThemeProvider>
-      </RootErrorBoundary>
+        </RootErrorBoundary>
+      </ThemeProvider>
     );
   }
 
   return (
-    <RootErrorBoundary>
-      <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
+    <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
+      <RootErrorBoundary>
         <SafeAreaProvider>
           <PersistQueryClientProvider client={appQueryClient} persistOptions={queryPersistOptions}>
             <ThemeStatusBar />
             <AuthRouteGate />
+            <WebSocketProvider />
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="(auth)" options={{ headerShown: false }} />
@@ -229,21 +231,54 @@ export default function RootLayout(): React.JSX.Element | null {
               <Stack.Screen name="activities/[id]/edit" options={{ headerShown: false }} />
               <Stack.Screen name="activities/[id]/participants" options={{ headerShown: false }} />
               <Stack.Screen name="activities/[id]/recap" options={{ headerShown: false }} />
+              <Stack.Screen name="activities/[id]/check-in" options={{ headerShown: false }} />
+              <Stack.Screen name="activities/[id]/directions" options={{ headerShown: false }} />
+              <Stack.Screen name="activities/[id]/review" options={{ headerShown: false }} />
               <Stack.Screen
                 name="activities/create"
                 options={{ headerShown: false, presentation: 'modal' }}
               />
+              <Stack.Screen name="bookings/index" options={{ headerShown: false }} />
+              <Stack.Screen name="bookings/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="explore/categories" options={{ headerShown: false }} />
               <Stack.Screen name="inbox/index" options={{ headerShown: false }} />
               <Stack.Screen
                 name="chat/new"
                 options={{ headerShown: false, presentation: 'modal' }}
               />
-              <Stack.Screen name="chat/[threadId]" options={{ headerShown: false }} />
+              <Stack.Screen name="chat/[threadId]/index" options={{ headerShown: false }} />
+              <Stack.Screen name="chat/[threadId]/details" options={{ headerShown: false }} />
+              <Stack.Screen name="collections/index" options={{ headerShown: false }} />
+              <Stack.Screen name="collections/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="people/search" options={{ headerShown: false }} />
               <Stack.Screen name="people/[userId]" options={{ headerShown: false }} />
               <Stack.Screen name="connections/index" options={{ headerShown: false }} />
               <Stack.Screen name="communities/index" options={{ headerShown: false }} />
+              <Stack.Screen name="communities/create" options={{ headerShown: false }} />
+              <Stack.Screen name="communities/edit" options={{ headerShown: false }} />
               <Stack.Screen name="communities/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="experiences/index" options={{ headerShown: false }} />
+              <Stack.Screen name="experiences/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="host/dashboard" options={{ headerShown: false }} />
+              <Stack.Screen name="host/experiences/create" options={{ headerShown: false }} />
+              <Stack.Screen name="host/schedules" options={{ headerShown: false }} />
+              <Stack.Screen name="host/guests/[activityId]" options={{ headerShown: false }} />
+              <Stack.Screen name="host/earnings" options={{ headerShown: false }} />
+              <Stack.Screen name="host/payout-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="host/[hostId]" options={{ headerShown: false }} />
+              <Stack.Screen name="invites/index" options={{ headerShown: false }} />
+              <Stack.Screen name="invites/rewards" options={{ headerShown: false }} />
+              <Stack.Screen name="invites/[code]" options={{ headerShown: false }} />
+              <Stack.Screen name="profile/edit" options={{ headerShown: false }} />
+              <Stack.Screen name="profile/my-activities" options={{ headerShown: false }} />
+              <Stack.Screen name="profile/reviews" options={{ headerShown: false }} />
+              <Stack.Screen name="saved/index" options={{ headerShown: false }} />
               <Stack.Screen name="safety/index" options={{ headerShown: false }} />
+              <Stack.Screen name="safety/blocked-users" options={{ headerShown: false }} />
+              <Stack.Screen name="safety/emergency" options={{ headerShown: false }} />
+              <Stack.Screen name="safety/meet-safely" options={{ headerShown: false }} />
+              <Stack.Screen name="safety/moderation-status" options={{ headerShown: false }} />
+              <Stack.Screen name="safety/report" options={{ headerShown: false }} />
               <Stack.Screen name="settings/index" options={{ headerShown: false }} />
               <Stack.Screen name="settings/appearance" options={{ headerShown: false }} />
               <Stack.Screen name="settings/active-sessions" options={{ headerShown: false }} />
@@ -252,6 +287,11 @@ export default function RootLayout(): React.JSX.Element | null {
               <Stack.Screen name="settings/privacy" options={{ headerShown: false }} />
               <Stack.Screen name="settings/change-password" options={{ headerShown: false }} />
               <Stack.Screen name="settings/delete-account" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/help" options={{ headerShown: false }} />
+              <Stack.Screen name="settings/support" options={{ headerShown: false }} />
+              <Stack.Screen name="spontaneous/index" options={{ headerShown: false }} />
+              <Stack.Screen name="spontaneous/quick-plan" options={{ headerShown: false }} />
+              <Stack.Screen name="verification/index" options={{ headerShown: false }} />
               <Stack.Screen name="notifications/index" options={{ headerShown: false }} />
               <Stack.Screen
                 name="notifications/reminder/[activityId]"
@@ -265,8 +305,8 @@ export default function RootLayout(): React.JSX.Element | null {
             <GlobalToast />
           </PersistQueryClientProvider>
         </SafeAreaProvider>
-      </ThemeProvider>
-    </RootErrorBoundary>
+      </RootErrorBoundary>
+    </ThemeProvider>
   );
 }
 

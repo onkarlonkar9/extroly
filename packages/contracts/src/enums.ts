@@ -69,10 +69,19 @@ export const MEDIA_PURPOSES = [
   'ACTIVITY_COVER',
   'COMMUNITY_COVER',
   'REPORT_EVIDENCE',
+  'CHAT_MEDIA',
+  'VERIFICATION_DOC',
 ] as const;
 export type MediaPurpose = (typeof MEDIA_PURPOSES)[number];
 
-export const UPLOADABLE_MEDIA_PURPOSES = ['AVATAR', 'ACTIVITY_COVER'] as const;
+export const UPLOADABLE_MEDIA_PURPOSES = [
+  'AVATAR',
+  'ACTIVITY_COVER',
+  'COMMUNITY_COVER',
+  'REPORT_EVIDENCE',
+  'CHAT_MEDIA',
+  'VERIFICATION_DOC',
+] as const;
 export type UploadableMediaPurpose = (typeof UPLOADABLE_MEDIA_PURPOSES)[number];
 
 export const MEDIA_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
@@ -290,7 +299,14 @@ export type ExploreCostFilter = (typeof EXPLORE_COST_FILTERS)[number];
 export const EXPLORE_JOIN_RULE_FILTERS = ['all', 'open'] as const;
 export type ExploreJoinRuleFilter = (typeof EXPLORE_JOIN_RULE_FILTERS)[number];
 
-export const EXPLORE_SORTS = ['recommended', 'soonest', 'nearest', 'filling_fast'] as const;
+export const EXPLORE_SORTS = [
+  'recommended',
+  'soonest',
+  'nearest',
+  'filling_fast',
+  'newest',
+  'popular',
+] as const;
 export type ExploreSort = (typeof EXPLORE_SORTS)[number];
 
 export const MY_ACTIVITIES_TABS = ['upcoming', 'created', 'past'] as const;
@@ -302,7 +318,7 @@ export type MapResponseMode = (typeof MAP_RESPONSE_MODES)[number];
 export const CONNECTION_DIRECTIONS = ['received', 'sent'] as const;
 export type ConnectionDirection = (typeof CONNECTION_DIRECTIONS)[number];
 
-export const INBOX_FILTERS = ['all', 'activity_group', 'direct'] as const;
+export const INBOX_FILTERS = ['all', 'activity_group', 'community', 'direct'] as const;
 export type InboxFilter = (typeof INBOX_FILTERS)[number];
 
 export const NOTIFICATION_FILTERS = ['all', 'activities', 'requests', 'communities'] as const;
@@ -391,3 +407,39 @@ export const ANNOUNCEMENT_AUDIENCES = [
   'NEW_USERS',
 ] as const;
 export type AnnouncementAudience = (typeof ANNOUNCEMENT_AUDIENCES)[number];
+
+export const SUPPORT_TICKET_CATEGORIES = [
+  'ACCOUNT',
+  'SAFETY',
+  'PAYMENTS',
+  'BUG',
+  'FEEDBACK',
+  'OTHER',
+] as const;
+export type SupportTicketCategory = (typeof SUPPORT_TICKET_CATEGORIES)[number];
+
+export const SUPPORT_TICKET_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const;
+export type SupportTicketStatus = (typeof SUPPORT_TICKET_STATUSES)[number];
+
+export const ACTIVITY_INVITATION_STATUSES = ['PENDING', 'ACCEPTED', 'DECLINED', 'EXPIRED'] as const;
+export type ActivityInvitationStatus = (typeof ACTIVITY_INVITATION_STATUSES)[number];
+
+export const COMMUNITY_JOIN_REQUEST_STATUSES = [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+  'WITHDRAWN',
+] as const;
+export type CommunityJoinRequestStatus = (typeof COMMUNITY_JOIN_REQUEST_STATUSES)[number];
+
+export const COMMUNITY_INVITE_STATUSES = ['PENDING', 'ACCEPTED', 'EXPIRED', 'REVOKED'] as const;
+export type CommunityInviteStatus = (typeof COMMUNITY_INVITE_STATUSES)[number];
+
+export const EXPERIENCE_SESSION_STATUSES = ['SCHEDULED', 'FULL', 'COMPLETED', 'CANCELLED'] as const;
+export type ExperienceSessionStatus = (typeof EXPERIENCE_SESSION_STATUSES)[number];
+
+export const REFERRAL_REWARD_TYPES = ['CREDIT_INR', 'HOST_FEE_WAIVER', 'BADGE'] as const;
+export type ReferralRewardType = (typeof REFERRAL_REWARD_TYPES)[number];
+
+export const REFERRAL_REWARD_STATUSES = ['PENDING', 'EARNED', 'REDEEMED'] as const;
+export type ReferralRewardStatus = (typeof REFERRAL_REWARD_STATUSES)[number];

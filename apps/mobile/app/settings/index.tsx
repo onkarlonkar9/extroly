@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { LegalSheet, type LegalDocument } from '../../src/features/auth/components/LegalSheet';
 import { logout } from '../../src/features/auth/session';
@@ -7,19 +7,17 @@ import { useAuthStore } from '../../src/features/auth/store/authStore';
 import { usePushTokenStore } from '../../src/features/notifications/store/pushTokenStore';
 import { BottomSheet, Button, ConfirmDialog, TopAppHeader } from '../../src/shared/components';
 import { AppIcon } from '../../src/shared/components/AppIcon';
-import { useToastStore } from '../../src/shared/store/toastStore';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 import {
   SettingsActionRow,
   SettingsGroup,
 } from '../../src/features/settings/components/SettingsPrimitives';
 
-type LegalSheetPage = LegalDocument | 'help' | 'legal';
+type LegalSheetPage = LegalDocument | 'legal';
 
 export default function SettingsScreen(): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
   const user = useAuthStore((state) => state.userMeta);
-  const showToast = useToastStore((state) => state.showToast);
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [logoutPending, setLogoutPending] = useState(false);
   const [legalPage, setLegalPage] = useState<LegalSheetPage | null>(null);
@@ -34,14 +32,6 @@ export default function SettingsScreen(): React.JSX.Element {
       router.replace('/(auth)/sign-in');
     } finally {
       setLogoutPending(false);
-    }
-  };
-
-  const openSupportEmail = async () => {
-    try {
-      await Linking.openURL('mailto:support@coreopsinsights.space');
-    } catch {
-      showToast({ message: 'Email support@coreopsinsights.space for help.' });
     }
   };
 
@@ -140,9 +130,18 @@ export default function SettingsScreen(): React.JSX.Element {
           <View style={[styles.divider, { backgroundColor: colors.outlineVariant }]} />
           <SettingsActionRow
             icon="help"
-            title="Help / FAQ / Contact Support"
-            onPress={() => setLegalPage('help')}
+            title="Help & FAQs"
+            subtitle="Answers on plans, check-ins, and safety"
+            onPress={() => router.push('/settings/help' as Href)}
             testID="settings-help"
+          />
+          <View style={[styles.divider, { backgroundColor: colors.outlineVariant }]} />
+          <SettingsActionRow
+            icon="support_agent"
+            title="Contact Support"
+            subtitle="Message our Pune community team"
+            onPress={() => router.push('/settings/support' as Href)}
+            testID="settings-support"
           />
           <View style={[styles.divider, { backgroundColor: colors.outlineVariant }]} />
           <SettingsActionRow
@@ -193,27 +192,9 @@ export default function SettingsScreen(): React.JSX.Element {
         testID="settings-logout-confirm"
       />
       <LegalSheet
-        document={legalPage === 'help' || legalPage === 'legal' ? null : legalPage}
+        document={legalPage === 'legal' ? null : legalPage}
         onClose={() => setLegalPage(null)}
       />
-      <BottomSheet
-        visible={legalPage === 'help'}
-        title="Help & FAQs"
-        onClose={() => setLegalPage(null)}
-        testID="settings-help-sheet"
-      >
-        <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
-          Use the Safety Centre to report a concern. You can change your profile visibility or
-          schedule account deletion in Settings.
-        </Text>
-        <Button
-          label="Email support"
-          variant="secondary"
-          fullWidth
-          onPress={() => void openSupportEmail()}
-        />
-        <Button label="Done" fullWidth onPress={() => setLegalPage(null)} />
-      </BottomSheet>
       <BottomSheet
         visible={legalPage === 'legal'}
         title="Legal information"

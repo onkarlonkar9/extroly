@@ -9,11 +9,14 @@ import {
   ForgotPasswordSchema,
   type ForgotPasswordInput,
   type ForgotPasswordResponse,
+  type LegalConsentDto,
   LoginSchema,
   type LoginInput,
   LogoutSchema,
   type LogoutInput,
   type OtpSentResponse,
+  RecordLegalConsentSchema,
+  type RecordLegalConsentInput,
   RefreshSessionSchema,
   type RefreshSessionInput,
   type RegisterResponse,
@@ -129,5 +132,14 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser): Promise<AuthMe> {
     return this.auth.me(user);
+  }
+
+  @Post('consent')
+  @HttpCode(HttpStatus.CREATED)
+  recordConsent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body({ schema: RecordLegalConsentSchema }) body: RecordLegalConsentInput,
+  ): Promise<LegalConsentDto> {
+    return this.auth.recordConsent(user, body);
   }
 }

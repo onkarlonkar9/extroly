@@ -12,7 +12,8 @@ import Animated, {
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
-import { AppIcon, Button, Avatar } from '../../../shared/components';
+import { AppIcon, Avatar, Button, type AppIconName } from '../../../shared/components';
+import { APP_ICON_NAMES } from '../../../shared/components/iconGlyphs';
 import { getTextStyle, useTheme } from '../../../shared/theme';
 import type { ActivityPreview } from '../api/mapApi';
 
@@ -22,6 +23,7 @@ interface SnapMapPreviewCardProps {
   onViewFull: () => void;
   onDismiss: () => void;
   visible: boolean;
+  bottomInset?: number;
 }
 
 const SWIPE_THRESHOLD = 100;
@@ -33,6 +35,7 @@ export function SnapMapPreviewCard({
   onViewFull,
   onDismiss,
   visible,
+  bottomInset = 0,
 }: SnapMapPreviewCardProps) {
   const { colors, fontsLoaded } = useTheme();
   const translateY = useSharedValue(300);
@@ -94,6 +97,10 @@ export function SnapMapPreviewCard({
   const spotsLeft = maxParticipants - participantCount;
   const isAlmostFull = spotsLeft <= 2 && spotsLeft > 0;
 
+  const resolvedCategoryIcon = (APP_ICON_NAMES as readonly string[]).includes(activity.categoryIcon)
+    ? (activity.categoryIcon as AppIconName)
+    : 'place';
+
   return (
     <GestureDetector gesture={panGesture}>
       <Animated.View
@@ -102,6 +109,7 @@ export function SnapMapPreviewCard({
           {
             backgroundColor: colors.surface,
             shadowColor: colors.shadow,
+            bottom: 100 + bottomInset,
           },
           animatedStyle,
         ]}
@@ -115,10 +123,13 @@ export function SnapMapPreviewCard({
           <View
             style={[
               styles.iconContainer,
-              { backgroundColor: activity.categoryColor || colors.primary },
+              {
+                backgroundColor: activity.categoryColor || colors.primary,
+                shadowColor: colors.shadow,
+              },
             ]}
           >
-            <AppIcon name={activity.categoryIcon || 'place'} size={28} color="#FFFFFF" />
+            <AppIcon name={resolvedCategoryIcon} size={28} color={colors.onPrimary} />
           </View>
 
           {/* Activity details */}
@@ -185,11 +196,14 @@ export function SnapMapPreviewCard({
               {activity.participantPreviews.slice(0, 4).map((participant, index) => (
                 <View
                   key={participant.userId}
-                  style={[styles.avatarWrapper, { marginLeft: index > 0 ? -8 : 0 }]}
+                  style={[
+                    styles.avatarWrapper,
+                    { marginLeft: index > 0 ? -8 : 0, borderColor: colors.surfaceContainerLowest },
+                  ]}
                 >
                   <Avatar
                     uri={participant.photoUrl}
-                    displayName={participant.displayName}
+                    name={participant.displayName}
                     size={28}
                   />
                 </View>
@@ -266,8 +280,8 @@ export function SnapMapPreviewCard({
 
         {/* Swipe up hint */}
         <Pressable onPress={onViewFull} style={styles.swipeHint}>
-          <AppIcon name="expand_less" size={20} color={colors.outline} />
-          <Text style={[getTextStyle('label-xs', fontsLoaded), { color: colors.outline }]}>
+          <AppIcon name="double_arrow" size={20} color={colors.outline} />
+          <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.outline }]}>
             Swipe up for full details
           </Text>
         </Pressable>
@@ -279,7 +293,6 @@ export function SnapMapPreviewCard({
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    bottom: 100, // Above tab bar
     left: 16,
     right: 16,
     borderRadius: 24,
@@ -307,7 +320,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
-    shadowColor: '#000000',
     shadowOpacity: 0.1,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
@@ -334,7 +346,6 @@ const styles = StyleSheet.create({
   avatarWrapper: {
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#FFFFFF',
   },
   moreAvatars: {
     width: 28,

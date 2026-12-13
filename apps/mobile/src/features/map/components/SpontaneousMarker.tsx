@@ -5,19 +5,21 @@ import { getTextStyle, useTheme } from '../../../shared/theme';
 import type { MapSpontaneousUser } from '../api/mapApi';
 
 const MOOD_EMOJI: Record<string, string> = {
-  COFFEE: '☕',
-  EXPLORE: '🗺️',
-  ACTIVE: '⚡',
-  CHILL: '😌',
-  CREATIVE: '🎨',
+  coffee: '☕',
+  walk: '🚶',
+  badminton: '🏸',
+  board_games: '🎲',
+  coworking: '💼',
+  chill: '😌',
 };
 
 const MOOD_LABELS: Record<string, string> = {
-  COFFEE: 'Coffee',
-  EXPLORE: 'Exploring',
-  ACTIVE: 'Active',
-  CHILL: 'Chill',
-  CREATIVE: 'Creative',
+  coffee: 'Coffee',
+  walk: 'Walk',
+  badminton: 'Badminton',
+  board_games: 'Board Games',
+  coworking: 'Co-working',
+  chill: 'Chill',
 };
 
 export function SpontaneousMarker({

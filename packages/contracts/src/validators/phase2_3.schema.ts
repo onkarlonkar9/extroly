@@ -3,6 +3,7 @@ import {
   ACTIVITY_VISIBILITIES,
   ANNOUNCEMENT_AUDIENCES,
   CLIENT_PLATFORMS,
+  COMMUNITY_MEMBER_ROLES,
   INVITE_TYPES,
   KUDOS_BADGES,
   PAYMENT_METHODS,
@@ -10,6 +11,7 @@ import {
   REFUND_POLICIES,
   REVIEW_MODERATION_STATUSES,
   SPONTANEOUS_MOOD_TAGS,
+  SUPPORT_TICKET_CATEGORIES,
   USER_ROLES,
   USER_STATUSES,
   VERIFICATION_DOC_TYPES,
@@ -90,16 +92,33 @@ export type CreateCommunityInput = z.infer<typeof CreateCommunitySchema>;
 
 export const CreateExperienceBookingSchema = z.object({
   activityId: UuidSchema,
+  sessionId: UuidSchema.optional(),
   seats: z.number().int().min(1).max(10).default(1),
   paymentMethod: z.enum(PAYMENT_METHODS).default('UPI'),
 });
 export type CreateExperienceBookingInput = z.infer<typeof CreateExperienceBookingSchema>;
 
 export const ConfirmExperienceBookingSchema = z.object({
+  providerOrderId: z.string().trim().min(4).max(120).optional(),
   providerPaymentId: z.string().trim().min(4).max(120).optional(),
+  providerSignature: z.string().trim().min(8).max(160).optional(),
   simulateFailure: z.boolean().optional(),
 });
 export type ConfirmExperienceBookingInput = z.infer<typeof ConfirmExperienceBookingSchema>;
+
+export const CreateExperienceSessionSchema = z.object({
+  title: sanitizedTextSchema({ min: 2, max: 100, label: 'Session title' }),
+  startTime: z.string().datetime(),
+  endTime: z.string().datetime(),
+  capacity: z.number().int().min(2).max(100),
+  priceInr: z.number().int().min(0).max(50000),
+});
+export type CreateExperienceSessionInput = z.infer<typeof CreateExperienceSessionSchema>;
+
+export const HostGuestCheckInSchema = z.object({
+  guestUserId: UuidSchema,
+});
+export type HostGuestCheckInInput = z.infer<typeof HostGuestCheckInSchema>;
 
 export const RequestBookingRefundSchema = z.object({
   reason: sanitizedTextSchema({ min: 4, max: 300, multiline: true, label: 'Refund reason' }),
@@ -140,6 +159,8 @@ export const SubmitVerificationSchema = z.object({
   verificationType: z.enum(VERIFICATION_TYPES).default('IDENTITY_KYC'),
   documentType: z.enum(VERIFICATION_DOC_TYPES),
   documentLast4: z.string().trim().regex(/^[A-Za-z0-9]{4}$/, 'Last 4 characters required.'),
+  documentAssetId: UuidSchema.optional(),
+  selfieAssetId: UuidSchema.optional(),
   notes: sanitizedTextSchema({ max: 500, multiline: true, label: 'Notes' }).optional(),
 });
 export type SubmitVerificationInput = z.infer<typeof SubmitVerificationSchema>;
@@ -184,3 +205,72 @@ export const PaidExperienceFieldsSchema = z.object({
   visibility: z.enum(ACTIVITY_VISIBILITIES).optional(),
   waitlistEnabled: z.boolean().optional(),
 });
+export type PaidExperienceFieldsInput = z.infer<typeof PaidExperienceFieldsSchema>;
+
+export const RecordLegalConsentSchema = z.object({
+  tosVersion: z.string().trim().min(1).max(32).default('2026-01'),
+  privacyVersion: z.string().trim().min(1).max(32).default('2026-01'),
+  safetyGuidelinesAccepted: z.literal(true),
+  weeklyDigestOptIn: z.boolean().default(false),
+  sourceScreen: z.string().trim().min(1).max(48).default('sign_up'),
+});
+export type RecordLegalConsentInput = z.infer<typeof RecordLegalConsentSchema>;
+
+export const CreateSupportTicketSchema = z.object({
+  category: z.enum(SUPPORT_TICKET_CATEGORIES),
+  subject: sanitizedTextSchema({ min: 3, max: 120, label: 'Subject' }),
+  message: sanitizedTextSchema({ min: 10, max: 1500, multiline: true, label: 'Message' }),
+  contactEmail: NormalizedEmailSchema.optional(),
+});
+export type CreateSupportTicketInput = z.infer<typeof CreateSupportTicketSchema>;
+
+export const CreateActivityInvitationSchema = z.object({
+  inviteeUserId: UuidSchema,
+  message: sanitizedTextSchema({ max: 240, multiline: true, label: 'Invitation message' }).optional(),
+});
+export type CreateActivityInvitationInput = z.infer<typeof CreateActivityInvitationSchema>;
+
+export const CreateCommunityJoinRequestSchema = z.object({
+  introNote: sanitizedTextSchema({ max: 280, multiline: true, label: 'Introduction note' }).optional(),
+});
+export type CreateCommunityJoinRequestInput = z.infer<typeof CreateCommunityJoinRequestSchema>;
+
+export const ReviewCommunityJoinRequestSchema = z.object({
+  decision: z.enum(['APPROVED', 'REJECTED']),
+});
+export type ReviewCommunityJoinRequestInput = z.infer<typeof ReviewCommunityJoinRequestSchema>;
+
+export const CreateModerationCaseNoteSchema = z.object({
+  note: sanitizedTextSchema({ min: 2, max: 600, multiline: true, label: 'Case note' }),
+});
+export type CreateModerationCaseNoteInput = z.infer<typeof CreateModerationCaseNoteSchema>;
+
+export const UpdateCommunitySchema = z.object({
+  name: sanitizedTextSchema({ min: 3, max: 80, label: 'Community name' }).optional(),
+  description: sanitizedTextSchema({
+    min: 10,
+    max: 600,
+    multiline: true,
+    label: 'Description',
+  }).optional(),
+  rulesText: sanitizedTextSchema({
+    min: 10,
+    max: 1000,
+    multiline: true,
+    label: 'Community rules',
+  }).optional(),
+  joinPolicy: z.enum(['OPEN', 'APPROVAL_REQUIRED']).optional(),
+  coverAssetId: UuidSchema.nullable().optional(),
+});
+export type UpdateCommunityInput = z.infer<typeof UpdateCommunitySchema>;
+
+export const UpdateCommunityMemberRoleSchema = z.object({
+  userId: UuidSchema,
+  role: z.enum(COMMUNITY_MEMBER_ROLES),
+});
+export type UpdateCommunityMemberRoleInput = z.infer<typeof UpdateCommunityMemberRoleSchema>;
+
+export const CreateCommunityInviteSchema = z.object({
+  inviteeUserId: UuidSchema.optional(),
+});
+export type CreateCommunityInviteInput = z.infer<typeof CreateCommunityInviteSchema>;

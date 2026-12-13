@@ -11,12 +11,14 @@ import {
   type ForgotPasswordInput,
   type ForgotPasswordResponse,
   type GoogleOAuthLoginInput,
+  type LegalConsentDto,
   type LoginInput,
   type LogoutInput,
   OTP_RESEND_COOLDOWN_SEC,
   OTP_TTL_SEC,
   type OtpPurpose,
   type OtpSentResponse,
+  type RecordLegalConsentInput,
   type RegisterResponse,
   type ResendOtpInput,
   type ResetPasswordInput,
@@ -128,6 +130,8 @@ export class AuthService implements OnModuleInit {
           displayName: input.fullName,
           neighborhoodId: input.neighborhoodId,
           acceptedAt: now,
+          safetyGuidelinesAccepted: input.safetyGuidelinesAccepted ?? true,
+          weeklyDigestOptIn: input.weeklyDigestOptIn ?? false,
         });
         await this.otp.resetCooldown('VERIFY_EMAIL', input.email);
         await this.sendCode('VERIFY_EMAIL', input.email, { awaitDelivery: true });
@@ -176,6 +180,10 @@ export class AuthService implements OnModuleInit {
       message: 'If an account matches this email, we have sent a reset code.',
       cooldownSec: OTP_RESEND_COOLDOWN_SEC,
     };
+  }
+
+  recordConsent(user: AuthenticatedUser, input: RecordLegalConsentInput): Promise<LegalConsentDto> {
+    return this.repository.recordLegalConsent(user.id, input);
   }
 
   /** Set a new password with a reset code and sign out every device. */

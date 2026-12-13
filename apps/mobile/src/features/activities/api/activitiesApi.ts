@@ -1,6 +1,12 @@
 import { apiClient } from '../../../shared/api/client';
 import type { ActivitySummary } from '../../../shared/models/activity';
-import type { HostCancellationReason, UpdateActivityInput } from '@extroly/contracts';
+import type {
+  ActivityVisibility,
+  CostType,
+  HostCancellationReason,
+  RefundPolicy,
+  UpdateActivityInput,
+} from '@extroly/contracts';
 
 export type MyActivitiesTab = 'upcoming' | 'created' | 'past';
 
@@ -35,6 +41,10 @@ export interface ActivityDetail {
   maxParticipants: number;
   spotsLeft: number;
   isFull: boolean;
+  visibility?: ActivityVisibility | string;
+  waitlistEnabled?: boolean;
+  waitlistCount?: number;
+  viewerWaitlistPosition?: number | null;
   coverUrl: string;
   category: { id: string; slug: string; name: string; iconName: string; colorToken: string };
   neighborhood: { id: string; name: string; zone: string };
@@ -102,13 +112,17 @@ export interface CreateActivityRequest {
   isPublicVenueConfirmed: true;
   maxParticipants: number;
   skillLevel: string;
-  costType: 'FREE' | 'SHARED_VENUE';
+  costType: CostType;
   costAmountInr?: number | null;
   costNote?: string;
   vibeTags: string[];
   guidelines?: string;
   coverAssetId?: string | null;
   communityId?: string | null;
+  visibility?: ActivityVisibility;
+  waitlistEnabled?: boolean;
+  isPaidExperience?: boolean;
+  refundPolicy?: RefundPolicy;
 }
 
 export interface CreateActivityResponse {

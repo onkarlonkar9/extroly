@@ -5,8 +5,8 @@ import {
   type JoinActivityInput,
 } from '../api/activitiesApi';
 import type { MyActivitiesTab } from '../api/activitiesApi';
-import type { UpdateActivityInput } from '@extroly/contracts';
-import type { HostCancellationReason } from '@extroly/contracts';
+import type { UpdateActivityInput, HostCancellationReason, UpdateActivityVisibilityInput } from '@extroly/contracts';
+import { phase23Api } from '../../social/api/phase23Api';
 import { usePushPermissionPromptStore } from '../../notifications/store/pushPermissionPromptStore';
 
 export const activityQueryKeys = {
@@ -79,6 +79,15 @@ export function useUpdateActivityMutation(activityId: string) {
   });
 }
 
+export function useUpdateActivityVisibilityMutation(activityId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateActivityVisibilityInput) =>
+      phase23Api.updateVisibility(activityId, input),
+    onSuccess: () => invalidateActivitySurfaces(queryClient, activityId),
+  });
+}
+
 export function useCancelActivityMutation(activityId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -113,6 +122,22 @@ export function useLeaveActivityMutation(activityId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => activitiesApi.leave(activityId),
+    onSuccess: () => invalidateActivitySurfaces(queryClient, activityId),
+  });
+}
+
+export function useJoinWaitlistMutation(activityId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => phase23Api.joinWaitlist(activityId),
+    onSuccess: () => invalidateActivitySurfaces(queryClient, activityId),
+  });
+}
+
+export function useLeaveWaitlistMutation(activityId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => phase23Api.leaveWaitlist(activityId),
     onSuccess: () => invalidateActivitySurfaces(queryClient, activityId),
   });
 }

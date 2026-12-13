@@ -28,7 +28,10 @@ export interface CommunityDetailDto extends CommunitySummary {
     colorToken: string;
   };
   neighborhood: { id: string; name: string } | null;
+  isJoined: boolean;
   viewerRole: CommunityMemberRole | null;
+  viewerRequestStatus?: string | null;
+  pendingRequestsCount?: number;
   notifyNewActivities: boolean | null;
   adminSummary: {
     count: number;

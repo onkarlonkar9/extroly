@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { PeopleDirectoryItemDto } from '@extroly/contracts';
+import type { PeopleDirectoryItemDto, PuneZone } from '@extroly/contracts';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 
 interface PeopleRow {
@@ -28,7 +28,10 @@ export class PeopleDiscoveryService {
     query: {
       q?: string;
       neighborhoodId?: string;
+      zone?: PuneZone;
       verifiedOnly?: boolean;
+      mutualOnly?: boolean;
+      minSharedInterests?: number;
       mode?: 'directory' | 'suggested' | 'nearby';
       limit?: number;
     },
@@ -57,8 +60,22 @@ export class PeopleDiscoveryService {
       params.push(query.neighborhoodId);
       clauses.push(`p.neighborhood_id = $${params.length}`);
     }
+    if (query.zone) {
+      params.push(query.zone);
+      clauses.push(`n.zone = $${params.length}`);
+    }
     if (query.verifiedOnly) {
       clauses.push(`(p.is_verified_identity = TRUE OR p.verified_host_badge = TRUE)`);
+    }
+    if (query.mutualOnly) {
+      clauses.push(`COALESCE(ma_cnt.mutual_count, 0) > 0`);
+    }
+    if (query.minSharedInterests) {
+      params.push(query.minSharedInterests);
+      clauses.push(`COALESCE(si.shared_count, 0) >= $${params.length}`);
+    }
+    if (query.mode === 'suggested') {
+      clauses.push(`(COALESCE(si.shared_count, 0) > 0 OR COALESCE(ma_cnt.mutual_count, 0) > 0)`);
     }
 
     params.push(limit);
@@ -119,7 +136,11 @@ export class PeopleDiscoveryService {
              WHERE uc.user_a_id = LEAST($1, u.id) AND uc.user_b_id = GREATEST($1, u.id)
            )
          )
-       ORDER BY COALESCE(si.shared_count, 0) DESC,
+       ORDER BY ${
+         query.mode === 'nearby'
+           ? `(CASE WHEN p.neighborhood_id = (SELECT neighborhood_id FROM user_profiles WHERE user_id = $1) THEN 0 ELSE 1 END), `
+           : ''
+       }COALESCE(si.shared_count, 0) DESC,
                 COALESCE(ma_cnt.mutual_count, 0) DESC,
                 p.verified_host_badge DESC,
                 p.hosted_completed_count DESC,

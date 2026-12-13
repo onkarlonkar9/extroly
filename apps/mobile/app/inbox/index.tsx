@@ -25,7 +25,7 @@ import { useInboxTabPressStore } from '../../src/features/messaging/store/inboxT
 import { useNetworkStore } from '../../src/shared/store/networkStore';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 
-type InboxFilter = 'all' | 'activity_group' | 'direct';
+type InboxFilter = 'all' | 'activity_group' | 'community' | 'direct';
 
 export default function MessagesInboxScreen(): React.JSX.Element {
   const router = useRouter();
@@ -42,9 +42,14 @@ export default function MessagesInboxScreen(): React.JSX.Element {
   const conversations = useMemo(() => {
     const items = conversationsQuery.data?.pages.flatMap((page) => page.items) ?? [];
     const unique = [...new Map(items.map((item) => [item.conversationId, item])).values()];
-    return filter === 'all'
-      ? unique
-      : unique.filter((item) => item.type === (filter === 'direct' ? 'DIRECT' : 'ACTIVITY_GROUP'));
+    if (filter === 'all') return unique;
+    const expectedType =
+      filter === 'direct'
+        ? 'DIRECT'
+        : filter === 'community'
+          ? 'COMMUNITY'
+          : 'ACTIVITY_GROUP';
+    return unique.filter((item) => item.type === expectedType);
   }, [conversationsQuery.data, filter]);
 
   const allCount = conversationsQuery.data?.pages.flatMap((page) => page.items).length ?? 0;
@@ -52,6 +57,7 @@ export default function MessagesInboxScreen(): React.JSX.Element {
   const filters = [
     { key: 'all', label: `All (${allCount}${hasMore ? '+' : ''})` },
     { key: 'activity_group', label: 'Plan Groups' },
+    { key: 'community', label: 'Communities' },
     { key: 'direct', label: 'Direct' },
   ] as const;
 
@@ -94,11 +100,19 @@ export default function MessagesInboxScreen(): React.JSX.Element {
     />
   ) : conversationsQuery.data?.pages.flatMap((page) => page.items).length ? (
     <EmptyState
-      title={filter === 'direct' ? 'No direct chats yet' : 'No plan group chats yet'}
+      title={
+        filter === 'direct'
+          ? 'No direct chats yet'
+          : filter === 'community'
+            ? 'No community chats yet'
+            : 'No plan group chats yet'
+      }
       message={
         filter === 'direct'
           ? 'Message one of your connections.'
-          : 'Join a plan to meet its group here.'
+          : filter === 'community'
+            ? 'Join a Pune community and open its group chat to connect with members.'
+            : 'Join a plan to meet its group here.'
       }
       iconName={filter === 'direct' ? 'chat_bubble' : 'groups'}
       primaryActionLabel={filter === 'direct' ? 'New message' : undefined}

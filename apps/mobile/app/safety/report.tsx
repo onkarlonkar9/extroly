@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { REPORT_REASONS, type ReportReason, type ReportTargetType } from '@extroly/contracts';
+import { AppIcon } from '../../src/shared/components/AppIcon';
 import { Button } from '../../src/shared/components/Button';
+import { IconButton } from '../../src/shared/components/IconButton';
 import { TextInputField } from '../../src/shared/components/TextInputField';
 import {
   SafetyCard,
@@ -10,6 +13,7 @@ import {
 } from '../../src/features/safety/components/SafetyScreenFrame';
 import { useCreateSafetyReportMutation } from '../../src/features/safety/hooks/useSafetyMutations';
 import { ApiClientError } from '../../src/shared/api/types';
+import { pickAndUploadImage, type UploadedImageResult } from '../../src/shared/utils/mediaUpload';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 
 const REASON_LABELS: Record<ReportReason, string> = {
@@ -37,6 +41,7 @@ export default function ReportScreen(): React.JSX.Element {
     targetLabel?: string | string[];
     reportedUserId?: string | string[];
     reason?: string | string[];
+    incident?: string | string[];
   }>();
   const router = useRouter();
   const { colors, fontsLoaded, radii } = useTheme();
@@ -48,15 +53,21 @@ export default function ReportScreen(): React.JSX.Element {
   const targetLabel = first(params.targetLabel) || 'selected content';
   const reportedUserId = first(params.reportedUserId);
   const suggestedReason = first(params.reason);
+  const isUrgentIncident = first(params.incident) === 'true' || suggestedReason === 'OFFLINE_INCIDENT';
   const report = useCreateSafetyReportMutation();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(isUrgentIncident ? 2 : 1);
   const [reason, setReason] = useState<ReportReason | null>(
     REPORT_REASONS.includes(suggestedReason as ReportReason)
       ? (suggestedReason as ReportReason)
-      : null,
+      : isUrgentIncident
+        ? 'OFFLINE_INCIDENT'
+        : null,
   );
   const [details, setDetails] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(false);
+  const [confirmedSafe, setConfirmedSafe] = useState(!isUrgentIncident);
+  const [attachments, setAttachments] = useState<UploadedImageResult[]>([]);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [error, setError] = useState('');
   const serverAlreadyReported =
     report.isError &&
@@ -65,8 +76,35 @@ export default function ReportScreen(): React.JSX.Element {
   const contextReady = Boolean(targetType && targetId);
   const reasonOptions = useMemo(() => [...REPORT_REASONS], []);
 
+  const attachEvidence = async () => {
+    if (attachments.length >= 3 || uploadingEvidence) return;
+    setError('');
+    setUploadingEvidence(true);
+    try {
+      const uploaded = await pickAndUploadImage({
+        purpose: 'REPORT_EVIDENCE',
+        maxDimension: 1280,
+      });
+      if (uploaded) {
+        setAttachments((prev) => [...prev, uploaded].slice(0, 3));
+      }
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'Could not upload evidence photo right now.',
+      );
+    } finally {
+      setUploadingEvidence(false);
+    }
+  };
+
   const submit = async () => {
     if (!reason || !targetType || !targetId) return;
+    if (isUrgentIncident && !confirmedSafe) {
+      setError('Please confirm whether you are in a safe public place or contact emergency services first.');
+      return;
+    }
     setError('');
     try {
       await report.mutateAsync({
@@ -75,6 +113,10 @@ export default function ReportScreen(): React.JSX.Element {
         reason,
         ...(details.trim() ? { details: details.trim() } : {}),
         alsoBlockUser: alsoBlock && Boolean(reportedUserId),
+        ...(attachments.length > 0
+          ? { attachmentAssetIds: attachments.map((item) => item.assetId) }
+          : {}),
+        ...(isUrgentIncident ? { priorityOverride: 'P0' as const } : {}),
         ...(reportedUserId ? { reportedUserId } : {}),
       });
       setStep(3);
@@ -92,7 +134,9 @@ export default function ReportScreen(): React.JSX.Element {
   };
 
   return (
-    <SafetyScreenFrame title={step === 3 ? 'Report submitted' : 'Report'}>
+    <SafetyScreenFrame
+      title={step === 3 ? 'Report submitted' : isUrgentIncident ? 'Urgent incident report' : 'Report'}
+    >
       {step === 3 ? (
         <SafetyCard>
           <Text style={[getTextStyle('headline-md', fontsLoaded), { color: colors.onSurface }]}>
@@ -143,6 +187,12 @@ export default function ReportScreen(): React.JSX.Element {
             variant="destructiveOutline"
             fullWidth
             onPress={() => router.push('/safety/emergency' as Href)}
+          />
+          <Button
+            label="Message Safety Support"
+            variant="secondary"
+            fullWidth
+            onPress={() => router.push('/settings/support' as Href)}
           />
         </SafetyCard>
       ) : (
@@ -202,6 +252,68 @@ export default function ReportScreen(): React.JSX.Element {
             </SafetyCard>
           ) : (
             <SafetyCard>
+              {isUrgentIncident ? (
+                <View
+                  style={[
+                    styles.incidentBanner,
+                    { backgroundColor: colors.errorContainer, borderRadius: radii.md },
+                  ]}
+                >
+                  <View style={styles.incidentHeaderRow}>
+                    <AppIcon name="emergency" size={20} color={colors.onErrorContainer} />
+                    <Text
+                      style={[
+                        getTextStyle('title-sm', fontsLoaded),
+                        { color: colors.onErrorContainer, flex: 1 },
+                      ]}
+                    >
+                      Priority P0 · Immediate Safety Review
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      getTextStyle('body-sm', fontsLoaded),
+                      { color: colors.onErrorContainer },
+                    ]}
+                  >
+                    Our Pune Trust & Safety team reviews urgent offline incidents immediately. Call
+                    112 or 100 first if anyone is at risk.
+                  </Text>
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: confirmedSafe }}
+                    onPress={() => setConfirmedSafe((prev) => !prev)}
+                    style={styles.safeCheckRow}
+                    testID="incident-safe-now-checkbox"
+                  >
+                    <View
+                      style={[
+                        styles.checkbox,
+                        {
+                          borderColor: colors.onErrorContainer,
+                          backgroundColor: confirmedSafe ? colors.onErrorContainer : 'transparent',
+                        },
+                      ]}
+                    >
+                      {confirmedSafe ? (
+                        <Text
+                          style={[getTextStyle('label-sm', fontsLoaded), { color: colors.errorContainer }]}
+                        >
+                          ✓
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text
+                      style={[
+                        getTextStyle('label-md', fontsLoaded),
+                        { color: colors.onErrorContainer, flex: 1 },
+                      ]}
+                    >
+                      I am safe now and ready to share incident details
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
               <TextInputField
                 label="Add details (optional)"
                 value={details}
@@ -213,6 +325,50 @@ export default function ReportScreen(): React.JSX.Element {
                 autoCapitalize="sentences"
                 helperText="Avoid including private contact information."
               />
+
+              <View style={styles.evidenceSection}>
+                <View style={styles.evidenceHeader}>
+                  <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                    Evidence screenshots ({attachments.length}/3)
+                  </Text>
+                  <Button
+                    label="Add photo"
+                    variant="secondary"
+                    compact
+                    iconName="add_a_photo"
+                    disabled={attachments.length >= 3 || uploadingEvidence || report.isPending}
+                    loading={uploadingEvidence}
+                    onPress={() => void attachEvidence()}
+                    testID="report-add-evidence"
+                  />
+                </View>
+                {attachments.length > 0 ? (
+                  <View style={styles.evidenceStrip}>
+                    {attachments.map((item) => (
+                      <View key={item.assetId} style={styles.evidenceItem}>
+                        <Image
+                          source={{ uri: item.localUri || item.publicUrl }}
+                          style={[styles.evidenceThumb, { borderRadius: radii.md }]}
+                          contentFit="cover"
+                        />
+                        <View style={styles.evidenceRemove}>
+                          <IconButton
+                            iconName="close"
+                            size="compact"
+                            surface="neutral"
+                            accessibilityLabel="Remove screenshot"
+                            onPress={() =>
+                              setAttachments((prev) =>
+                                prev.filter((candidate) => candidate.assetId !== item.assetId),
+                              )
+                            }
+                          />
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
               {reportedUserId ? (
                 <Pressable
                   accessibilityRole="checkbox"
@@ -292,4 +448,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  incidentBanner: { padding: 14, gap: 8 },
+  incidentHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  safeCheckRow: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  evidenceSection: { gap: 8 },
+  evidenceHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  evidenceStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  evidenceItem: { position: 'relative' },
+  evidenceThumb: { width: 76, height: 76 },
+  evidenceRemove: { position: 'absolute', top: -6, right: -6 },
 });

@@ -27,6 +27,7 @@ import {
   Button,
   ConfirmDialog,
   FilterChip,
+  ImageCropModal,
   OfflineStatusBanner,
   PickerField,
   SearchBar,
@@ -40,7 +41,11 @@ import { selectIsOffline, useNetworkStore } from '../../src/shared/store/network
 import { useToastStore } from '../../src/shared/store/toastStore';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 import { PublicPreviewModal } from '../../src/features/profile/components/PublicPreviewModal';
-import { useProfilePhotoUpload } from '../../src/features/profile/hooks/useProfilePhotoUpload';
+import {
+  pickImageForCrop,
+  uploadWebpUri,
+  type PickedImageAsset,
+} from '../../src/shared/utils/mediaUpload';
 import {
   useInterestsQuery,
   useOwnProfileQuery,
@@ -209,12 +214,20 @@ export default function EditProfileScreen(): React.JSX.Element {
   const replaceInterests = useReplaceProfileInterestsMutation();
   const isOffline = useNetworkStore(selectIsOffline);
   const showToast = useToastStore((state) => state.showToast);
-  const {
-    pickAndUploadPhoto,
-    isUploading: photoUploading,
-    photoUri: uploadedPhotoUri,
-    error: photoError,
-  } = useProfilePhotoUpload();
+  const [cropCandidate, setCropCandidate] = useState<PickedImageAsset | null>(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [uploadedPhotoUri, setUploadedPhotoUri] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  const openPhotoCrop = async () => {
+    setPhotoError(null);
+    try {
+      const picked = await pickImageForCrop();
+      if (picked) setCropCandidate(picked);
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : 'Could not prepare this photo.');
+    }
+  };
 
   const [form, setForm] = useState<ProfileEditForm | null>(null);
   const [baseline, setBaseline] = useState<ProfileEditForm | null>(null);
@@ -471,7 +484,7 @@ export default function EditProfileScreen(): React.JSX.Element {
             uri={uploadedPhotoUri ?? profileQuery.data?.avatarUrl}
             size={96}
             editable={!isOffline && !photoUploading}
-            onEditPress={() => void pickAndUploadPhoto()}
+            onEditPress={() => void openPhotoCrop()}
             accessibilityLabel="Profile photo"
             testID="edit-profile-avatar"
           />
@@ -490,7 +503,7 @@ export default function EditProfileScreen(): React.JSX.Element {
               compact
               loading={photoUploading}
               disabled={isOffline}
-              onPress={() => void pickAndUploadPhoto()}
+              onPress={() => void openPhotoCrop()}
               testID="edit-profile-change-photo"
             />
           </View>
@@ -836,6 +849,32 @@ export default function EditProfileScreen(): React.JSX.Element {
         preferredGroupSize={form.preferredGroupSize}
         comfortTags={form.comfortTags}
         availabilitySlots={form.availabilitySlots}
+      />
+
+      <ImageCropModal
+        visible={cropCandidate !== null}
+        sourceUri={cropCandidate?.uri ?? null}
+        sourceWidth={cropCandidate?.width}
+        sourceHeight={cropCandidate?.height}
+        defaultAspect="1:1"
+        onCancel={() => setCropCandidate(null)}
+        onConfirm={async (cropped) => {
+          setCropCandidate(null);
+          setPhotoUploading(true);
+          setPhotoError(null);
+          try {
+            const uploaded = await uploadWebpUri(cropped.uri, 'AVATAR');
+            await updateProfile.mutateAsync({ avatarAssetId: uploaded.assetId });
+            setUploadedPhotoUri(uploaded.localUri || uploaded.publicUrl);
+            showToast({ message: 'Profile photo updated.' });
+          } catch (error) {
+            setPhotoError(
+              error instanceof Error ? error.message : 'Could not update your profile photo.',
+            );
+          } finally {
+            setPhotoUploading(false);
+          }
+        }}
       />
     </KeyboardAvoidingView>
   );

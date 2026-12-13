@@ -3,12 +3,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  useCollectionActivitiesQuery,
   useCollectionsQuery,
   useCreateCollectionMutation,
 } from '../../src/features/social/hooks/usePhase23';
 import {
-  ActivityCard,
   AppIcon,
   BottomSheet,
   Button,
@@ -28,14 +26,11 @@ export default function SavedCollectionsScreen(): React.JSX.Element {
 
   const collectionsQuery = useCollectionsQuery();
   const createMutation = useCreateCollectionMutation();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
 
-  const itemsQuery = useCollectionActivitiesQuery(selectedId);
   const collections = collectionsQuery.data ?? [];
-  const activeCollection = collections.find((c) => c.id === selectedId) ?? null;
 
   const createCollection = async () => {
     if (name.trim().length < 1) {
@@ -51,8 +46,8 @@ export default function SavedCollectionsScreen(): React.JSX.Element {
       setSheetVisible(false);
       setName('');
       setDescription('');
-      setSelectedId(created.id);
       showToast({ message: `Collection "${created.name}" created.` });
+      router.push(`/collections/${created.id}` as Href);
     } catch {
       showToast({ message: 'Could not create collection.' });
     }
@@ -62,14 +57,8 @@ export default function SavedCollectionsScreen(): React.JSX.Element {
     <View style={[styles.root, { backgroundColor: colors.background }]} testID="screen-collections">
       <TopAppHeader
         variant="stickyBar"
-        title={activeCollection ? activeCollection.name : 'Saved Collections'}
-        onBackPress={() => {
-          if (selectedId) {
-            setSelectedId(null);
-          } else {
-            router.back();
-          }
-        }}
+        title="Saved Collections"
+        onBackPress={() => router.back()}
         rightSlot={
           <Button
             label="New"
@@ -83,30 +72,7 @@ export default function SavedCollectionsScreen(): React.JSX.Element {
       />
 
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-        {selectedId ? (
-          itemsQuery.isLoading ? (
-            <SkeletonLoader variant="card" count={3} />
-          ) : (itemsQuery.data ?? []).length === 0 ? (
-            <EmptyState
-              title="No plans in this collection yet"
-              message="Bookmark plans across Explore Pune to organize them here."
-              iconName="bookmarks"
-              primaryActionLabel="Explore Plans"
-              onPrimaryAction={() => router.navigate('/(tabs)/explore')}
-            />
-          ) : (
-            <View style={styles.list}>
-              {(itemsQuery.data ?? []).map((activity) => (
-                <ActivityCard
-                  key={activity.id}
-                  activity={activity}
-                  variant="SavedBookmarkCard"
-                  onPress={() => router.push(`/activities/${activity.id}` as Href)}
-                />
-              ))}
-            </View>
-          )
-        ) : collectionsQuery.isLoading ? (
+        {collectionsQuery.isLoading ? (
           <SkeletonLoader variant="card" count={3} />
         ) : collections.length === 0 ? (
           <EmptyState
@@ -121,7 +87,7 @@ export default function SavedCollectionsScreen(): React.JSX.Element {
             {collections.map((col) => (
               <Pressable
                 key={col.id}
-                onPress={() => setSelectedId(col.id)}
+                onPress={() => router.push(`/collections/${col.id}` as Href)}
                 style={[
                   styles.folderCard,
                   {
@@ -130,6 +96,7 @@ export default function SavedCollectionsScreen(): React.JSX.Element {
                     borderRadius: radii.xl,
                   },
                 ]}
+                testID={`collection-folder-${col.id}`}
               >
                 <View style={[styles.folderIcon, { backgroundColor: colors.secondaryContainer, borderRadius: radii.lg }]}>
                   <AppIcon name="bookmarks" size={22} color={colors.onSecondaryContainer} />

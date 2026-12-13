@@ -1,3 +1,4 @@
+import type { InboxFilter, SharedMediaItemDto } from '@extroly/contracts';
 import { apiClient } from '../../../shared/api/client';
 import type { ApiPage } from '../../../shared/api/types';
 
@@ -6,6 +7,9 @@ export interface ConversationMessageSummary {
   kind: 'TEXT' | 'SYSTEM';
   systemEventType: string | null;
   body: string | null;
+  attachmentAssetId?: string | null;
+  attachmentUrl?: string | null;
+  attachmentMime?: string | null;
   createdAt: string | null;
   sender: { userId: string; displayName: string | null; avatarUrl: string | null } | null;
   isHiddenBlockedUser: boolean;
@@ -23,7 +27,7 @@ export interface ChatMessageResponse extends ConversationMessageSummary {
 
 export interface ConversationSummary {
   conversationId: string;
-  type: 'ACTIVITY_GROUP' | 'DIRECT';
+  type: 'ACTIVITY_GROUP' | 'COMMUNITY' | 'DIRECT';
   status: 'ACTIVE' | 'READ_ONLY' | 'ARCHIVED' | 'LOCKED';
   unreadCount: number;
   isMuted: boolean;
@@ -36,12 +40,37 @@ export interface ConversationSummary {
     venueName: string | null;
     status: string;
   } | null;
+  communityMeta?: {
+    communityId: string;
+    slug: string;
+    name: string;
+    coverUrl: string | null;
+  } | null;
   peerUser: {
     userId: string;
     displayName: string;
     avatarUrl: string | null;
     neighborhood: { id: string; name: string; zone: string } | null;
   } | null;
+}
+
+export interface ConversationMemberDto {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  role: string;
+  joinedAt: string;
+}
+
+export interface SharedMediaResponse {
+  photos: SharedMediaItemDto[];
+  links: Array<{
+    messageId: string;
+    url: string;
+    body: string;
+    senderName: string | null;
+    createdAt: string;
+  }>;
 }
 
 export interface CreateDirectConversationResponse {
@@ -51,15 +80,26 @@ export interface CreateDirectConversationResponse {
 }
 
 export const messagingApi = {
-  conversations: (query: string, cursor?: string | null, signal?: AbortSignal) =>
+  conversations: (
+    query: string,
+    cursor?: string | null,
+    signal?: AbortSignal,
+    filter: InboxFilter = 'all',
+  ) =>
     apiClient.getPage<ConversationSummary>('/conversations', {
-      query: { filter: 'all', q: query || undefined, cursor: cursor ?? undefined, limit: 50 },
+      query: { filter, q: query || undefined, cursor: cursor ?? undefined, limit: 50 },
       signal,
     }),
   createDirect: (targetUserId: string) =>
     apiClient.post<CreateDirectConversationResponse>('/conversations/direct', { targetUserId }),
   conversation: (conversationId: string, signal?: AbortSignal) =>
     apiClient.get<ConversationSummary>(`/conversations/${conversationId}`, { signal }),
+  members: (conversationId: string, signal?: AbortSignal) =>
+    apiClient.get<{ items: ConversationMemberDto[] }>(`/conversations/${conversationId}/members`, {
+      signal,
+    }),
+  sharedMedia: (conversationId: string, signal?: AbortSignal) =>
+    apiClient.get<SharedMediaResponse>(`/conversations/${conversationId}/media`, { signal }),
   messages: (
     conversationId: string,
     options?: { cursor?: string | null; afterMessageId?: string; signal?: AbortSignal },
@@ -72,10 +112,16 @@ export const messagingApi = {
       },
       signal: options?.signal,
     }),
-  sendMessage: (conversationId: string, body: string, clientMessageId: string) =>
+  sendMessage: (
+    conversationId: string,
+    body: string,
+    clientMessageId: string,
+    attachmentAssetId?: string,
+  ) =>
     apiClient.post<ChatMessageResponse>(`/conversations/${conversationId}/messages`, {
       body,
       clientMessageId,
+      ...(attachmentAssetId ? { attachmentAssetId } : {}),
     }),
   markRead: (conversationId: string, lastReadMessageId: string) =>
     apiClient.post<{ unreadCount: 0; lastReadAt: string }>(

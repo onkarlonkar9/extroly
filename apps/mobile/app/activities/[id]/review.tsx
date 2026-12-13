@@ -3,8 +3,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { KudosBadge } from '@extroly/contracts';
+import { useActivityParticipantsQuery } from '../../../src/features/activities/hooks/useActivityDetail';
+import { useOwnProfileQuery } from '../../../src/features/profile/hooks/useProfileQueries';
 import {
   useActivityReviewsQuery,
+  useGiveKudosMutation,
   useSubmitReviewMutation,
 } from '../../../src/features/social/hooks/usePhase23';
 import {
@@ -35,12 +38,41 @@ export default function ActivityReviewScreen(): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
   const showToast = useToastStore((state) => state.showToast);
 
+  const profile = useOwnProfileQuery();
+  const participantsQuery = useActivityParticipantsQuery(activityId, Boolean(activityId));
   const reviewsQuery = useActivityReviewsQuery(activityId);
   const submitReview = useSubmitReviewMutation(activityId);
+  const giveKudos = useGiveKudosMutation(activityId);
 
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [selectedKudos, setSelectedKudos] = useState<KudosBadge[]>(['GREAT_HOST']);
+  const [selectedPeerId, setSelectedPeerId] = useState<string>('');
+  const [peerBadge, setPeerBadge] = useState<KudosBadge>('WARM_WELCOME');
+  const [peerNote, setPeerNote] = useState('');
+
+  const otherParticipants = (participantsQuery.data?.confirmed ?? []).filter(
+    (p) => p.userId !== profile.data?.id,
+  );
+  const activePeerId = selectedPeerId || otherParticipants[0]?.userId || '';
+
+  const sendPeerKudos = async () => {
+    if (!activePeerId) {
+      showToast({ message: 'Select an attendee to recognize.' });
+      return;
+    }
+    try {
+      await giveKudos.mutateAsync({
+        toUserId: activePeerId,
+        badge: peerBadge,
+        note: peerNote.trim() || undefined,
+      });
+      setPeerNote('');
+      showToast({ message: 'Kudos sent! Appreciation badge shared.' });
+    } catch {
+      showToast({ message: 'Could not send kudos right now.' });
+    }
+  };
 
   const toggleKudos = (badge: KudosBadge) => {
     setSelectedKudos((prev) =>
@@ -134,6 +166,63 @@ export default function ActivityReviewScreen(): React.JSX.Element {
             testID="review-submit"
           />
         </View>
+
+        {otherParticipants.length > 0 ? (
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.surfaceContainerLowest,
+                borderColor: colors.outlineVariant,
+                borderRadius: radii.xl,
+              },
+            ]}
+          >
+            <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
+              Rate Participants · Send Kudos
+            </Text>
+            <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+              Appreciate fellow Pune attendees who made this session memorable.
+            </Text>
+            <View style={styles.kudosWrap}>
+              {otherParticipants.map((p) => (
+                <FilterChip
+                  key={p.userId}
+                  label={p.displayName}
+                  selected={activePeerId === p.userId}
+                  onPress={() => setSelectedPeerId(p.userId)}
+                />
+              ))}
+            </View>
+            <View style={styles.kudosWrap}>
+              {KUDOS_OPTIONS.map((item) => (
+                <FilterChip
+                  key={item.badge}
+                  label={item.label}
+                  selected={peerBadge === item.badge}
+                  onPress={() => setPeerBadge(item.badge)}
+                />
+              ))}
+            </View>
+            <TextInputField
+              label="Quick note (optional)"
+              placeholder="Great conversation and warm welcome!"
+              value={peerNote}
+              onChangeText={setPeerNote}
+              maxLength={200}
+              testID="review-kudos-note"
+            />
+            <Button
+              label="Send Kudos"
+              iconName="verified"
+              variant="secondary"
+              fullWidth
+              loading={giveKudos.isPending}
+              onPress={() => void sendPeerKudos()}
+              testID="review-send-kudos"
+            />
+          </View>
+        ) : null}
 
         <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
           Reviews ({reviewsQuery.data?.reviewCount ?? 0})

@@ -2,7 +2,13 @@ import { ERROR_CODES } from '@extroly/contracts';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import type { ActivitySummaryRow } from './mappers/activity-summary.mapper';
 
-export type ExploreSort = 'recommended' | 'soonest' | 'nearest' | 'filling_fast';
+export type ExploreSort =
+  | 'recommended'
+  | 'soonest'
+  | 'nearest'
+  | 'filling_fast'
+  | 'newest'
+  | 'popular';
 
 interface CursorBase {
   v: 1;
@@ -19,7 +25,9 @@ export type ExploreCursor =
       joinedCount: number;
       maxParticipants: number;
       startsAt: string;
-    });
+    })
+  | (CursorBase & { sort: 'newest'; createdAt: string; startsAt: string })
+  | (CursorBase & { sort: 'popular'; popularityScore: number; startsAt: string });
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ISO_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -108,6 +116,14 @@ export function decodeExploreCursor(value: string, sort: ExploreSort): ExploreCu
           joinedCount: parsed.joinedCount,
           maxParticipants: parsed.maxParticipants,
         };
+      case 'newest':
+        if (!isIsoDate(parsed.createdAt)) throw invalidCursor();
+        return { v: 1, sort, id, createdAt: parsed.createdAt, startsAt };
+      case 'popular':
+        if (typeof parsed.popularityScore !== 'number' || !Number.isSafeInteger(parsed.popularityScore)) {
+          throw invalidCursor();
+        }
+        return { v: 1, sort, id, popularityScore: parsed.popularityScore, startsAt };
     }
   } catch {
     throw invalidCursor();
@@ -138,6 +154,22 @@ export function encodeExploreCursor(row: ActivitySummaryRow, sort: ExploreSort):
         sort,
         joinedCount: row.joinedCount,
         maxParticipants: row.maxParticipants,
+        startsAt: toIso(row.startTime),
+      };
+      break;
+    case 'newest':
+      cursor = {
+        ...base,
+        sort,
+        createdAt: toIso(row.createdAt ?? row.startTime),
+        startsAt: toIso(row.startTime),
+      };
+      break;
+    case 'popular':
+      cursor = {
+        ...base,
+        sort,
+        popularityScore: row.popularityScore ?? row.joinedCount * 2,
         startsAt: toIso(row.startTime),
       };
       break;

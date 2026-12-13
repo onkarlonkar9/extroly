@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useKeyboardAndSafeArea } from '../hooks/useKeyboardAndSafeArea';
-import { lightColors } from '../theme/tokens';
+import { useTheme } from '../theme';
 
 export interface PlaceholderAction {
   label: string;
@@ -31,12 +31,13 @@ export function PlaceholderShell({
   actions = [],
 }: PlaceholderShellProps): React.JSX.Element {
   const router = useRouter();
+  const { colors } = useTheme();
   const { topHeaderPaddingTop, tabScrollPaddingBottom, stickyFooterPaddingBottom } =
     useKeyboardAndSafeArea();
 
   return (
     <ScrollView
-      style={styles.canvas}
+      style={[styles.canvas, { backgroundColor: colors.background }]}
       contentContainerStyle={[
         styles.content,
         {
@@ -52,16 +53,24 @@ export function PlaceholderShell({
           accessibilityLabel="Go back"
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           onPress={() => router.back()}
-          style={styles.backButton}
+          style={[
+            styles.backButton,
+            { backgroundColor: colors.surfaceContainerLowest, borderColor: colors.outlineVariant },
+          ]}
         >
-          <Text style={styles.backLabel}>Back</Text>
+          <Text style={[styles.backLabel, { color: colors.primary }]}>Back</Text>
         </Pressable>
       ) : null}
 
-      <View style={styles.card}>
-        <Text style={styles.screenId}>{screenId}</Text>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.subtitle}>{subtitle}</Text>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.surfaceContainerLowest, borderColor: colors.outlineVariant },
+        ]}
+      >
+        <Text style={[styles.screenId, { color: colors.secondary }]}>{screenId}</Text>
+        <Text style={[styles.title, { color: colors.onSurface }]}>{title}</Text>
+        <Text style={[styles.subtitle, { color: colors.onSurfaceVariant }]}>{subtitle}</Text>
       </View>
 
       {actions.map((action) => (
@@ -70,9 +79,9 @@ export function PlaceholderShell({
           accessibilityRole="button"
           accessibilityLabel={action.label}
           onPress={() => router.push(action.href)}
-          style={styles.actionButton}
+          style={[styles.actionButton, { backgroundColor: colors.primaryContainer }]}
         >
-          <Text style={styles.actionLabel}>{action.label}</Text>
+          <Text style={[styles.actionLabel, { color: colors.onPrimary }]}>{action.label}</Text>
         </Pressable>
       ))}
     </ScrollView>
@@ -82,7 +91,6 @@ export function PlaceholderShell({
 const styles = StyleSheet.create({
   canvas: {
     flex: 1,
-    backgroundColor: lightColors.background,
   },
   content: {
     paddingHorizontal: 16,
@@ -94,37 +102,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: lightColors.surfaceContainerLowest,
     borderWidth: 1,
-    borderColor: lightColors.outlineVariant,
   },
   backLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: lightColors.primary,
   },
   card: {
     padding: 16,
     borderRadius: 20,
-    backgroundColor: lightColors.surfaceContainerLowest,
     borderWidth: 1,
-    borderColor: lightColors.outlineVariant,
     gap: 6,
   },
   screenId: {
     fontSize: 12,
     fontWeight: '600',
-    color: lightColors.secondary,
   },
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: lightColors.onSurface,
   },
   subtitle: {
     fontSize: 14,
     lineHeight: 20,
-    color: lightColors.onSurfaceVariant,
   },
   actionButton: {
     minHeight: 48,
@@ -132,11 +132,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: lightColors.primaryContainer,
   },
   actionLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: lightColors.onPrimary,
   },
 });

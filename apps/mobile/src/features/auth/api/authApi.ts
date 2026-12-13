@@ -2,8 +2,10 @@ import type {
   AuthSessionResponse,
   ClientPlatform,
   ForgotPasswordResponse,
+  LegalConsentDto,
   OtpPurpose,
   OtpSentResponse,
+  RecordLegalConsentInput,
   RegisterResponse,
 } from '@extroly/contracts';
 import { Platform } from 'react-native';
@@ -42,7 +44,12 @@ export const authApi = {
     dob: string;
     neighborhoodId: string;
     acceptedTerms: true;
+    safetyGuidelinesAccepted?: boolean;
+    weeklyDigestOptIn?: boolean;
   }) => apiClient.post<RegisterResponse>('/auth/register', input, { auth: false }),
+
+  recordConsent: (input: RecordLegalConsentInput) =>
+    apiClient.post<LegalConsentDto>('/auth/consent', input),
 
   verifyOtp: (input: { email: string; otp: string }) =>
     apiClient.post<AuthSessionResponse>(

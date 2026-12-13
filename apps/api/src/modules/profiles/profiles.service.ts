@@ -1,14 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  AvailabilitySlot,
-  ComfortTag,
-  DiscoveryRadiusKm,
-  PreferredGroupSize,
-  ProfileVisibility,
-  PuneZone,
+import {
+  type AvailabilitySlot,
+  type ComfortTag,
+  type CreateSupportTicketInput,
+  type DiscoveryRadiusKm,
+  ERROR_CODES,
+  type PreferredGroupSize,
+  type ProfileVisibility,
+  type PuneZone,
+  type SupportTicketDto,
 } from '@extroly/contracts';
-import { ERROR_CODES } from '@extroly/contracts';
-import { and, asc, count, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import {
@@ -17,6 +19,7 @@ import {
   interests,
   mediaAssets,
   neighborhoods,
+  supportTickets,
   userBlocks,
   userConnections,
   userInterests,
@@ -437,5 +440,57 @@ export class ProfilesService {
       (profile.comfortTags.length > 0 ? 10 : 0) +
       (profile.availabilitySlots.length > 0 ? 10 : 0)
     );
+  }
+
+  async createSupportTicket(
+    userId: string,
+    input: CreateSupportTicketInput,
+  ): Promise<SupportTicketDto> {
+    const [row] = await this.database.db
+      .insert(supportTickets)
+      .values({
+        userId,
+        category: input.category,
+        subject: input.subject,
+        message: input.message,
+        contactEmail: input.contactEmail ?? null,
+      })
+      .returning();
+    if (!row) {
+      throw new DomainException(ERROR_CODES.SERVICE_UNAVAILABLE, 'Could not create support ticket.');
+    }
+    return {
+      id: row.id,
+      userId: row.userId,
+      category: row.category,
+      subject: row.subject,
+      message: row.message,
+      contactEmail: row.contactEmail,
+      status: row.status,
+      resolutionNote: row.resolutionNote,
+      resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  async listSupportTickets(userId: string): Promise<SupportTicketDto[]> {
+    const rows = await this.database.db
+      .select()
+      .from(supportTickets)
+      .where(eq(supportTickets.userId, userId))
+      .orderBy(desc(supportTickets.createdAt))
+      .limit(20);
+    return rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      category: row.category,
+      subject: row.subject,
+      message: row.message,
+      contactEmail: row.contactEmail,
+      status: row.status,
+      resolutionNote: row.resolutionNote,
+      resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+    }));
   }
 }

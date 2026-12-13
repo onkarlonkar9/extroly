@@ -105,6 +105,8 @@ export default function CreateActivityPreviewScreen(): React.JSX.Element {
           ...(draft.guidelines.trim() ? { guidelines: draft.guidelines.trim() } : {}),
           ...(draft.coverAssetId ? { coverAssetId: draft.coverAssetId } : {}),
           ...(draft.communityId ? { communityId: draft.communityId } : {}),
+          visibility: draft.visibility,
+          waitlistEnabled: draft.waitlistEnabled,
         },
       });
       setPublishedId(created.id);
@@ -397,6 +399,7 @@ export default function CreateActivityPreviewScreen(): React.JSX.Element {
       </View>
       <PublishSuccessSheet
         visible={Boolean(publishedId)}
+        activityTitle={draft.title}
         onViewPlan={goToCreatedActivity}
         onMyActivities={goToMyActivities}
       />

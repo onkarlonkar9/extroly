@@ -29,6 +29,11 @@ export class ReviewsController {
     return this.reviews.listActivityReviews(activityId);
   }
 
+  @Get('reviews/me')
+  getMyReviews(@CurrentUser() user: AuthenticatedUser) {
+    return this.reviews.getMyReviews(user.id);
+  }
+
   @Get('reviews/host/:hostUserId')
   listHostReviews(@Param('hostUserId', { schema: UuidSchema }) hostUserId: string) {
     return this.reviews.listHostReviews(hostUserId);

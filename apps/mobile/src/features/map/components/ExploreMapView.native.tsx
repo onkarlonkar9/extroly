@@ -11,35 +11,33 @@
  */
 
 import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
-import { StyleSheet, View, Pressable, ActivityIndicator, Text } from 'react-native';
+import { StyleSheet, View, Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Mapbox from '@rnmapbox/maps';
 import * as Location from 'expo-location';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useTheme, getTextStyle } from '../../../shared/theme';
-import { AppIcon, Button } from '../../../shared/components';
+import { Button } from '../../../shared/components';
 import { mobileEnv } from '../../../shared/config/env';
-import { useNetworkStore, selectIsOffline } from '../../../shared/store/networkStore';
 import { useExploreFilterStore } from '../../explore/store/exploreFilterStore';
 import { useOwnProfileQuery } from '../../profile/hooks/useProfileQueries';
-import { useNeighborhoodsQuery } from '../../auth/hooks/useAuthMutations';
-import { useCreateActivityDraftStore } from '../../activities/store/createDraftStore';
 import { useMapDiscovery, useMapSpontaneous, useMapPreview } from '../hooks/useMapDiscovery';
-import { isApiClientError } from '../../../shared/api/types';
 import type { ExploreFilterValues } from '../../../shared/models/explore';
 import type { MapFilterValues, MapPin, MapViewport } from '../api/mapApi';
-import type { NeighborhoodDto } from '../../auth/api/authApi';
 
 // Import Snapchat-style components
 import { SnapchatStylePin, SnapchatStyleClusterPin } from './SnapchatStylePin';
 import { SpontaneousMarker } from './SpontaneousMarker';
 import { SnapMapPreviewCard } from './SnapMapPreviewCard';
-import { MapCategoryChips } from './MapCategoryChips';
+import { MapCategoryChips, type MapCategoryChip } from './MapCategoryChips';
 import { SearchAreaButton } from './SearchAreaButton';
 import { MapControlPanel } from './MapControlPanel';
+import { SpontaneousUserSheet } from '../../spontaneous/components/SpontaneousUserSheet';
 
 // Map configuration
 import {
   EXTROLY_MAP_STYLE,
+  getMapCategoryColor,
   PUNE_MAP_BOUNDS,
   PUNE_MAP_CENTER,
 } from '../mapboxStyle';
@@ -56,14 +54,44 @@ const MAP_MIN_LNG = 73;
 const MAP_MAX_LNG = 74.5;
 
 // Category configuration for filter chips
-const CATEGORY_CHIPS = [
-  { slug: 'sports', label: 'Sports', icon: 'sports_basketball', color: '#1D4ED8' },
-  { slug: 'food-dining', label: 'Food', icon: 'restaurant', color: '#F59E0B' },
-  { slug: 'arts-crafts', label: 'Arts', icon: 'palette', color: '#8B5CF6' },
-  { slug: 'outdoor-adventure', label: 'Outdoors', icon: 'terrain', color: '#10B981' },
-  { slug: 'social-games', label: 'Social', icon: 'casino', color: '#EC4899' },
-  { slug: 'learning-skills', label: 'Learning', icon: 'school', color: '#6366F1' },
-  { slug: 'wellness', label: 'Wellness', icon: 'spa', color: '#06B6D4' },
+const CATEGORY_CHIPS: MapCategoryChip[] = [
+  { slug: 'sports', label: 'Sports', icon: 'sports_soccer', color: getMapCategoryColor('sports') },
+  {
+    slug: 'food-dining',
+    label: 'Food',
+    icon: 'restaurant',
+    color: getMapCategoryColor('food-dining'),
+  },
+  {
+    slug: 'arts-crafts',
+    label: 'Arts',
+    icon: 'palette',
+    color: getMapCategoryColor('arts-crafts'),
+  },
+  {
+    slug: 'outdoor-adventure',
+    label: 'Outdoors',
+    icon: 'landscape',
+    color: getMapCategoryColor('outdoor-adventure'),
+  },
+  {
+    slug: 'social-games',
+    label: 'Social',
+    icon: 'casino',
+    color: getMapCategoryColor('social-games'),
+  },
+  {
+    slug: 'learning-skills',
+    label: 'Learning',
+    icon: 'menu_book',
+    color: getMapCategoryColor('learning-skills'),
+  },
+  {
+    slug: 'wellness',
+    label: 'Wellness',
+    icon: 'self_improvement',
+    color: getMapCategoryColor('wellness'),
+  },
 ];
 
 // Helper functions
@@ -140,17 +168,15 @@ export default function ExploreMapView({
   onSwitchToList,
 }: ExploreMapViewProps): React.JSX.Element {
   const { colors, fontsLoaded } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const [isFocused, setIsFocused] = useState(false);
   
   // Queries
   const profile = useOwnProfileQuery();
-  const neighborhoodsQuery = useNeighborhoodsQuery();
-  const isOffline = useNetworkStore(selectIsOffline);
   
   // Map state
   const mapCamera = useExploreFilterStore((state) => state.mapCamera);
-  const setMapCamera = useExploreFilterStore((state) => state.setMapCamera);
   const selectedActivityId = useExploreFilterStore((state) => state.selectedMapActivityId);
   const setSelectedActivityId = useExploreFilterStore((state) => state.setSelectedMapActivityId);
   const [selectedSpontaneousUserId, setSelectedSpontaneousUserId] = useState<string | null>(null);
@@ -166,7 +192,7 @@ export default function ExploreMapView({
   const [searchAreaVisible, setSearchAreaVisible] = useState(false);
   const [locationBusy, setLocationBusy] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [mapUnavailable, setMapUnavailable] = useState(!mobileEnv.mapboxToken);
+  const mapUnavailable = !mobileEnv.mapboxToken;
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
   const [followUserLocation, setFollowUserLocation] = useState(false);
   
@@ -180,6 +206,8 @@ export default function ExploreMapView({
   const pins = result?.mode === 'PINS' ? result.items : [];
   const clusters = result?.mode === 'CLUSTERS' ? result.items : [];
   const spontaneousUsers = spontaneousQuery.data?.items || [];
+  const selectedSpontaneousUser =
+    spontaneousUsers.find((user) => user.userId === selectedSpontaneousUserId) ?? null;
   
   // Initial map position with safety checks
   const neighborhood = profile.data?.neighborhood;
@@ -212,34 +240,59 @@ export default function ExploreMapView({
   );
   
   // Map idle handler
-  const handleMapIdle = useCallback((event: any) => {
-    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
-    
-    idleTimerRef.current = setTimeout(() => {
-      const center = event.properties?.center;
-      const bounds = event.properties?.bounds;
-      const zoom = event.properties?.zoom || currentZoom;
-      
-      if (!center || !bounds) return;
-      
-      setCurrentZoom(zoom);
-      
-      const newViewport = getViewport(bounds, zoom);
-      if (!newViewport) return;
-      
-      const prevSearch = lastSearchRef.current;
-      if (!prevSearch) {
-        lastSearchRef.current = { center, zoom };
-        setViewport(newViewport);
-        return;
-      }
-      
-      const movedMeters = distanceMeters(prevSearch.center, center);
-      const zoomChanged = Math.abs(prevSearch.zoom - zoom) >= 0.7;
-      
-      setSearchAreaVisible(movedMeters > 1500 || zoomChanged);
-    }, 350);
-  }, [currentZoom]);
+  const handleMapIdle = useCallback(
+    (event: {
+      properties?: {
+        center?: number[];
+        bounds?: { ne: number[]; sw: number[] };
+        zoom?: number;
+      };
+    }) => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+
+      idleTimerRef.current = setTimeout(() => {
+        const rawCenter = event.properties?.center;
+        const rawBounds = event.properties?.bounds;
+        const zoom = event.properties?.zoom || currentZoom;
+
+        const cLng = rawCenter?.[0];
+        const cLat = rawCenter?.[1];
+        const neLng = rawBounds?.ne?.[0];
+        const neLat = rawBounds?.ne?.[1];
+        const swLng = rawBounds?.sw?.[0];
+        const swLat = rawBounds?.sw?.[1];
+        if (
+          cLng === undefined ||
+          cLat === undefined ||
+          neLng === undefined ||
+          neLat === undefined ||
+          swLng === undefined ||
+          swLat === undefined
+        ) {
+          return;
+        }
+
+        const center: [number, number] = [cLng, cLat];
+        setCurrentZoom(zoom);
+
+        const newViewport = getViewport({ ne: [neLng, neLat], sw: [swLng, swLat] }, zoom);
+        if (!newViewport) return;
+
+        const prevSearch = lastSearchRef.current;
+        if (!prevSearch) {
+          lastSearchRef.current = { center, zoom };
+          setViewport(newViewport);
+          return;
+        }
+
+        const movedMeters = distanceMeters(prevSearch.center, center);
+        const zoomChanged = Math.abs(prevSearch.zoom - zoom) >= 0.7;
+
+        setSearchAreaVisible(movedMeters > 1500 || zoomChanged);
+      }, 350);
+    },
+    [currentZoom],
+  );
   
   // Handle search this area
   const handleSearchArea = useCallback(() => {
@@ -293,7 +346,7 @@ export default function ExploreMapView({
         animationMode: 'easeTo',
         animationDuration: 450,
       });
-    } catch (error) {
+    } catch {
       setToastMessage('Could not get location');
     } finally {
       setLocationBusy(false);
@@ -344,13 +397,13 @@ export default function ExploreMapView({
   // Handle category toggle
   const handleCategoryToggle = useCallback((categorySlug: string | null) => {
     // Update the filter in the explore filter store
-    const setFilters = useExploreFilterStore.getState().setFilters;
-    const currentFilters = useExploreFilterStore.getState().filters;
+    const setFilter = useExploreFilterStore.getState().setFilter;
+    const currentCategorySlug = useExploreFilterStore.getState().categorySlug;
     
-    setFilters({
-      ...currentFilters,
-      categorySlug: currentFilters.categorySlug === categorySlug ? null : categorySlug,
-    });
+    setFilter(
+      'categorySlug',
+      currentCategorySlug === categorySlug ? undefined : (categorySlug ?? undefined),
+    );
   }, []);
   
   // Handle quick join
@@ -387,12 +440,14 @@ export default function ExploreMapView({
   }
   
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
       <Mapbox.MapView
         style={StyleSheet.absoluteFill}
         styleURL={EXTROLY_MAP_STYLE}
         onMapIdle={handleMapIdle}
-        compassEnabled={true}
+        compassEnabled={false}
+        compassViewPosition={3}
+        compassViewMargins={{ x: 16, y: 100 }}
         pitchEnabled={true}
         rotateEnabled={true}
         scrollEnabled={true}
@@ -411,7 +466,7 @@ export default function ExploreMapView({
         />
         
         {/* Activity pins */}
-        {pins.map((pin, index) => (
+        {pins.map((pin) => (
           <Mapbox.PointAnnotation
             key={pin.activityId}
             id={`pin-${pin.activityId}`}
@@ -420,7 +475,7 @@ export default function ExploreMapView({
           >
             <SnapchatStylePin
               categorySlug={pin.pinBadge || 'activity'}
-              categoryColor="#1D4ED8"
+              categoryColor={colors.primaryContainer}
               categoryIcon="place"
               timeLabel={formatTimeLabel(pin.startTime)}
               isUrgent={pin.isUrgent}
@@ -475,7 +530,16 @@ export default function ExploreMapView({
             id="user-location"
             coordinate={userLocation}
           >
-            <View style={[styles.userLocationMarker, { backgroundColor: colors.primary }]}>
+            <View
+              style={[
+                styles.userLocationMarker,
+                {
+                  backgroundColor: colors.primary,
+                  borderColor: colors.onPrimary,
+                  shadowColor: colors.shadow,
+                },
+              ]}
+            >
               <View style={[styles.userLocationDot, { backgroundColor: colors.onPrimary }]} />
             </View>
           </Mapbox.PointAnnotation>
@@ -487,6 +551,7 @@ export default function ExploreMapView({
         visible={searchAreaVisible}
         loading={discoveryQuery.isFetching}
         onPress={handleSearchArea}
+        topInset={insets.top}
       />
       
       {/* Map control panel */}
@@ -496,6 +561,7 @@ export default function ExploreMapView({
         locationLoading={locationBusy}
         followMode={followUserLocation}
         onToggleFollow={() => setFollowUserLocation(!followUserLocation)}
+        bottomInset={insets.bottom}
       />
       
       {/* Category chips */}
@@ -503,6 +569,7 @@ export default function ExploreMapView({
         categories={CATEGORY_CHIPS}
         selectedCategories={filters.categorySlug ? [filters.categorySlug] : []}
         onToggleCategory={handleCategoryToggle}
+        topInset={insets.top}
       />
       
       {/* Preview card */}
@@ -513,6 +580,7 @@ export default function ExploreMapView({
           onViewFull={handleViewFull}
           onDismiss={handleDismissPreview}
           visible={!!selectedActivityId}
+          bottomInset={insets.bottom}
         />
       )}
       
@@ -524,6 +592,13 @@ export default function ExploreMapView({
           </Text>
         </View>
       )}
+      
+      {/* Spontaneous User Sheet */}
+      <SpontaneousUserSheet
+        user={selectedSpontaneousUser}
+        visible={selectedSpontaneousUserId !== null}
+        onClose={() => setSelectedSpontaneousUserId(null)}
+      />
     </View>
   );
 }
@@ -531,7 +606,6 @@ export default function ExploreMapView({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F6FAFE',
   },
   unavailable: {
     flex: 1,
@@ -554,8 +628,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
-    borderColor: 'white',
-    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,

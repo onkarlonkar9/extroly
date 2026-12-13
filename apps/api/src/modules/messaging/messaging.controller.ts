@@ -60,6 +60,24 @@ export class MessagingController {
     return this.messaging.getMessages(viewer.id, conversationId, query);
   }
 
+  @Get(':id/members')
+  @UseGuards(ConversationMemberGuard)
+  getMembers(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) conversationId: string,
+  ) {
+    return this.messaging.getMembers(viewer.id, conversationId);
+  }
+
+  @Get(':id/media')
+  @UseGuards(ConversationMemberGuard)
+  getSharedMedia(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) conversationId: string,
+  ) {
+    return this.messaging.getSharedMedia(viewer.id, conversationId);
+  }
+
   @Post(':id/messages')
   @HttpCode(HttpStatus.OK)
   @UseGuards(ConversationMemberGuard)
@@ -73,6 +91,7 @@ export class MessagingController {
       viewer.id,
       input.body,
       input.clientMessageId,
+      input.attachmentAssetId,
     );
   }
 

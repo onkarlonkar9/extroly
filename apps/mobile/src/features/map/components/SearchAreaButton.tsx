@@ -17,11 +17,12 @@ interface SearchAreaButtonProps {
   visible: boolean;
   loading?: boolean;
   onPress: () => void;
+  topInset?: number;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-export function SearchAreaButton({ visible, loading, onPress }: SearchAreaButtonProps) {
+export function SearchAreaButton({ visible, loading, onPress, topInset = 0 }: SearchAreaButtonProps) {
   const { colors, fontsLoaded } = useTheme();
   const translateY = useSharedValue(-80);
   const opacity = useSharedValue(0);
@@ -51,6 +52,7 @@ export function SearchAreaButton({ visible, loading, onPress }: SearchAreaButton
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }, { scale: scale.value }],
     opacity: opacity.value,
+    top: topInset + 135, // Below header (70px) + chips (56px) + small gap (9px)
   }));
 
   if (!visible) return null;
@@ -71,14 +73,14 @@ export function SearchAreaButton({ visible, loading, onPress }: SearchAreaButton
       ]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color="#FFFFFF" />
+        <ActivityIndicator size="small" color={colors.onPrimary} />
       ) : (
         <>
-          <AppIcon name="refresh" size={20} color="#FFFFFF" />
+          <AppIcon name="refresh" size={20} color={colors.onPrimary} />
           <Text
             style={[
               getTextStyle('label-lg', fontsLoaded),
-              { color: '#FFFFFF', marginLeft: 8, fontWeight: '600' },
+              { color: colors.onPrimary, marginLeft: 8, fontWeight: '600' },
             ]}
           >
             Search This Area
@@ -92,7 +94,6 @@ export function SearchAreaButton({ visible, loading, onPress }: SearchAreaButton
 const styles = StyleSheet.create({
   button: {
     position: 'absolute',
-    top: 100, // Below top bar
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',

@@ -50,7 +50,9 @@ export const ExploreQuerySchema = z
     vibe: vibeSchema,
     matchInterests: booleanQuerySchema,
     joinRule: z.enum(['all', 'open']).default('all'),
-    sort: z.enum(['recommended', 'soonest', 'nearest', 'filling_fast']).default('recommended'),
+    sort: z
+      .enum(['recommended', 'soonest', 'nearest', 'filling_fast', 'newest', 'popular'])
+      .default('recommended'),
     lat: z.coerce.number().min(18).max(19).optional(),
     lng: z.coerce.number().min(73).max(74.5).optional(),
     cursor: z.string().trim().min(1).max(256).optional(),

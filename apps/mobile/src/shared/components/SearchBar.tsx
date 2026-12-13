@@ -17,6 +17,7 @@ export interface SearchBarProps {
   onDebouncedChange?: (text: string) => void;
   debounceMs?: number;
   onSubmit?: (text: string) => void;
+  onFocus?: () => void;
   onPressLaunch?: () => void;
   placeholder?: string;
   accessibilityLabel?: string;
@@ -35,6 +36,7 @@ export function SearchBar({
   onDebouncedChange,
   debounceMs = 300,
   onSubmit,
+  onFocus,
   onPressLaunch,
   placeholder = 'Search plans, cafes, Baner...',
   accessibilityLabel = 'Search plans or communities in Pune',
@@ -126,7 +128,10 @@ export function SearchBar({
         accessibilityLabel={accessibilityLabel}
         autoFocus={autoFocus}
         returnKeyType="search"
-        onFocus={() => setFocused(true)}
+        onFocus={() => {
+          setFocused(true);
+          onFocus?.();
+        }}
         onBlur={() => setFocused(false)}
         onSubmitEditing={() => onSubmit?.(value)}
         style={[getTextStyle('body-md', fontsLoaded), styles.input, { color: colors.onSurface }]}

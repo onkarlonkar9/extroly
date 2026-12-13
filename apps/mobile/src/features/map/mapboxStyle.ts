@@ -31,6 +31,22 @@ export const MAP_BRAND_COLORS = {
   park: '#D4E8D4',
 } as const;
 
+export const MAP_CATEGORY_COLORS: Record<string, string> = {
+  sports: '#1D4ED8',
+  'food-dining': '#F59E0B',
+  'arts-crafts': '#8B5CF6',
+  'outdoor-adventure': '#10B981',
+  'social-games': '#EC4899',
+  'learning-skills': '#6366F1',
+  wellness: '#06B6D4',
+  community: '#8B5CF6',
+  'nightlife-events': '#EC4899',
+} as const;
+
+export function getMapCategoryColor(slug: string): string {
+  return MAP_CATEGORY_COLORS[slug] ?? MAP_BRAND_COLORS.cobalt;
+}
+
 export const PUNE_MAP_BOUNDS = {
   ne: [74.5, 19] as [number, number],
   sw: [73, 18] as [number, number],

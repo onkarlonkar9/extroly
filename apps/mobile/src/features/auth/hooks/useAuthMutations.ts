@@ -6,6 +6,10 @@ export function useRegisterMutation() {
   return useMutation({ mutationFn: authApi.register });
 }
 
+export function useRecordConsentMutation() {
+  return useMutation({ mutationFn: authApi.recordConsent });
+}
+
 export function useVerifyOtpMutation() {
   return useMutation({ mutationFn: authApi.verifyOtp });
 }

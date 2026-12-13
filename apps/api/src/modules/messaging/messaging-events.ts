@@ -3,6 +3,9 @@ export interface PersistedMessageView {
   kind: 'TEXT' | 'SYSTEM';
   systemEventType: string | null;
   body: string | null;
+  attachmentAssetId: string | null;
+  attachmentUrl: string | null;
+  attachmentMime: string | null;
   createdAt: string;
   sender: { userId: string; displayName: string | null; avatarUrl: string | null } | null;
   isHiddenBlockedUser: boolean;

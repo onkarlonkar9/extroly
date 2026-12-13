@@ -1,20 +1,30 @@
 import type {
+  ActivityInvitationStatus,
   AnnouncementAudience,
   BookingStatus,
+  CommunityInviteStatus,
+  CommunityJoinRequestStatus,
+  ExperienceSessionStatus,
   InviteType,
   KudosBadge,
   PaymentMethod,
   PayoutMethod,
   PayoutStatus,
+  ReferralRewardStatus,
+  ReferralRewardType,
+  RefundPolicy,
   ReviewModerationStatus,
   SpontaneousMoodTag,
   SpontaneousStatus,
+  SupportTicketCategory,
+  SupportTicketStatus,
   VerificationDocType,
   VerificationStatus,
   VerificationType,
 } from '@extroly/contracts';
 import {
   boolean,
+  doublePrecision,
   integer,
   jsonb,
   pgTable,
@@ -25,9 +35,11 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { geometryPointColumn } from '../spatial';
 import { activities, communities } from './activities.schema';
 import { mediaAssets, users } from './identity.schema';
 import { neighborhoods } from './reference.schema';
+import { reports } from './safety.schema';
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -58,7 +70,10 @@ export const spontaneousAvailabilities = pgTable('spontaneous_availabilities', {
     .notNull()
     .default('coffee'),
   durationMinutes: smallint('duration_minutes').notNull().default(90),
-  note: varchar('note', { length: 280 }),
+  note: text('note'),
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  locationGeometry: geometryPointColumn('location_geometry'),
   expiresAt: timestamptz('expires_at').notNull(),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
@@ -226,6 +241,8 @@ export const experienceBookings = pgTable('experience_bookings', {
     .default('UPI'),
   providerOrderId: varchar('provider_order_id', { length: 120 }),
   providerPaymentId: varchar('provider_payment_id', { length: 120 }),
+  providerSignature: varchar('provider_signature', { length: 160 }),
+  sessionId: uuid('session_id').references(() => experienceSessions.id, { onDelete: 'set null' }),
   status: varchar('status', { length: 24 })
     .$type<BookingStatus>()
     .notNull()
@@ -317,4 +334,158 @@ export const platformSystemSettings = pgTable('platform_system_settings', {
   description: varchar('description', { length: 240 }),
   updatedByAdminId: uuid('updated_by_admin_id').references(() => users.id),
   updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+});
+
+export const userLegalConsents = pgTable('user_legal_consents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  tosVersion: varchar('tos_version', { length: 32 }).notNull(),
+  privacyVersion: varchar('privacy_version', { length: 32 }).notNull(),
+  safetyGuidelinesAccepted: boolean('safety_guidelines_accepted').notNull().default(true),
+  weeklyDigestOptIn: boolean('weekly_digest_opt_in').notNull().default(false),
+  sourceScreen: varchar('source_screen', { length: 48 }).notNull().default('sign_up'),
+  acceptedAt: timestamptz('accepted_at').notNull().defaultNow(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+});
+
+export const supportTickets = pgTable('support_tickets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  category: varchar('category', { length: 32 }).$type<SupportTicketCategory>().notNull(),
+  subject: varchar('subject', { length: 120 }).notNull(),
+  message: varchar('message', { length: 1500 }).notNull(),
+  contactEmail: varchar('contact_email', { length: 255 }),
+  status: varchar('status', { length: 24 })
+    .$type<SupportTicketStatus>()
+    .notNull()
+    .default('OPEN'),
+  resolutionNote: varchar('resolution_note', { length: 500 }),
+  resolvedAt: timestamptz('resolved_at'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+});
+
+export const reportAttachments = pgTable('report_attachments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  reportId: uuid('report_id')
+    .notNull()
+    .references(() => reports.id, { onDelete: 'cascade' }),
+  mediaAssetId: uuid('media_asset_id')
+    .notNull()
+    .references(() => mediaAssets.id, { onDelete: 'cascade' }),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+});
+
+export const activityInvitations = pgTable('activity_invitations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  activityId: uuid('activity_id')
+    .notNull()
+    .references(() => activities.id, { onDelete: 'cascade' }),
+  inviterUserId: uuid('inviter_user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  inviteeUserId: uuid('invitee_user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  message: varchar('message', { length: 240 }),
+  status: varchar('status', { length: 20 })
+    .$type<ActivityInvitationStatus>()
+    .notNull()
+    .default('PENDING'),
+  respondedAt: timestamptz('responded_at'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+});
+
+export const communityJoinRequests = pgTable('community_join_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  communityId: uuid('community_id')
+    .notNull()
+    .references(() => communities.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  introNote: varchar('intro_note', { length: 280 }),
+  status: varchar('status', { length: 20 })
+    .$type<CommunityJoinRequestStatus>()
+    .notNull()
+    .default('PENDING'),
+  reviewedByUserId: uuid('reviewed_by_user_id').references(() => users.id, {
+    onDelete: 'set null',
+  }),
+  reviewedAt: timestamptz('reviewed_at'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+});
+
+export const communityInvites = pgTable('community_invites', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  communityId: uuid('community_id')
+    .notNull()
+    .references(() => communities.id, { onDelete: 'cascade' }),
+  inviterUserId: uuid('inviter_user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  inviteeUserId: uuid('invitee_user_id').references(() => users.id, { onDelete: 'cascade' }),
+  code: varchar('code', { length: 24 }).notNull(),
+  status: varchar('status', { length: 20 })
+    .$type<CommunityInviteStatus>()
+    .notNull()
+    .default('PENDING'),
+  expiresAt: timestamptz('expires_at'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+});
+
+export const moderationCaseNotes = pgTable('moderation_case_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  reportId: uuid('report_id')
+    .notNull()
+    .references(() => reports.id, { onDelete: 'cascade' }),
+  authorModeratorId: uuid('author_moderator_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'restrict' }),
+  note: varchar('note', { length: 600 }).notNull(),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+});
+
+export const experienceSessions = pgTable('experience_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  activityId: uuid('activity_id')
+    .notNull()
+    .references(() => activities.id, { onDelete: 'cascade' }),
+  title: varchar('title', { length: 100 }).notNull(),
+  startTime: timestamptz('start_time').notNull(),
+  endTime: timestamptz('end_time').notNull(),
+  capacity: smallint('capacity').notNull(),
+  bookedCount: smallint('booked_count').notNull().default(0),
+  priceInr: integer('price_inr').notNull(),
+  status: varchar('status', { length: 20 })
+    .$type<ExperienceSessionStatus>()
+    .notNull()
+    .default('SCHEDULED'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+});
+
+export const referralRewards = pgTable('referral_rewards', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  inviteRedemptionId: uuid('invite_redemption_id').references(() => friendInviteRedemptions.id, {
+    onDelete: 'set null',
+  }),
+  rewardTitle: varchar('reward_title', { length: 120 }).notNull(),
+  rewardType: varchar('reward_type', { length: 24 }).$type<ReferralRewardType>().notNull(),
+  amountInr: integer('amount_inr').notNull().default(0),
+  status: varchar('status', { length: 20 })
+    .$type<ReferralRewardStatus>()
+    .notNull()
+    .default('EARNED'),
+  earnedAt: timestamptz('earned_at').notNull().defaultNow(),
+  redeemedAt: timestamptz('redeemed_at'),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
 });

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { VerificationDocType, VerificationType } from '@extroly/contracts';
@@ -7,6 +7,7 @@ import {
   useMyVerificationQuery,
   useSubmitVerificationMutation,
 } from '../../src/features/social/hooks/usePhase23';
+import { pickAndUploadImage } from '../../src/shared/utils/mediaUpload';
 import {
   AppIcon,
   Button,
@@ -39,8 +40,37 @@ export default function IdentityVerificationScreen(): React.JSX.Element {
   const [documentType, setDocumentType] = useState<VerificationDocType>('PAN');
   const [last4, setLast4] = useState('');
   const [notes, setNotes] = useState('');
+  const [documentAssetId, setDocumentAssetId] = useState<string | undefined>(undefined);
+  const [documentPreviewUrl, setDocumentPreviewUrl] = useState<string | null>(null);
+  const [selfieAssetId, setSelfieAssetId] = useState<string | undefined>(undefined);
+  const [selfiePreviewUrl, setSelfiePreviewUrl] = useState<string | null>(null);
+  const [uploadingSlot, setUploadingSlot] = useState<'doc' | 'selfie' | null>(null);
 
   const statusData = query.data;
+
+  const uploadKycPhoto = async (slot: 'doc' | 'selfie') => {
+    setUploadingSlot(slot);
+    try {
+      const uploaded = await pickAndUploadImage({
+        purpose: 'VERIFICATION_DOC',
+        maxDimension: 1280,
+      });
+      if (!uploaded) return;
+      if (slot === 'doc') {
+        setDocumentAssetId(uploaded.assetId);
+        setDocumentPreviewUrl(uploaded.publicUrl);
+        showToast({ message: 'ID document photo uploaded securely.' });
+      } else {
+        setSelfieAssetId(uploaded.assetId);
+        setSelfiePreviewUrl(uploaded.publicUrl);
+        showToast({ message: 'Selfie verification photo uploaded.' });
+      }
+    } catch {
+      showToast({ message: 'Could not upload photo right now.' });
+    } finally {
+      setUploadingSlot(null);
+    }
+  };
 
   const submit = async () => {
     if (!/^[A-Za-z0-9]{4}$/.test(last4.trim())) {
@@ -52,10 +82,16 @@ export default function IdentityVerificationScreen(): React.JSX.Element {
         verificationType,
         documentType,
         documentLast4: last4.trim().toUpperCase(),
+        documentAssetId,
+        selfieAssetId,
         notes: notes.trim() || undefined,
       });
       setLast4('');
       setNotes('');
+      setDocumentAssetId(undefined);
+      setDocumentPreviewUrl(null);
+      setSelfieAssetId(undefined);
+      setSelfiePreviewUrl(null);
       showToast({ message: 'Verification submitted for Pune Ops review.' });
     } catch {
       showToast({ message: 'A verification request may already be pending.' });
@@ -154,6 +190,44 @@ export default function IdentityVerificationScreen(): React.JSX.Element {
                 autoCapitalize="characters"
                 testID="verification-last4-input"
               />
+              <View style={styles.chips}>
+                <Button
+                  label={documentAssetId ? 'Document Attached' : 'Upload Masked ID'}
+                  iconName="badge"
+                  variant="secondary"
+                  compact
+                  loading={uploadingSlot === 'doc'}
+                  onPress={() => void uploadKycPhoto('doc')}
+                  testID="verification-upload-doc"
+                />
+                <Button
+                  label={selfieAssetId ? 'Selfie Attached' : 'Upload Selfie'}
+                  iconName="add_a_photo"
+                  variant="secondary"
+                  compact
+                  loading={uploadingSlot === 'selfie'}
+                  onPress={() => void uploadKycPhoto('selfie')}
+                  testID="verification-upload-selfie"
+                />
+              </View>
+              {(documentPreviewUrl || selfiePreviewUrl) ? (
+                <View style={styles.previewRow}>
+                  {documentPreviewUrl ? (
+                    <Image
+                      source={{ uri: documentPreviewUrl }}
+                      style={[styles.previewThumb, { borderRadius: radii.md }]}
+                      resizeMode="cover"
+                    />
+                  ) : null}
+                  {selfiePreviewUrl ? (
+                    <Image
+                      source={{ uri: selfiePreviewUrl }}
+                      style={[styles.previewThumb, { borderRadius: radii.md }]}
+                      resizeMode="cover"
+                    />
+                  ) : null}
+                </View>
+              ) : null}
               <TextInputField
                 label="Context for reviewer (optional)"
                 placeholder="Host links or organizer experience in Pune"
@@ -221,5 +295,7 @@ const styles = StyleSheet.create({
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   copy: { flex: 1, gap: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  previewRow: { flexDirection: 'row', gap: 10 },
+  previewThumb: { width: 88, height: 64 },
   historyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
 });

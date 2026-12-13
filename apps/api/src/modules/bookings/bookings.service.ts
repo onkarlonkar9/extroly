@@ -1,11 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import Razorpay from 'razorpay';
 import {
   type ConfirmExperienceBookingInput,
   type CreateExperienceBookingInput,
+  type CreateExperienceSessionInput,
   ERROR_CODES,
   type ExperienceBookingDto,
+  type ExperienceSessionDto,
   type HostDashboardDto,
+  type HostGuestItemDto,
   type HostPayoutAccountDto,
   type RequestBookingRefundInput,
   type UpsertPayoutAccountInput,
@@ -85,9 +89,10 @@ export class BookingsService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  async listExperiences(viewerId: string) {
+  async listExperiences(viewerId: string, hostUserId?: string) {
     const res = await this.database.pool.query<
       ActivitySummaryRow & {
+        hostUserId: string;
         isPaidExperience: boolean;
         refundPolicy: string;
         ratingAvg: string | number | null;
@@ -95,6 +100,7 @@ export class BookingsService {
       }
     >(
       `SELECT a.id,
+              a.host_user_id AS "hostUserId",
               a.title,
               a.status,
               a.join_rule AS "joinRule",
@@ -140,13 +146,15 @@ export class BookingsService {
          AND a.moderation_paused = FALSE
          AND a.status IN ('PUBLISHED', 'FULL')
          AND a.start_time > NOW()
+         AND ($2::uuid IS NULL OR a.host_user_id = $2::uuid)
          AND (a.cost_type = 'PAID_EXPERIENCE' OR a.is_paid_experience = TRUE OR a.cost_amount_inr IS NOT NULL)
        ORDER BY (a.is_paid_experience OR a.cost_type = 'PAID_EXPERIENCE') DESC, a.start_time ASC
        LIMIT 30`,
-      [viewerId],
+      [viewerId, hostUserId ?? null],
     );
     return res.rows.map((row) => ({
       ...mapActivitySummary(row),
+      hostUserId: row.hostUserId,
       isPaidExperience: Boolean(row.isPaidExperience),
       refundPolicy: row.refundPolicy,
       ratingAvg: row.ratingAvg !== null ? Number(row.ratingAvg) : null,
@@ -190,26 +198,88 @@ export class BookingsService {
         throw new DomainException(ERROR_CODES.ACTIVITY_FULL, 'Not enough seats remain for this booking.');
       }
 
-      const unitAmountInr = activity.cost_amount_inr ?? 0;
+      let unitAmountInr = activity.cost_amount_inr ?? 0;
+      if (input.sessionId) {
+        const sessRes = await client.query<{
+          id: string;
+          capacity: number;
+          booked_count: number;
+          price_inr: number;
+          status: string;
+        }>(
+          `SELECT id, capacity, booked_count, price_inr, status
+           FROM experience_sessions
+           WHERE id = $1 AND activity_id = $2
+           FOR UPDATE`,
+          [input.sessionId, input.activityId],
+        );
+        const session = sessRes.rows[0];
+        if (!session || session.status !== 'SCHEDULED') {
+          throw new DomainException(
+            ERROR_CODES.BOOKING_UNAVAILABLE,
+            'Selected experience session is unavailable.',
+          );
+        }
+        if (session.capacity - session.booked_count < input.seats) {
+          throw new DomainException(
+            ERROR_CODES.ACTIVITY_FULL,
+            'Not enough seats left for this session.',
+          );
+        }
+        unitAmountInr = session.price_inr;
+      }
+
       const subtotalInr = unitAmountInr * input.seats;
       const platformFeeInr = Math.round((subtotalInr * (activity.platform_fee_bps ?? 500)) / 10000);
       const totalAmountInr = subtotalInr + platformFeeInr;
       const bookingCode = `EXB${randomBytes(3).toString('hex').toUpperCase()}`;
-      const orderId =
-        totalAmountInr === 0
-          ? null
-          : `order_${this.config.RAZORPAY_KEY_ID ? 'rzp' : 'sbx'}_${randomBytes(6).toString('hex')}`;
+
+      let orderId: string | null = null;
+      const hasLiveKeys = Boolean(this.config.RAZORPAY_KEY_ID && this.config.RAZORPAY_KEY_SECRET);
+      if (totalAmountInr > 0) {
+        if (hasLiveKeys) {
+          try {
+            const clientRzp = new Razorpay({
+              key_id: this.config.RAZORPAY_KEY_ID,
+              key_secret: this.config.RAZORPAY_KEY_SECRET,
+            });
+            const order = await clientRzp.orders.create({
+              amount: totalAmountInr * 100,
+              currency: 'INR',
+              receipt: bookingCode,
+              notes: {
+                activityId: input.activityId,
+                userId,
+              },
+            });
+            orderId = order.id;
+          } catch {
+            throw new DomainException(
+              ERROR_CODES.SERVICE_UNAVAILABLE,
+              'Payment order could not be initialized with Razorpay.',
+            );
+          }
+        } else if (this.config.NODE_ENV === 'production') {
+          throw new DomainException(
+            ERROR_CODES.SERVICE_UNAVAILABLE,
+            'Razorpay credentials are missing in production.',
+          );
+        } else {
+          orderId = `order_sbx_${randomBytes(6).toString('hex')}`;
+        }
+      }
 
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO experience_bookings (
-           activity_id, user_id, seats, unit_amount_inr, subtotal_inr, platform_fee_inr,
+           activity_id, session_id, user_id, seats, unit_amount_inr, subtotal_inr, platform_fee_inr,
            total_amount_inr, currency, payment_provider, payment_method, provider_order_id,
            status, booking_code
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'INR', $8, $9, $10, 'PENDING_PAYMENT', $11)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'INR', $9, $10, $11, 'PENDING_PAYMENT', $12)
          RETURNING id`,
         [
           input.activityId,
+          input.sessionId ?? null,
           userId,
           input.seats,
           unitAmountInr,
@@ -233,7 +303,7 @@ export class BookingsService {
           amountPaise: totalAmountInr * 100,
           currency: 'INR',
           keyId: this.config.RAZORPAY_KEY_ID ?? 'rzp_test_extroly',
-          mode: this.config.RAZORPAY_KEY_ID ? 'razorpay' : 'sandbox',
+          mode: hasLiveKeys ? 'razorpay' : 'sandbox',
         },
       };
     } catch (error) {
@@ -255,11 +325,14 @@ export class BookingsService {
       const bk = await client.query<{
         id: string;
         activity_id: string;
+        session_id: string | null;
         user_id: string;
         seats: number;
+        total_amount_inr: number;
+        provider_order_id: string | null;
         status: string;
       }>(
-        `SELECT id, activity_id, user_id, seats, status
+        `SELECT id, activity_id, session_id, user_id, seats, total_amount_inr, provider_order_id, status
          FROM experience_bookings
          WHERE id = $1 AND user_id = $2
          FOR UPDATE`,
@@ -273,12 +346,48 @@ export class BookingsService {
       }
 
       if (input.simulateFailure) {
+        if (this.config.NODE_ENV === 'production') {
+          throw new DomainException(
+            ERROR_CODES.BAD_REQUEST,
+            'Simulated failures are disabled in production.',
+          );
+        }
         await client.query(
           `UPDATE experience_bookings SET status = 'FAILED', updated_at = NOW() WHERE id = $1`,
           [bookingId],
         );
         await client.query('COMMIT');
         return this.getBooking(userId, bookingId);
+      }
+
+      const secret = this.config.RAZORPAY_KEY_SECRET;
+      let paymentId = input.providerPaymentId;
+      if (booking.total_amount_inr > 0 && secret) {
+        const orderId = input.providerOrderId ?? booking.provider_order_id;
+        if (!orderId || !paymentId || !input.providerSignature) {
+          throw new DomainException(
+            ERROR_CODES.UNAUTHORIZED,
+            'Razorpay order ID, payment ID, and signature are required.',
+          );
+        }
+        const expected = createHmac('sha256', secret)
+          .update(`${orderId}|${paymentId}`)
+          .digest('hex');
+        const sigBuf = Buffer.from(input.providerSignature, 'utf8');
+        const expBuf = Buffer.from(expected, 'utf8');
+        if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+          await client.query(
+            `UPDATE experience_bookings SET status = 'FAILED', updated_at = NOW() WHERE id = $1`,
+            [bookingId],
+          );
+          await client.query('COMMIT');
+          throw new DomainException(
+            ERROR_CODES.UNAUTHORIZED,
+            'Invalid Razorpay payment signature.',
+          );
+        }
+      } else {
+        paymentId = paymentId ?? `pay_sbx_${randomBytes(6).toString('hex')}`;
       }
 
       const act = await client.query<{
@@ -299,14 +408,27 @@ export class BookingsService {
         throw new DomainException(ERROR_CODES.ACTIVITY_FULL, 'Spots filled before payment settled.');
       }
 
-      const paymentId =
-        input.providerPaymentId ?? `pay_sbx_${randomBytes(6).toString('hex')}`;
       await client.query(
         `UPDATE experience_bookings
-         SET status = 'CONFIRMED', provider_payment_id = $2, paid_at = NOW(), updated_at = NOW()
+         SET status = 'CONFIRMED',
+             provider_payment_id = $2,
+             provider_signature = $3,
+             paid_at = NOW(),
+             updated_at = NOW()
          WHERE id = $1`,
-        [bookingId, paymentId],
+        [bookingId, paymentId ?? null, input.providerSignature ?? null],
       );
+
+      if (booking.session_id) {
+        await client.query(
+          `UPDATE experience_sessions
+           SET booked_count = LEAST(capacity, booked_count + $2),
+               status = CASE WHEN booked_count + $2 >= capacity THEN 'FULL' ELSE status END,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [booking.session_id, booking.seats],
+        );
+      }
 
       await client.query(
         `INSERT INTO activity_participants (activity_id, user_id, role, status)
@@ -353,21 +475,46 @@ export class BookingsService {
       const expected = createHmac('sha256', this.config.RAZORPAY_WEBHOOK_SECRET)
         .update(JSON.stringify(payload))
         .digest('hex');
-      if (expected !== signature) {
+      const sigBuf = Buffer.from(signature, 'utf8');
+      const expBuf = Buffer.from(expected, 'utf8');
+      if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
         throw new DomainException(ERROR_CODES.UNAUTHORIZED, 'Invalid Razorpay signature.');
       }
     }
+
+    const nestedPayment = (
+      payload.payload as { payment?: { entity?: { order_id?: unknown; id?: unknown } } } | undefined
+    )?.payment?.entity;
     const orderId =
-      typeof payload.orderId === 'string'
-        ? payload.orderId
-        : undefined;
+      typeof nestedPayment?.order_id === 'string'
+        ? nestedPayment.order_id
+        : typeof payload.orderId === 'string'
+          ? payload.orderId
+          : undefined;
+    const paymentId =
+      typeof nestedPayment?.id === 'string'
+        ? nestedPayment.id
+        : typeof payload.paymentId === 'string'
+          ? payload.paymentId
+          : undefined;
+
     if (orderId && payload.event === 'payment.captured') {
-      await this.database.pool.query(
-        `UPDATE experience_bookings
-         SET status = 'CONFIRMED', paid_at = COALESCE(paid_at, NOW()), updated_at = NOW()
-         WHERE provider_order_id = $1 AND status = 'PENDING_PAYMENT'`,
+      const bookingRes = await this.database.pool.query<{ id: string; user_id: string }>(
+        `SELECT id, user_id FROM experience_bookings WHERE provider_order_id = $1 LIMIT 1`,
         [orderId],
       );
+      const bk = bookingRes.rows[0];
+      if (bk) {
+        await this.database.pool.query(
+          `UPDATE experience_bookings
+           SET status = 'CONFIRMED',
+               provider_payment_id = COALESCE($2, provider_payment_id),
+               paid_at = COALESCE(paid_at, NOW()),
+               updated_at = NOW()
+           WHERE id = $1 AND status = 'PENDING_PAYMENT'`,
+          [bk.id, paymentId ?? null],
+        );
+      }
     }
     return { received: true };
   }
@@ -732,5 +879,300 @@ export class BookingsService {
       ],
     );
     return { payoutId: res.rows[0]?.id, amountInr: dashboard.pendingPayoutInr, status: 'PROCESSING' };
+  }
+
+  async listExperienceSessions(activityId: string): Promise<ExperienceSessionDto[]> {
+    const res = await this.database.pool.query<{
+      id: string;
+      activityId: string;
+      title: string;
+      startTime: Date | string;
+      endTime: Date | string;
+      capacity: number;
+      bookedCount: number;
+      priceInr: number;
+      status: ExperienceSessionDto['status'];
+      createdAt: Date | string;
+    }>(
+      `SELECT id,
+              activity_id AS "activityId",
+              title,
+              start_time AS "startTime",
+              end_time AS "endTime",
+              capacity,
+              booked_count AS "bookedCount",
+              price_inr AS "priceInr",
+              status,
+              created_at AS "createdAt"
+       FROM experience_sessions
+       WHERE activity_id = $1
+       ORDER BY start_time ASC
+       LIMIT 30`,
+      [activityId],
+    );
+    return res.rows.map((row) => ({
+      id: row.id,
+      activityId: row.activityId,
+      title: row.title,
+      startTime: toIso(row.startTime) ?? new Date().toISOString(),
+      endTime: toIso(row.endTime) ?? new Date().toISOString(),
+      capacity: Number(row.capacity),
+      bookedCount: Number(row.bookedCount),
+      priceInr: Number(row.priceInr),
+      status: row.status,
+      createdAt: toIso(row.createdAt) ?? new Date().toISOString(),
+    }));
+  }
+
+  async createExperienceSession(
+    hostUserId: string,
+    activityId: string,
+    input: CreateExperienceSessionInput,
+  ): Promise<ExperienceSessionDto> {
+    const act = await this.database.pool.query<{ host_user_id: string }>(
+      `SELECT host_user_id FROM activities WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [activityId],
+    );
+    if (!act.rows[0]) {
+      throw new DomainException(ERROR_CODES.NOT_FOUND, 'Experience not found.');
+    }
+    if (act.rows[0].host_user_id !== hostUserId) {
+      throw new DomainException(
+        ERROR_CODES.FORBIDDEN,
+        'Only the host can add sessions for this experience.',
+      );
+    }
+    if (new Date(input.endTime) <= new Date(input.startTime)) {
+      throw new DomainException(
+        ERROR_CODES.VALIDATION_ERROR,
+        'Session end time must be after start time.',
+      );
+    }
+    const res = await this.database.pool.query<{ id: string }>(
+      `INSERT INTO experience_sessions (activity_id, title, start_time, end_time, capacity, price_inr)
+       VALUES ($1, $2, $3::timestamptz, $4::timestamptz, $5, $6)
+       RETURNING id`,
+      [activityId, input.title, input.startTime, input.endTime, input.capacity, input.priceInr],
+    );
+    const sessions = await this.listExperienceSessions(activityId);
+    const created = sessions.find((s) => s.id === res.rows[0]?.id);
+    if (!created) throw new DomainException(ERROR_CODES.INTERNAL_ERROR, 'Could not load session.');
+    return created;
+  }
+
+  async getExperienceDetail(viewerId: string, activityId: string) {
+    const experiences = await this.listExperiences(viewerId);
+    const matched = experiences.find((item) => item.id === activityId);
+    if (!matched) {
+      const fallback = await this.database.pool.query<{
+        id: string;
+        title: string;
+        description: string;
+        refundPolicy: string;
+        ratingAvg: string | number | null;
+        reviewCount: number;
+      }>(
+        `SELECT id, title, description, refund_policy AS "refundPolicy",
+                rating_avg AS "ratingAvg", review_count AS "reviewCount"
+         FROM activities WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+        [activityId],
+      );
+      if (!fallback.rows[0]) {
+        throw new DomainException(ERROR_CODES.NOT_FOUND, 'Experience not found.');
+      }
+    }
+    const [sessions, reviewsRes] = await Promise.all([
+      this.listExperienceSessions(activityId),
+      this.database.pool.query<{
+        id: string;
+        rating: number;
+        comment: string | null;
+        reviewerName: string;
+        createdAt: Date | string;
+      }>(
+        `SELECT r.id, r.rating, r.comment, p.display_name AS "reviewerName", r.created_at AS "createdAt"
+         FROM activity_reviews r
+         INNER JOIN user_profiles p ON p.user_id = r.reviewer_user_id
+         WHERE r.activity_id = $1 AND r.moderation_status = 'VISIBLE'
+         ORDER BY r.created_at DESC
+         LIMIT 20`,
+        [activityId],
+      ),
+    ]);
+    return {
+      experience: matched ?? null,
+      sessions,
+      reviews: reviewsRes.rows.map((row) => ({
+        id: row.id,
+        rating: Number(row.rating),
+        comment: row.comment,
+        reviewerName: row.reviewerName,
+        createdAt: toIso(row.createdAt) ?? new Date().toISOString(),
+      })),
+    };
+  }
+
+  async getHostPublicProfile(hostUserId: string) {
+    const [profRes, expRes, revRes] = await Promise.all([
+      this.database.pool.query<{
+        userId: string;
+        displayName: string;
+        bio: string | null;
+        avatarUrl: string | null;
+        neighborhoodName: string | null;
+        isVerifiedIdentity: boolean;
+        verifiedHostBadge: boolean;
+        hostedCompletedCount: number;
+        ratingAvg: string | number | null;
+        reviewCount: number;
+      }>(
+        `SELECT u.id AS "userId",
+                p.display_name AS "displayName",
+                p.bio,
+                ma.public_url AS "avatarUrl",
+                n.name AS "neighborhoodName",
+                p.is_verified_identity AS "isVerifiedIdentity",
+                p.verified_host_badge AS "verifiedHostBadge",
+                p.hosted_completed_count AS "hostedCompletedCount",
+                p.rating_avg AS "ratingAvg",
+                p.review_count AS "reviewCount"
+         FROM users u
+         INNER JOIN user_profiles p ON p.user_id = u.id
+         LEFT JOIN media_assets ma ON ma.id = p.avatar_asset_id AND ma.status = 'ACTIVE'
+         LEFT JOIN neighborhoods n ON n.id = p.neighborhood_id
+         WHERE u.id = $1 AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+         LIMIT 1`,
+        [hostUserId],
+      ),
+      this.listExperiences(hostUserId, hostUserId),
+      this.database.pool.query<{
+        id: string;
+        activityTitle: string;
+        reviewerName: string;
+        rating: number;
+        comment: string | null;
+        createdAt: Date | string;
+      }>(
+        `SELECT r.id,
+                a.title AS "activityTitle",
+                p.display_name AS "reviewerName",
+                r.rating,
+                r.comment,
+                r.created_at AS "createdAt"
+         FROM activity_reviews r
+         INNER JOIN activities a ON a.id = r.activity_id
+         INNER JOIN user_profiles p ON p.user_id = r.reviewer_user_id
+         WHERE r.host_user_id = $1 AND r.moderation_status = 'VISIBLE'
+         ORDER BY r.created_at DESC
+         LIMIT 20`,
+        [hostUserId],
+      ),
+    ]);
+    const prof = profRes.rows[0];
+    if (!prof) {
+      throw new DomainException(ERROR_CODES.NOT_FOUND, 'Host profile not found.');
+    }
+    return {
+      host: {
+        userId: prof.userId,
+        displayName: prof.displayName,
+        bio: prof.bio,
+        avatarUrl: prof.avatarUrl,
+        neighborhoodName: prof.neighborhoodName,
+        isVerifiedIdentity: Boolean(prof.isVerifiedIdentity),
+        verifiedHostBadge: Boolean(prof.verifiedHostBadge),
+        hostedCompletedCount: Number(prof.hostedCompletedCount ?? 0),
+        ratingAvg: prof.ratingAvg !== null ? Number(prof.ratingAvg) : null,
+        reviewCount: Number(prof.reviewCount ?? 0),
+      },
+      experiences: expRes,
+      reviews: revRes.rows.map((r) => ({
+        id: r.id,
+        activityTitle: r.activityTitle,
+        reviewerName: r.reviewerName,
+        rating: Number(r.rating),
+        comment: r.comment,
+        createdAt: toIso(r.createdAt) ?? new Date().toISOString(),
+      })),
+    };
+  }
+
+  async listHostGuests(hostUserId: string, activityId: string): Promise<HostGuestItemDto[]> {
+    const act = await this.database.pool.query<{ host_user_id: string }>(
+      `SELECT host_user_id FROM activities WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [activityId],
+    );
+    if (!act.rows[0]) throw new DomainException(ERROR_CODES.NOT_FOUND, 'Activity not found.');
+    if (act.rows[0].host_user_id !== hostUserId) {
+      throw new DomainException(ERROR_CODES.FORBIDDEN, 'Only the host can view guest rosters.');
+    }
+
+    const res = await this.database.pool.query<{
+      userId: string;
+      displayName: string;
+      avatarUrl: string | null;
+      participantStatus: string;
+      checkedInAt: Date | string | null;
+      bookingId: string | null;
+      bookingCode: string | null;
+      bookingStatus: HostGuestItemDto['bookingStatus'];
+      seats: number | null;
+      totalAmountInr: number | null;
+    }>(
+      `SELECT ap.user_id AS "userId",
+              p.display_name AS "displayName",
+              ma.public_url AS "avatarUrl",
+              ap.status AS "participantStatus",
+              ap.checked_in_at AS "checkedInAt",
+              eb.id AS "bookingId",
+              eb.booking_code AS "bookingCode",
+              eb.status AS "bookingStatus",
+              eb.seats,
+              eb.total_amount_inr AS "totalAmountInr"
+       FROM activity_participants ap
+       INNER JOIN user_profiles p ON p.user_id = ap.user_id
+       LEFT JOIN media_assets ma ON ma.id = p.avatar_asset_id AND ma.status = 'ACTIVE'
+       LEFT JOIN LATERAL (
+         SELECT id, booking_code, status, seats, total_amount_inr
+         FROM experience_bookings
+         WHERE activity_id = ap.activity_id AND user_id = ap.user_id
+         ORDER BY created_at DESC
+         LIMIT 1
+       ) eb ON TRUE
+       WHERE ap.activity_id = $1 AND ap.role = 'PARTICIPANT'
+       ORDER BY ap.joined_at ASC`,
+      [activityId],
+    );
+    return res.rows.map((row) => ({
+      userId: row.userId,
+      displayName: row.displayName,
+      avatarUrl: row.avatarUrl,
+      participantStatus: row.participantStatus,
+      checkedInAt: toIso(row.checkedInAt),
+      checkinCode: `EXT${row.userId.replace(/-/g, '').slice(0, 6).toUpperCase()}`,
+      bookingId: row.bookingId,
+      bookingCode: row.bookingCode,
+      bookingStatus: row.bookingStatus,
+      seats: Number(row.seats ?? 1),
+      totalAmountInr: Number(row.totalAmountInr ?? 0),
+    }));
+  }
+
+  async checkInGuestByHost(hostUserId: string, activityId: string, guestUserId: string) {
+    const act = await this.database.pool.query<{ host_user_id: string }>(
+      `SELECT host_user_id FROM activities WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [activityId],
+    );
+    if (!act.rows[0]) throw new DomainException(ERROR_CODES.NOT_FOUND, 'Activity not found.');
+    if (act.rows[0].host_user_id !== hostUserId) {
+      throw new DomainException(ERROR_CODES.FORBIDDEN, 'Only the host can check in guests.');
+    }
+    await this.database.pool.query(
+      `UPDATE activity_participants
+       SET checked_in_at = NOW(), check_in_method = 'HOST'
+       WHERE activity_id = $1 AND user_id = $2 AND status = 'CONFIRMED'`,
+      [activityId, guestUserId],
+    );
+    return { checkedIn: true, guestUserId };
   }
 }

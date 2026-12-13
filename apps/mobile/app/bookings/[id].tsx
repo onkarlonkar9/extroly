@@ -2,7 +2,12 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useBookingQuery, useRequestRefundMutation } from '../../src/features/social/hooks/usePhase23';
+import { RazorpayCheckoutModal } from '../../src/features/bookings/components/RazorpayCheckoutModal';
+import {
+  useBookingQuery,
+  useExperienceDetailQuery,
+  useRequestRefundMutation,
+} from '../../src/features/social/hooks/usePhase23';
 import {
   BottomSheet,
   Button,
@@ -24,11 +29,12 @@ export default function BookingReceiptScreen(): React.JSX.Element {
   const showToast = useToastStore((state) => state.showToast);
 
   const query = useBookingQuery(bookingId);
+  const booking = query.data;
+  const expDetail = useExperienceDetailQuery(booking?.activityId ?? '');
   const refundMutation = useRequestRefundMutation(bookingId);
   const [refundSheetVisible, setRefundSheetVisible] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [reason, setReason] = useState('');
-
-  const booking = query.data;
 
   const submitRefund = async () => {
     if (reason.trim().length < 4) {
@@ -117,10 +123,31 @@ export default function BookingReceiptScreen(): React.JSX.Element {
                   testID="booking-refund-open"
                 />
               </View>
+            ) : booking.status === 'PENDING_PAYMENT' || booking.status === 'FAILED' ? (
+              <View style={styles.actions}>
+                <Button
+                  label={booking.status === 'FAILED' ? 'Retry Checkout' : 'Complete Payment'}
+                  iconName="payments"
+                  fullWidth
+                  loading={expDetail.isLoading}
+                  onPress={() => setCheckoutOpen(true)}
+                  testID="booking-retry-checkout"
+                />
+              </View>
             ) : null}
           </View>
         )}
       </ScrollView>
+
+      <RazorpayCheckoutModal
+        visible={checkoutOpen}
+        experience={expDetail.data?.experience ?? null}
+        onClose={() => setCheckoutOpen(false)}
+        onConfirmed={() => {
+          setCheckoutOpen(false);
+          void query.refetch();
+        }}
+      />
 
       <BottomSheet
         visible={refundSheetVisible}

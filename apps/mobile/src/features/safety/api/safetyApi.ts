@@ -8,6 +8,8 @@ export interface SafetyReportInput {
   reason: ReportReason;
   details?: string;
   alsoBlockUser: boolean;
+  attachmentAssetIds?: string[];
+  priorityOverride?: 'P0';
   /** Used only by the app to evict the reported profile from cached screens. */
   reportedUserId?: string;
 }

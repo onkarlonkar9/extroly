@@ -25,6 +25,7 @@ import {
 import { useOwnProfileQuery } from '../../src/features/profile/hooks/useProfileQueries';
 import { useProfilePhotoUpload } from '../../src/features/profile/hooks/useProfilePhotoUpload';
 import { useMyActivitiesQuery } from '../../src/features/activities/hooks/useActivityDetail';
+import { GoLiveButton, GoLiveModal, ActiveAvailabilityBanner, useMySpontaneous } from '../../src/features/spontaneous';
 
 type ActivityTab = 'upcoming' | 'created' | 'past';
 
@@ -103,6 +104,8 @@ export default function ProfileTabScreen(): React.JSX.Element {
   } = useProfilePhotoUpload();
   const [activityTab, setActivityTab] = useState<ActivityTab>('upcoming');
   const activitiesQuery = useMyActivitiesQuery(activityTab);
+  const [goLiveModalVisible, setGoLiveModalVisible] = useState(false);
+  const mySpontaneous = useMySpontaneous();
 
   if (!profileQuery.data && profileQuery.isLoading) {
     return (
@@ -290,6 +293,13 @@ export default function ProfileTabScreen(): React.JSX.Element {
               testID="profile-edit-button"
             />
 
+            {/* Spontaneous Availability Section */}
+            {mySpontaneous.data ? (
+              <ActiveAvailabilityBanner availability={mySpontaneous.data} />
+            ) : (
+              <GoLiveButton onPress={() => setGoLiveModalVisible(true)} variant="card" />
+            )}
+
             {profile.profileCompletionPct < 100 ? (
               <CompletionProgressCard
                 percentage={profile.profileCompletionPct}
@@ -339,6 +349,12 @@ export default function ProfileTabScreen(): React.JSX.Element {
                 label="Safety Centre"
                 onPress={() => router.push('/safety')}
                 testID="profile-safety-centre"
+              />
+              <QuickLink
+                icon="reviews"
+                label="My Reviews"
+                onPress={() => router.push('/profile/reviews' as Href)}
+                testID="profile-reviews"
               />
             </View>
 
@@ -504,6 +520,9 @@ export default function ProfileTabScreen(): React.JSX.Element {
           </View>
         </View>
       </ScrollView>
+      
+      {/* Go Live Modal */}
+      <GoLiveModal visible={goLiveModalVisible} onClose={() => setGoLiveModalVisible(false)} />
     </View>
   );
 }

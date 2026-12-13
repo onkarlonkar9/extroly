@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Image } from 'expo-image';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import {
@@ -10,6 +10,19 @@ import {
   useToggleCommunityMembershipMutation,
 } from '../../src/features/communities/hooks/useCommunities';
 import type { CommunityMemberDto } from '../../src/features/communities/api/communitiesApi';
+import {
+  useAddPostCommentMutation,
+  useCommunityJoinRequestsQuery,
+  useCommunityPostsQuery,
+  useCreateCommunityInviteMutation,
+  useCreateCommunityPostMutation,
+  useOpenCommunityChatMutation,
+  usePostCommentsQuery,
+  useReviewCommunityJoinRequestMutation,
+  useSubmitCommunityJoinRequestMutation,
+  useTogglePostLikeMutation,
+  useUpdateCommunityMemberRoleMutation,
+} from '../../src/features/social/hooks/usePhase23';
 import type { CommunitySummary } from '../../src/shared/models/activity';
 import { resolveCategoryCoverIllustration } from '../../src/shared/assets/illustrations';
 import {
@@ -21,17 +34,21 @@ import {
   ConfirmDialog,
   EmptyState,
   IconButton,
+  PillBadge,
   SegmentedTabPills,
   SkeletonLoader,
+  TextInputField,
 } from '../../src/shared/components';
 import { EditorialIllustration } from '../../src/shared/components/EditorialIllustration';
+import { useToastStore } from '../../src/shared/store/toastStore';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 import { selectIsOffline, useNetworkStore } from '../../src/shared/store/networkStore';
 
-type CommunityDetailTab = 'plans' | 'members' | 'rules';
+type CommunityDetailTab = 'plans' | 'posts' | 'members' | 'rules';
 
 const DETAIL_TABS = [
   { key: 'plans', label: 'Plans' },
+  { key: 'posts', label: 'Posts' },
   { key: 'members', label: 'Members' },
   { key: 'rules', label: 'Rules' },
 ] as const;
@@ -40,12 +57,26 @@ function firstParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
 }
 
+function formatShortDate(isoValue: string): string {
+  const date = new Date(isoValue);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
 function MemberRow({
   member,
+  isAdminViewer,
   onPress,
+  onManage,
 }: {
   member: CommunityMemberDto;
+  isAdminViewer: boolean;
   onPress: () => void;
+  onManage?: () => void;
 }): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
   return (
@@ -80,7 +111,7 @@ function MemberRow({
           {member.neighborhood?.name ?? 'Pune'}
         </Text>
       </View>
-      {member.role === 'ADMIN' ? (
+      {member.role !== 'MEMBER' ? (
         <View
           style={[
             styles.adminPill,
@@ -90,11 +121,21 @@ function MemberRow({
           <Text
             style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSecondaryContainer }]}
           >
-            Admin
+            {member.role === 'ADMIN' ? 'Admin' : 'Moderator'}
           </Text>
         </View>
       ) : null}
-      <AppIcon name="chevron_right" size={18} color={colors.onSurfaceVariant} />
+      {isAdminViewer && !member.isViewer && onManage ? (
+        <IconButton
+          iconName="more_vert"
+          size="compact"
+          accessibilityLabel={`Manage ${member.displayName}`}
+          surface="neutral"
+          onPress={onManage}
+        />
+      ) : (
+        <AppIcon name="chevron_right" size={18} color={colors.onSurfaceVariant} />
+      )}
     </Pressable>
   );
 }
@@ -103,6 +144,7 @@ export default function CommunityDetailScreen(): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const showToast = useToastStore((state) => state.showToast);
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const communityId = firstParam(params.id);
   const isOffline = useNetworkStore(selectIsOffline);
@@ -110,10 +152,31 @@ export default function CommunityDetailScreen(): React.JSX.Element {
   const [tab, setTab] = useState<CommunityDetailTab>('plans');
   const [menuVisible, setMenuVisible] = useState(false);
   const [leaveVisible, setLeaveVisible] = useState(false);
+  const [requestSheetVisible, setRequestSheetVisible] = useState(false);
+  const [requestsReviewVisible, setRequestsReviewVisible] = useState(false);
+  const [requestIntroNote, setRequestIntroNote] = useState('');
+  const [postTitle, setPostTitle] = useState('');
+  const [postBody, setPostBody] = useState('');
+  const [activePostId, setActivePostId] = useState<string | null>(null);
+  const [commentText, setCommentText] = useState('');
+  const [managedMember, setManagedMember] = useState<CommunityMemberDto | null>(null);
   const [coverFailed, setCoverFailed] = useState(false);
+
   const membershipMutation = useToggleCommunityMembershipMutation();
   const activitiesQuery = useCommunityActivitiesQuery(communityId, tab === 'plans');
+  const postsQuery = useCommunityPostsQuery(communityId, tab === 'posts');
   const membersQuery = useCommunityMembersQuery(communityId, tab === 'members');
+  const createPostMutation = useCreateCommunityPostMutation(communityId);
+  const toggleLikeMutation = useTogglePostLikeMutation(communityId);
+  const postCommentsQuery = usePostCommentsQuery(communityId, activePostId);
+  const addCommentMutation = useAddPostCommentMutation(communityId, activePostId ?? '');
+  const openChatMutation = useOpenCommunityChatMutation();
+  const inviteMutation = useCreateCommunityInviteMutation(communityId);
+  const submitJoinReqMutation = useSubmitCommunityJoinRequestMutation(communityId);
+  const joinRequestsQuery = useCommunityJoinRequestsQuery(communityId, requestsReviewVisible);
+  const reviewJoinReqMutation = useReviewCommunityJoinRequestMutation(communityId);
+  const updateRoleMutation = useUpdateCommunityMemberRoleMutation(communityId);
+
   const detail = detailQuery.data;
   const community = useMemo<CommunitySummary | undefined>(
     () =>
@@ -135,7 +198,9 @@ export default function CommunityDetailScreen(): React.JSX.Element {
     [detail],
   );
   const activities = activitiesQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const posts = postsQuery.data ?? [];
   const members = membersQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const isAdminViewer = detail?.viewerRole === 'ADMIN';
   const remoteCover = Boolean(
     detail?.coverUrl && /^https?:\/\//i.test(detail.coverUrl) && !coverFailed,
   );
@@ -165,10 +230,74 @@ export default function CommunityDetailScreen(): React.JSX.Element {
     } as unknown as Href);
   };
 
+  const handleOpenChat = async () => {
+    try {
+      const result = await openChatMutation.mutateAsync(communityId);
+      router.push(`/chat/${result.conversationId}` as Href);
+    } catch {
+      showToast({ message: 'Could not open community chat right now.' });
+    }
+  };
+
+  const handleShareInvite = async () => {
+    try {
+      const invite = await inviteMutation.mutateAsync();
+      await Share.share({
+        message: `Join our "${detail?.name ?? 'Pune community'}" circle on EXTROLY! Code: ${invite.code}`,
+      });
+    } catch {
+      showToast({ message: 'Could not create community invite.' });
+    }
+  };
+
+  const handleCreatePost = async () => {
+    if (postBody.trim().length < 2) {
+      showToast({ message: 'Write a short update first.' });
+      return;
+    }
+    try {
+      await createPostMutation.mutateAsync({
+        title: postTitle.trim() || undefined,
+        body: postBody.trim(),
+      });
+      setPostTitle('');
+      setPostBody('');
+      showToast({ message: 'Post published to community.' });
+    } catch {
+      showToast({ message: 'Could not publish your post.' });
+    }
+  };
+
+  const handleAddComment = async () => {
+    if (!activePostId || commentText.trim().length < 1) return;
+    try {
+      await addCommentMutation.mutateAsync({ body: commentText.trim() });
+      setCommentText('');
+    } catch {
+      showToast({ message: 'Could not post comment.' });
+    }
+  };
+
+  const handleSubmitJoinRequest = async () => {
+    try {
+      const res = await submitJoinReqMutation.mutateAsync(requestIntroNote);
+      setRequestSheetVisible(false);
+      setRequestIntroNote('');
+      showToast({
+        message:
+          res.outcome === 'JOINED'
+            ? `Welcome to ${detail?.name ?? 'the community'}!`
+            : 'Join request sent to community admins.',
+      });
+    } catch {
+      showToast({ message: 'Could not submit join request.' });
+    }
+  };
+
   if (!detail && detailQuery.isLoading) {
     return (
       <View style={[styles.loadingPage, { backgroundColor: colors.background }]}>
-        <View style={{ height: 210 }}>
+        <View style={styles.loadingCover}>
           <EditorialIllustration name="hero_communities" height={210} borderRadius={0} />
         </View>
         <View style={styles.loadingContent}>
@@ -251,6 +380,137 @@ export default function CommunityDetailScreen(): React.JSX.Element {
     );
   };
 
+  const renderPosts = () => (
+    <View style={styles.tabContent} testID="community-posts-tab">
+      {detail.isJoined ? (
+        <View
+          style={[
+            styles.composerCard,
+            {
+              backgroundColor: colors.surfaceContainerLow,
+              borderColor: colors.outlineVariant,
+              borderRadius: radii.xl,
+            },
+          ]}
+        >
+          <TextInputField
+            label="Post to circle"
+            placeholder="Topic title (optional)"
+            value={postTitle}
+            onChangeText={setPostTitle}
+            maxLength={120}
+            testID="community-post-title"
+          />
+          <TextInputField
+            label="Update"
+            placeholder="Share an upcoming hangout tip, gear question, or recap..."
+            value={postBody}
+            onChangeText={setPostBody}
+            multiline
+            maxLength={1200}
+            testID="community-post-body"
+          />
+          <Button
+            label="Publish post"
+            iconName="send"
+            compact
+            loading={createPostMutation.isPending}
+            onPress={() => void handleCreatePost()}
+            testID="community-post-submit"
+          />
+        </View>
+      ) : null}
+
+      {postsQuery.isLoading ? (
+        <SkeletonLoader variant="card" count={3} />
+      ) : posts.length === 0 ? (
+        <EmptyState
+          title="No discussions yet"
+          message={
+            detail.isJoined
+              ? 'Be the first to share a post with this Pune circle.'
+              : 'Join this community to post updates and join discussions.'
+          }
+          iconName="forum"
+        />
+      ) : (
+        <View style={styles.cardList}>
+          {posts.map((post) => (
+            <View
+              key={post.id}
+              style={[
+                styles.postCard,
+                {
+                  backgroundColor: colors.surfaceContainerLowest,
+                  borderColor: colors.outlineVariant,
+                  borderRadius: radii.xl,
+                },
+              ]}
+              testID={`community-post-${post.id}`}
+            >
+              <View style={styles.postHeader}>
+                <Avatar name={post.authorName} uri={post.authorAvatarUrl} size={36} />
+                <View style={styles.memberCopy}>
+                  <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
+                    {post.authorName}
+                  </Text>
+                  <Text
+                    style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                  >
+                    {formatShortDate(post.createdAt)}
+                  </Text>
+                </View>
+                {post.isPinned ? <PillBadge label="Pinned" tone="secondary" /> : null}
+              </View>
+              {post.title ? (
+                <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
+                  {post.title}
+                </Text>
+              ) : null}
+              <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurface }]}>
+                {post.body}
+              </Text>
+              <View style={styles.postActions}>
+                <Pressable
+                  onPress={() => toggleLikeMutation.mutate(post.id)}
+                  style={styles.postActionBtn}
+                  testID={`community-post-like-${post.id}`}
+                >
+                  <AppIcon
+                    name="favorite"
+                    size={18}
+                    filled={post.viewerHasLiked}
+                    color={post.viewerHasLiked ? colors.error : colors.onSurfaceVariant}
+                  />
+                  <Text
+                    style={[
+                      getTextStyle('label-md', fontsLoaded),
+                      { color: post.viewerHasLiked ? colors.error : colors.onSurfaceVariant },
+                    ]}
+                  >
+                    {post.likesCount}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setActivePostId(post.id)}
+                  style={styles.postActionBtn}
+                  testID={`community-post-comments-${post.id}`}
+                >
+                  <AppIcon name="chat_bubble_outline" size={18} color={colors.onSurfaceVariant} />
+                  <Text
+                    style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                  >
+                    {post.commentsCount} {post.commentsCount === 1 ? 'comment' : 'comments'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+
   const renderMembers = () => {
     if (membersQuery.isLoading && members.length === 0) {
       return <SkeletonLoader variant="card" count={4} testID="community-members-skeleton" />;
@@ -273,7 +533,9 @@ export default function CommunityDetailScreen(): React.JSX.Element {
           <MemberRow
             key={member.userId}
             member={member}
+            isAdminViewer={isAdminViewer}
             onPress={() => openMemberProfile(member)}
+            onManage={() => setManagedMember(member)}
           />
         ))}
         {members.length === 0 ? (
@@ -301,6 +563,8 @@ export default function CommunityDetailScreen(): React.JSX.Element {
     .split(/\r?\n+/)
     .map((rule) => rule.trim().replace(/^(?:[-*•]|\d+[.)])\s*/, ''))
     .filter(Boolean);
+
+  const pendingRequestState = detail.viewerRequestStatus === 'PENDING';
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]} testID="screen-SCR-COM-02">
@@ -450,30 +714,71 @@ export default function CommunityDetailScreen(): React.JSX.Element {
               ) : null}
             </Pressable>
 
-            <Button
-              label={
-                membershipMutation.isPending &&
-                membershipMutation.variables?.community.id === community.id
-                  ? 'Updating membership'
-                  : detail.isJoined
-                    ? 'Joined · Alerts On'
-                    : detail.joinPolicy === 'OPEN'
-                      ? 'Join community'
-                      : 'Requests coming later'
-              }
-              variant={detail.isJoined ? 'secondary' : 'primary'}
-              fullWidth
-              loading={
-                membershipMutation.isPending &&
-                membershipMutation.variables?.community.id === community.id
-              }
-              disabled={detail.joinPolicy !== 'OPEN' && !detail.isJoined}
-              onPress={() => {
-                if (detail.isJoined) setLeaveVisible(true);
-                else membershipMutation.mutate({ community, targetJoined: true });
-              }}
-              testID="community-membership-button"
-            />
+            <View style={styles.primaryActions}>
+              <Button
+                label={
+                  membershipMutation.isPending &&
+                  membershipMutation.variables?.community.id === community.id
+                    ? 'Updating membership'
+                    : detail.isJoined
+                      ? 'Joined · Alerts On'
+                      : detail.joinPolicy === 'OPEN'
+                        ? 'Join community'
+                        : pendingRequestState
+                          ? 'Join request pending'
+                          : 'Request to join'
+                }
+                variant={detail.isJoined || pendingRequestState ? 'secondary' : 'primary'}
+                fullWidth
+                loading={
+                  membershipMutation.isPending &&
+                  membershipMutation.variables?.community.id === community.id
+                }
+                disabled={pendingRequestState}
+                onPress={() => {
+                  if (detail.isJoined) setLeaveVisible(true);
+                  else if (detail.joinPolicy === 'OPEN') {
+                    membershipMutation.mutate({ community, targetJoined: true });
+                  } else {
+                    setRequestSheetVisible(true);
+                  }
+                }}
+                testID="community-membership-button"
+              />
+
+              {detail.isJoined ? (
+                <View style={styles.quickActionRow}>
+                  <Button
+                    label="Open Community Chat"
+                    iconName="chat"
+                    variant="secondary"
+                    loading={openChatMutation.isPending}
+                    onPress={() => void handleOpenChat()}
+                    style={styles.flexBtn}
+                    testID="community-open-chat"
+                  />
+                  <Button
+                    label="Invite"
+                    iconName="share"
+                    variant="tertiary"
+                    loading={inviteMutation.isPending}
+                    onPress={() => void handleShareInvite()}
+                    testID="community-invite-btn"
+                  />
+                </View>
+              ) : null}
+
+              {isAdminViewer && (detail.pendingRequestsCount ?? 0) > 0 ? (
+                <Button
+                  label={`Review ${detail.pendingRequestsCount} pending join request${detail.pendingRequestsCount === 1 ? '' : 's'}`}
+                  iconName="how_to_reg"
+                  variant="secondary"
+                  fullWidth
+                  onPress={() => setRequestsReviewVisible(true)}
+                  testID="community-review-requests-btn"
+                />
+              ) : null}
+            </View>
 
             <SegmentedTabPills
               items={DETAIL_TABS}
@@ -490,6 +795,8 @@ export default function CommunityDetailScreen(): React.JSX.Element {
                 {renderPlans()}
               </View>
             ) : null}
+
+            {tab === 'posts' ? renderPosts() : null}
 
             {tab === 'members' ? (
               <View style={styles.tabContent} testID="community-members-tab">
@@ -546,12 +853,213 @@ export default function CommunityDetailScreen(): React.JSX.Element {
       </ScrollView>
 
       <BottomSheet
+        visible={requestSheetVisible}
+        title={`Request to join ${detail.name}`}
+        onClose={() => setRequestSheetVisible(false)}
+      >
+        <View style={styles.sheetStack}>
+          <TextInputField
+            label="Say hello to the organizers (optional)"
+            placeholder="Share your interest or what kinds of plans you enjoy in Pune..."
+            value={requestIntroNote}
+            onChangeText={setRequestIntroNote}
+            multiline
+            maxLength={280}
+          />
+          <Button
+            label="Send Join Request"
+            fullWidth
+            loading={submitJoinReqMutation.isPending}
+            onPress={() => void handleSubmitJoinRequest()}
+          />
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={requestsReviewVisible}
+        title="Pending Join Requests"
+        onClose={() => setRequestsReviewVisible(false)}
+      >
+        <View style={styles.sheetStack}>
+          {joinRequestsQuery.isLoading ? (
+            <SkeletonLoader variant="listRow" count={3} />
+          ) : (joinRequestsQuery.data ?? []).length === 0 ? (
+            <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+              No pending requests right now.
+            </Text>
+          ) : (
+            (joinRequestsQuery.data ?? []).map((req) => (
+              <View
+                key={req.id}
+                style={[
+                  styles.requestCard,
+                  {
+                    backgroundColor: colors.surfaceContainerLow,
+                    borderColor: colors.outlineVariant,
+                    borderRadius: radii.lg,
+                  },
+                ]}
+              >
+                <View style={styles.postHeader}>
+                  <Avatar name={req.displayName ?? 'Member'} uri={req.avatarUrl} size={36} />
+                  <View style={styles.memberCopy}>
+                    <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
+                      {req.displayName ?? 'Member'}
+                    </Text>
+                    {req.introNote ? (
+                      <Text
+                        style={[
+                          getTextStyle('body-sm', fontsLoaded),
+                          { color: colors.onSurfaceVariant },
+                        ]}
+                      >
+                        “{req.introNote}”
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+                <View style={styles.quickActionRow}>
+                  <Button
+                    label="Approve"
+                    compact
+                    loading={reviewJoinReqMutation.isPending}
+                    onPress={() =>
+                      void reviewJoinReqMutation
+                        .mutateAsync({ requestId: req.id, decision: 'APPROVED' })
+                        .then(() => showToast({ message: 'Member approved!' }))
+                    }
+                    style={styles.flexBtn}
+                  />
+                  <Button
+                    label="Decline"
+                    variant="secondary"
+                    compact
+                    loading={reviewJoinReqMutation.isPending}
+                    onPress={() =>
+                      void reviewJoinReqMutation
+                        .mutateAsync({ requestId: req.id, decision: 'REJECTED' })
+                        .then(() => showToast({ message: 'Request declined.' }))
+                    }
+                    style={styles.flexBtn}
+                  />
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={activePostId !== null}
+        title="Comments"
+        onClose={() => setActivePostId(null)}
+      >
+        <View style={styles.sheetStack}>
+          {postCommentsQuery.isLoading ? (
+            <SkeletonLoader variant="listRow" count={3} />
+          ) : (postCommentsQuery.data ?? []).length === 0 ? (
+            <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+              No comments yet. Start the thread below!
+            </Text>
+          ) : (
+            (postCommentsQuery.data ?? []).map((comment) => (
+              <View key={comment.id} style={styles.commentRow}>
+                <Avatar name={comment.authorName} uri={comment.authorAvatarUrl} size={28} />
+                <View style={styles.memberCopy}>
+                  <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                    {comment.authorName}
+                  </Text>
+                  <Text
+                    style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                  >
+                    {comment.body}
+                  </Text>
+                </View>
+              </View>
+            ))
+          )}
+          <TextInputField
+            label="Add a comment"
+            placeholder="Write a helpful reply..."
+            value={commentText}
+            onChangeText={setCommentText}
+            maxLength={600}
+          />
+          <Button
+            label="Post comment"
+            compact
+            loading={addCommentMutation.isPending}
+            onPress={() => void handleAddComment()}
+          />
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={managedMember !== null}
+        title={managedMember?.displayName ?? 'Member role'}
+        onClose={() => setManagedMember(null)}
+      >
+        <View style={styles.sheetStack}>
+          {(['ADMIN', 'MODERATOR', 'MEMBER'] as const).map((roleOption) => (
+            <Button
+              key={roleOption}
+              label={`Set role: ${roleOption.charAt(0) + roleOption.slice(1).toLowerCase()}`}
+              variant={managedMember?.role === roleOption ? 'primary' : 'secondary'}
+              loading={updateRoleMutation.isPending}
+              onPress={() => {
+                if (!managedMember) return;
+                void updateRoleMutation
+                  .mutateAsync({ userId: managedMember.userId, role: roleOption })
+                  .then(() => {
+                    showToast({ message: `Updated role to ${roleOption.toLowerCase()}.` });
+                    setManagedMember(null);
+                  })
+                  .catch(() => showToast({ message: 'Could not update member role.' }));
+              }}
+            />
+          ))}
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
         visible={menuVisible}
         title="Community options"
         onClose={() => setMenuVisible(false)}
         testID="community-options-sheet"
       >
         <View style={styles.menuActions}>
+          {isAdminViewer ? (
+            <>
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuVisible(false);
+                  router.push(`/communities/edit?id=${communityId}` as Href);
+                }}
+                style={styles.menuRow}
+              >
+                <AppIcon name="settings" size={20} color={colors.onSurface} />
+                <Text style={[getTextStyle('label-lg', fontsLoaded), { color: colors.onSurface }]}>
+                  Edit community & cover
+                </Text>
+              </Pressable>
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuVisible(false);
+                  setRequestsReviewVisible(true);
+                }}
+                style={styles.menuRow}
+              >
+                <AppIcon name="how_to_reg" size={20} color={colors.onSurface} />
+                <Text style={[getTextStyle('label-lg', fontsLoaded), { color: colors.onSurface }]}>
+                  Review join requests ({detail.pendingRequestsCount ?? 0})
+                </Text>
+              </Pressable>
+            </>
+          ) : null}
           {detail.isJoined ? (
             <Pressable
               accessible
@@ -605,6 +1113,7 @@ export default function CommunityDetailScreen(): React.JSX.Element {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   loadingPage: { flex: 1 },
+  loadingCover: { height: 210 },
   loadingContent: { paddingHorizontal: 20, paddingTop: 24, gap: 12 },
   errorPage: { flex: 1, justifyContent: 'center', padding: 20 },
   errorBack: { position: 'absolute', top: 0, left: 16, zIndex: 2 },
@@ -621,7 +1130,7 @@ const styles = StyleSheet.create({
     maxWidth: 680,
     alignSelf: 'center',
     paddingHorizontal: 20,
-    gap: 20,
+    gap: 18,
   },
   communityHeading: { gap: 8 },
   categoryBadge: {
@@ -641,9 +1150,17 @@ const styles = StyleSheet.create({
   },
   adminIcon: { width: 38, alignItems: 'center' },
   adminCopy: { flex: 1, gap: 3 },
+  primaryActions: { gap: 10 },
+  quickActionRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  flexBtn: { flex: 1 },
   tabContent: { gap: 12 },
   cardList: { gap: 10 },
   activityCard: { width: '100%', maxWidth: 640, alignSelf: 'center' },
+  composerCard: { borderWidth: 1, padding: 14, gap: 10 },
+  postCard: { borderWidth: 1, padding: 14, gap: 10 },
+  postHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  postActions: { flexDirection: 'row', gap: 18, paddingTop: 4 },
+  postActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32 },
   memberRow: {
     minHeight: 68,
     padding: 10,
@@ -658,6 +1175,9 @@ const styles = StyleSheet.create({
   ruleNumber: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   ruleText: { flex: 1, paddingTop: 3 },
   loadMore: { alignSelf: 'center', marginVertical: 8 },
+  sheetStack: { gap: 12, paddingBottom: 16 },
+  requestCard: { borderWidth: 1, padding: 12, gap: 10 },
+  commentRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   menuActions: { gap: 6, paddingBottom: 12 },
   menuRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

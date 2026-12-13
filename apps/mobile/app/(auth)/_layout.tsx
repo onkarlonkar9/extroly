@@ -10,6 +10,7 @@ export default function AuthLayout(): React.JSX.Element {
       <Stack.Screen name="sign-in" />
       <Stack.Screen name="verify-otp" />
       <Stack.Screen name="forgot-password" />
+      <Stack.Screen name="reset-password" />
       <Stack.Screen name="under-18" />
     </Stack>
   );

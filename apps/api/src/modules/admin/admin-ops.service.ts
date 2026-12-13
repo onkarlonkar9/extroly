@@ -1,16 +1,27 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type AdminAnalyticsActivitiesDto,
+  type AdminAnalyticsBookingsDto,
+  type AdminAnalyticsGrowthDto,
+  type AdminAnalyticsOverviewDto,
+  type AdminAnalyticsRevenueDto,
   type AdminAnnouncementDto,
   type AdminAnnouncementInput,
   type AdminAuditLogDto,
   type AdminDashboardSummaryDto,
+  type AdminPayoutItemDto,
+  type AdminReportDetailDto,
+  type AdminReportListItemDto,
   type AdminReviewModerationInput,
+  type AdminSupportTicketDto,
   type AdminUpdateSettingInput,
   type AdminUserActionInput,
   type AdminUserListItemDto,
   ERROR_CODES,
+  type ModerationCaseNoteDto,
   type PlatformSystemSettingDto,
   type ReviewVerificationDecisionInput,
+  type SupportTicketStatus,
   type UserVerificationDto,
 } from '@extroly/contracts';
 import { DomainException } from '../../common/exceptions/domain.exception';
@@ -19,6 +30,13 @@ import { DatabaseService } from '../../infrastructure/database/database.service'
 function toIso(value: Date | string | null | undefined): string | null {
   if (!value) return null;
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+export function escapeCsvCell(value: unknown): string {
+  if (value === null || value === undefined) return '""';
+  const raw = String(value).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const safe = /^[=+\-@\t]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 @Injectable()
@@ -178,7 +196,7 @@ export class AdminOpsService {
   }
 
   async inspectUser(userId: string) {
-    const [usersList, recentActivities, verifications, reportStats] = await Promise.all([
+    const [usersList, recentActivities, verifications, reportStats, actionsRes] = await Promise.all([
       this.listUsers({}).then((rows) => rows.filter((r) => r.id === userId)),
       this.database.pool.query(
         `SELECT id, title, status, start_time AS "startTime", joined_count AS "joinedCount", max_participants AS "maxParticipants"
@@ -198,6 +216,21 @@ export class AdminOpsService {
            (SELECT COUNT(*)::int FROM reports WHERE reported_user_id = $1) AS received`,
         [userId],
       ),
+      this.database.pool.query(
+        `SELECT ma.id,
+                ma.action_type AS "actionType",
+                ma.reason,
+                ma.expires_at AS "expiresAt",
+                ma.created_at AS "createdAt",
+                p.display_name AS "actorName"
+         FROM moderation_actions ma
+         LEFT JOIN user_profiles p ON p.user_id = ma.actor_moderator_id
+         WHERE ma.target_id = $1
+            OR ma.report_id IN (SELECT id FROM reports WHERE reported_user_id = $1)
+         ORDER BY ma.created_at DESC
+         LIMIT 20`,
+        [userId],
+      ),
     ]);
     const user = usersList[0];
     if (!user) throw new DomainException(ERROR_CODES.NOT_FOUND, 'User not found.');
@@ -206,7 +239,50 @@ export class AdminOpsService {
       hostedActivities: recentActivities.rows,
       verifications: verifications.rows,
       reportStats: reportStats.rows[0] ?? { filed: 0, received: 0 },
+      moderationActions: actionsRes.rows,
     };
+  }
+
+  async exportUsersCsv(query: {
+    q?: string;
+    status?: string;
+    role?: string;
+    onlyHosts?: boolean;
+  }): Promise<string> {
+    const rows = await this.listUsers(query);
+    const header = [
+      'id',
+      'email',
+      'displayName',
+      'neighborhoodName',
+      'role',
+      'status',
+      'emailVerified',
+      'isVerifiedIdentity',
+      'verifiedHostBadge',
+      'hostedCompletedCount',
+      'attendedCount',
+      'ratingAvg',
+      'createdAt',
+    ].join(',');
+    const lines = rows.map((u) =>
+      [
+        escapeCsvCell(u.id),
+        escapeCsvCell(u.email),
+        escapeCsvCell(u.displayName),
+        escapeCsvCell(u.neighborhoodName ?? ''),
+        escapeCsvCell(u.role),
+        escapeCsvCell(u.status),
+        escapeCsvCell(u.emailVerified),
+        escapeCsvCell(u.isVerifiedIdentity),
+        escapeCsvCell(u.verifiedHostBadge),
+        escapeCsvCell(u.hostedCompletedCount),
+        escapeCsvCell(u.attendedCount),
+        escapeCsvCell(u.ratingAvg ?? ''),
+        escapeCsvCell(u.createdAt),
+      ].join(','),
+    );
+    return [header, ...lines].join('\r\n');
   }
 
   async actOnUser(adminUserId: string, targetUserId: string, input: AdminUserActionInput) {
@@ -295,6 +371,8 @@ export class AdminOpsService {
       status: UserVerificationDto['status'];
       documentType: UserVerificationDto['documentType'];
       documentLast4: string;
+      documentUrl: string | null;
+      selfieUrl: string | null;
       notes: string | null;
       rejectionReason: string | null;
       submittedAt: Date | string;
@@ -308,6 +386,8 @@ export class AdminOpsService {
               uv.status,
               uv.document_type AS "documentType",
               uv.document_last4 AS "documentLast4",
+              ma_doc.public_url AS "documentUrl",
+              ma_selfie.public_url AS "selfieUrl",
               uv.notes,
               uv.rejection_reason AS "rejectionReason",
               uv.submitted_at AS "submittedAt",
@@ -315,6 +395,8 @@ export class AdminOpsService {
        FROM user_verifications uv
        INNER JOIN users u ON u.id = uv.user_id
        INNER JOIN user_profiles p ON p.user_id = uv.user_id
+       LEFT JOIN media_assets ma_doc ON ma_doc.id = uv.document_asset_id AND ma_doc.status = 'ACTIVE'
+       LEFT JOIN media_assets ma_selfie ON ma_selfie.id = uv.selfie_asset_id AND ma_selfie.status = 'ACTIVE'
        WHERE ${clauses.join(' AND ')}
        ORDER BY (uv.status = 'PENDING') DESC, uv.submitted_at DESC
        LIMIT 100`,
@@ -723,7 +805,10 @@ export class AdminOpsService {
         ],
       );
       await client.query('COMMIT');
-      const row = inserted.rows[0]!;
+      const row = inserted.rows[0];
+      if (!row) {
+        throw new DomainException(ERROR_CODES.INTERNAL_ERROR, 'Could not save moderation note.');
+      }
       return {
         ...row,
         sentAt: toIso(row.sentAt) ?? new Date().toISOString(),
@@ -816,6 +901,835 @@ export class AdminOpsService {
     return {
       ...row,
       updatedAt: toIso(row.updatedAt) ?? new Date().toISOString(),
+    };
+  }
+
+  async listReports(query: {
+    status?: string;
+    tier?: string;
+    targetType?: string;
+  }): Promise<AdminReportListItemDto[]> {
+    const params: unknown[] = [];
+    const clauses = ['TRUE'];
+    if (query.status) {
+      params.push(query.status);
+      clauses.push(`r.status = $${params.length}`);
+    }
+    if (query.tier) {
+      params.push(query.tier);
+      clauses.push(`r.severity_tier = $${params.length}`);
+    }
+    if (query.targetType) {
+      params.push(query.targetType);
+      clauses.push(`r.target_type = $${params.length}`);
+    }
+
+    const res = await this.database.pool.query<{
+      id: string;
+      targetType: AdminReportListItemDto['targetType'];
+      targetId: string;
+      reportedUserId: string | null;
+      reportedUserName: string | null;
+      reporterUserId: string | null;
+      reporterName: string | null;
+      reason: string;
+      details: string | null;
+      severityTier: AdminReportListItemDto['severityTier'];
+      status: AdminReportListItemDto['status'];
+      attachmentsCount: number;
+      notesCount: number;
+      createdAt: Date | string;
+      resolvedAt: Date | string | null;
+    }>(
+      `SELECT r.id,
+              r.target_type AS "targetType",
+              r.target_id AS "targetId",
+              r.reported_user_id AS "reportedUserId",
+              p_repd.display_name AS "reportedUserName",
+              r.reporter_user_id AS "reporterUserId",
+              p_rep.display_name AS "reporterName",
+              r.reason,
+              r.details,
+              r.severity_tier AS "severityTier",
+              r.status,
+              (SELECT COUNT(*)::int FROM report_attachments ra WHERE ra.report_id = r.id) AS "attachmentsCount",
+              (SELECT COUNT(*)::int FROM moderation_case_notes mcn WHERE mcn.report_id = r.id) AS "notesCount",
+              r.created_at AS "createdAt",
+              r.resolved_at AS "resolvedAt"
+       FROM reports r
+       LEFT JOIN user_profiles p_rep ON p_rep.user_id = r.reporter_user_id
+       LEFT JOIN user_profiles p_repd ON p_repd.user_id = r.reported_user_id
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY CASE r.severity_tier WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 ELSE 2 END,
+                (r.status IN ('SUBMITTED', 'UNDER_REVIEW')) DESC,
+                r.created_at DESC
+       LIMIT 120`,
+      params,
+    );
+
+    return res.rows.map((r) => ({
+      ...r,
+      createdAt: toIso(r.createdAt) ?? new Date().toISOString(),
+      resolvedAt: toIso(r.resolvedAt),
+    }));
+  }
+
+  async getReportDetail(reportId: string): Promise<AdminReportDetailDto> {
+    const [reportRes, attachmentsRes, actionsRes, notesRes] = await Promise.all([
+      this.database.pool.query<{
+        id: string;
+        targetType: AdminReportDetailDto['targetType'];
+        targetId: string;
+        reportedUserId: string | null;
+        reportedUserName: string | null;
+        reporterUserId: string | null;
+        reporterName: string | null;
+        reason: string;
+        details: string | null;
+        severityTier: AdminReportDetailDto['severityTier'];
+        status: AdminReportDetailDto['status'];
+        evidenceSnapshot: Record<string, unknown>;
+        reporterResolutionNote: string | null;
+        assignedModeratorId: string | null;
+        createdAt: Date | string;
+        resolvedAt: Date | string | null;
+      }>(
+        `SELECT r.id,
+                r.target_type AS "targetType",
+                r.target_id AS "targetId",
+                r.reported_user_id AS "reportedUserId",
+                p_repd.display_name AS "reportedUserName",
+                r.reporter_user_id AS "reporterUserId",
+                p_rep.display_name AS "reporterName",
+                r.reason,
+                r.details,
+                r.severity_tier AS "severityTier",
+                r.status,
+                r.evidence_snapshot AS "evidenceSnapshot",
+                r.reporter_resolution_note AS "reporterResolutionNote",
+                r.assigned_moderator_id AS "assignedModeratorId",
+                r.created_at AS "createdAt",
+                r.resolved_at AS "resolvedAt"
+         FROM reports r
+         LEFT JOIN user_profiles p_rep ON p_rep.user_id = r.reporter_user_id
+         LEFT JOIN user_profiles p_repd ON p_repd.user_id = r.reported_user_id
+         WHERE r.id = $1
+         LIMIT 1`,
+        [reportId],
+      ),
+      this.database.pool.query<{
+        id: string;
+        mediaAssetId: string;
+        url: string;
+        mimeType: string;
+      }>(
+        `SELECT ra.id,
+                ra.media_asset_id AS "mediaAssetId",
+                ma.public_url AS url,
+                ma.mime_type AS "mimeType"
+         FROM report_attachments ra
+         INNER JOIN media_assets ma ON ma.id = ra.media_asset_id
+         WHERE ra.report_id = $1
+         ORDER BY ra.created_at ASC`,
+        [reportId],
+      ),
+      this.database.pool.query<{
+        id: string;
+        actionType: string;
+        reason: string;
+        actorName: string | null;
+        expiresAt: Date | string | null;
+        createdAt: Date | string;
+      }>(
+        `SELECT ma.id,
+                ma.action_type AS "actionType",
+                ma.reason,
+                p.display_name AS "actorName",
+                ma.expires_at AS "expiresAt",
+                ma.created_at AS "createdAt"
+         FROM moderation_actions ma
+         LEFT JOIN user_profiles p ON p.user_id = ma.actor_moderator_id
+         WHERE ma.report_id = $1
+         ORDER BY ma.created_at DESC`,
+        [reportId],
+      ),
+      this.database.pool.query<{
+        id: string;
+        reportId: string;
+        authorModeratorId: string;
+        authorName: string | null;
+        note: string;
+        createdAt: Date | string;
+      }>(
+        `SELECT mcn.id,
+                mcn.report_id AS "reportId",
+                mcn.author_moderator_id AS "authorModeratorId",
+                p.display_name AS "authorName",
+                mcn.note,
+                mcn.created_at AS "createdAt"
+         FROM moderation_case_notes mcn
+         LEFT JOIN user_profiles p ON p.user_id = mcn.author_moderator_id
+         WHERE mcn.report_id = $1
+         ORDER BY mcn.created_at ASC`,
+        [reportId],
+      ),
+    ]);
+
+    const row = reportRes.rows[0];
+    if (!row) {
+      throw new DomainException(ERROR_CODES.NOT_FOUND, 'Report case not found.');
+    }
+
+    return {
+      ...row,
+      attachmentsCount: attachmentsRes.rows.length,
+      notesCount: notesRes.rows.length,
+      createdAt: toIso(row.createdAt) ?? new Date().toISOString(),
+      resolvedAt: toIso(row.resolvedAt),
+      attachments: attachmentsRes.rows,
+      actions: actionsRes.rows.map((a) => ({
+        ...a,
+        expiresAt: toIso(a.expiresAt),
+        createdAt: toIso(a.createdAt) ?? new Date().toISOString(),
+      })),
+      notes: notesRes.rows.map((n) => ({
+        id: n.id,
+        reportId: n.reportId,
+        authorModeratorId: n.authorModeratorId,
+        authorName: n.authorName ?? undefined,
+        note: n.note,
+        createdAt: toIso(n.createdAt) ?? new Date().toISOString(),
+      })),
+    };
+  }
+
+  async addReportNote(
+    adminUserId: string,
+    reportId: string,
+    note: string,
+  ): Promise<ModerationCaseNoteDto> {
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query<{ id: string }>(
+        `SELECT id FROM reports WHERE id = $1 LIMIT 1`,
+        [reportId],
+      );
+      if (existing.rows.length === 0) {
+        throw new DomainException(ERROR_CODES.NOT_FOUND, 'Report case not found.');
+      }
+
+      const inserted = await client.query<{
+        id: string;
+        reportId: string;
+        authorModeratorId: string;
+        note: string;
+        createdAt: Date | string;
+      }>(
+        `INSERT INTO moderation_case_notes (report_id, author_moderator_id, note)
+         VALUES ($1, $2, $3)
+         RETURNING id, report_id AS "reportId", author_moderator_id AS "authorModeratorId",
+                   note, created_at AS "createdAt"`,
+        [reportId, adminUserId, note],
+      );
+      const prof = await client.query<{ displayName: string }>(
+        `SELECT display_name AS "displayName" FROM user_profiles WHERE user_id = $1 LIMIT 1`,
+        [adminUserId],
+      );
+
+      await client.query(
+        `INSERT INTO admin_audit_logs (admin_user_id, action, resource_type, resource_id, metadata)
+         VALUES ($1, 'REPORT_NOTE_ADDED', 'REPORT', $2, $3::jsonb)`,
+        [adminUserId, reportId, JSON.stringify({ noteId: inserted.rows[0]?.id })],
+      );
+      await client.query('COMMIT');
+      const row = inserted.rows[0];
+      if (!row) {
+        throw new DomainException(ERROR_CODES.INTERNAL_ERROR, 'Could not save moderation note.');
+      }
+      return {
+        id: row.id,
+        reportId: row.reportId,
+        authorModeratorId: row.authorModeratorId,
+        authorName: prof.rows[0]?.displayName,
+        note: row.note,
+        createdAt: toIso(row.createdAt) ?? new Date().toISOString(),
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async bulkRefundSafetyIncident(
+    adminUserId: string,
+    reportId: string,
+    input: { reason: string; activityId?: string },
+  ) {
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const reportRes = await client.query<{
+        id: string;
+        target_type: string;
+        target_id: string;
+        status: string;
+      }>(
+        `SELECT id, target_type, target_id, status FROM reports WHERE id = $1 FOR UPDATE`,
+        [reportId],
+      );
+      const report = reportRes.rows[0];
+      if (!report) {
+        throw new DomainException(ERROR_CODES.NOT_FOUND, 'Incident report not found.');
+      }
+
+      const targetActivityId =
+        input.activityId ?? (report.target_type === 'ACTIVITY' ? report.target_id : null);
+
+      let refundedCount = 0;
+      let refundedTotalInr = 0;
+
+      if (targetActivityId) {
+        const refundedRes = await client.query<{ id: string; refund_amount_inr: number }>(
+          `UPDATE experience_bookings
+           SET status = 'REFUNDED',
+               refund_reason = $2,
+               refund_amount_inr = total_amount_inr,
+               refunded_at = NOW(),
+               updated_at = NOW()
+           WHERE activity_id = $1 AND status = 'CONFIRMED'
+           RETURNING id, refund_amount_inr`,
+          [targetActivityId, input.reason.slice(0, 300)],
+        );
+        refundedCount = refundedRes.rows.length;
+        refundedTotalInr = refundedRes.rows.reduce(
+          (sum, r) => sum + Number(r.refund_amount_inr ?? 0),
+          0,
+        );
+
+        await client.query(
+          `UPDATE activities
+           SET status = CASE WHEN status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS') THEN 'CANCELLED' ELSE status END,
+               cancellation_reason = CASE WHEN status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS') THEN 'MODERATION_TAKEDOWN' ELSE cancellation_reason END,
+               cancellation_note = CASE WHEN status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS') THEN $2 ELSE cancellation_note END,
+               cancelled_at = CASE WHEN status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS') THEN NOW() ELSE cancelled_at END,
+               moderation_paused = TRUE,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [targetActivityId, input.reason.slice(0, 240)],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO moderation_actions (report_id, actor_moderator_id, target_type, target_id, action_type, reason)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          reportId,
+          adminUserId,
+          targetActivityId ? 'ACTIVITY' : report.target_type,
+          targetActivityId ?? report.target_id,
+          targetActivityId ? 'CANCEL_ACTIVITY' : 'WARNING',
+          `Emergency bulk refund: ${input.reason}`.slice(0, 300),
+        ],
+      );
+
+      if (['SUBMITTED', 'UNDER_REVIEW'].includes(report.status)) {
+        await client.query(
+          `UPDATE reports
+           SET status = 'ACTION_TAKEN',
+               assigned_moderator_id = $2,
+               resolved_at = NOW(),
+               reporter_resolution_note = $3
+           WHERE id = $1`,
+          [reportId, adminUserId, 'Safety incident actioned with participant refunds issued.'],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO admin_audit_logs (admin_user_id, action, resource_type, resource_id, metadata)
+         VALUES ($1, 'INCIDENT_BULK_REFUND', 'REPORT', $2, $3::jsonb)`,
+        [
+          adminUserId,
+          reportId,
+          JSON.stringify({
+            activityId: targetActivityId,
+            refundedCount,
+            refundedTotalInr,
+            reason: input.reason,
+          }),
+        ],
+      );
+
+      await client.query('COMMIT');
+      return {
+        reportId,
+        activityId: targetActivityId,
+        refundedCount,
+        refundedTotalInr,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async listPayouts(status?: string): Promise<AdminPayoutItemDto[]> {
+    const params: unknown[] = [];
+    let where = 'TRUE';
+    if (status) {
+      params.push(status);
+      where = `hp.status = $1`;
+    }
+    const res = await this.database.pool.query<{
+      id: string;
+      hostUserId: string;
+      hostName: string;
+      hostEmail: string;
+      method: AdminPayoutItemDto['method'];
+      upiId: string | null;
+      bankAccountLast4: string | null;
+      bankIfsc: string | null;
+      grossAmountInr: number;
+      platformFeeInr: number;
+      netAmountInr: number;
+      status: AdminPayoutItemDto['status'];
+      referenceUtr: string | null;
+      settledAt: Date | string | null;
+      createdAt: Date | string;
+    }>(
+      `SELECT hp.id,
+              hp.host_user_id AS "hostUserId",
+              p.display_name AS "hostName",
+              u.email AS "hostEmail",
+              hpa.method,
+              hpa.upi_id AS "upiId",
+              hpa.bank_account_last4 AS "bankAccountLast4",
+              hpa.bank_ifsc AS "bankIfsc",
+              hp.gross_amount_inr AS "grossAmountInr",
+              hp.platform_fee_inr AS "platformFeeInr",
+              hp.net_amount_inr AS "netAmountInr",
+              hp.status,
+              hp.reference_utr AS "referenceUtr",
+              hp.settled_at AS "settledAt",
+              hp.created_at AS "createdAt"
+       FROM host_payouts hp
+       INNER JOIN users u ON u.id = hp.host_user_id
+       INNER JOIN user_profiles p ON p.user_id = hp.host_user_id
+       LEFT JOIN host_payout_accounts hpa ON hpa.id = hp.payout_account_id
+       WHERE ${where}
+       ORDER BY (hp.status = 'PENDING') DESC, hp.created_at DESC
+       LIMIT 100`,
+      params,
+    );
+    return res.rows.map((r) => ({
+      ...r,
+      settledAt: toIso(r.settledAt),
+      createdAt: toIso(r.createdAt) ?? new Date().toISOString(),
+    }));
+  }
+
+  async settlePayout(adminUserId: string, payoutId: string, referenceUtr: string) {
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query<{
+        id: string;
+        status: string;
+        net_amount_inr: number;
+      }>(`SELECT id, status, net_amount_inr FROM host_payouts WHERE id = $1 FOR UPDATE`, [payoutId]);
+      const row = existing.rows[0];
+      if (!row) {
+        throw new DomainException(ERROR_CODES.NOT_FOUND, 'Host payout request not found.');
+      }
+      if (row.status === 'SETTLED') {
+        throw new DomainException(ERROR_CODES.CONFLICT, 'This payout is already settled.');
+      }
+
+      const updated = await client.query<{ settled_at: Date | string }>(
+        `UPDATE host_payouts
+         SET status = 'SETTLED',
+             reference_utr = $2,
+             settled_at = NOW()
+         WHERE id = $1
+         RETURNING settled_at`,
+        [payoutId, referenceUtr.trim()],
+      );
+
+      await client.query(
+        `INSERT INTO admin_audit_logs (admin_user_id, action, resource_type, resource_id, metadata)
+         VALUES ($1, 'PAYOUT_SETTLED', 'HOST_PAYOUT', $2, $3::jsonb)`,
+        [
+          adminUserId,
+          payoutId,
+          JSON.stringify({ referenceUtr: referenceUtr.trim(), netAmountInr: row.net_amount_inr }),
+        ],
+      );
+      await client.query('COMMIT');
+      return {
+        id: payoutId,
+        status: 'SETTLED' as const,
+        referenceUtr: referenceUtr.trim(),
+        settledAt: toIso(updated.rows[0]?.settled_at) ?? new Date().toISOString(),
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async listSupportTickets(status?: string): Promise<AdminSupportTicketDto[]> {
+    const params: unknown[] = [];
+    let where = 'TRUE';
+    if (status) {
+      params.push(status);
+      where = `st.status = $1`;
+    }
+    const res = await this.database.pool.query<{
+      id: string;
+      userId: string;
+      userDisplayName: string;
+      userEmail: string;
+      category: AdminSupportTicketDto['category'];
+      subject: string;
+      message: string;
+      contactEmail: string | null;
+      status: AdminSupportTicketDto['status'];
+      resolutionNote: string | null;
+      resolvedAt: Date | string | null;
+      createdAt: Date | string;
+    }>(
+      `SELECT st.id,
+              st.user_id AS "userId",
+              p.display_name AS "userDisplayName",
+              u.email AS "userEmail",
+              st.category,
+              st.subject,
+              st.message,
+              st.contact_email AS "contactEmail",
+              st.status,
+              st.resolution_note AS "resolutionNote",
+              st.resolved_at AS "resolvedAt",
+              st.created_at AS "createdAt"
+       FROM support_tickets st
+       INNER JOIN users u ON u.id = st.user_id
+       INNER JOIN user_profiles p ON p.user_id = st.user_id
+       WHERE ${where}
+       ORDER BY (st.status = 'OPEN') DESC, st.created_at DESC
+       LIMIT 100`,
+      params,
+    );
+    return res.rows.map((r) => ({
+      ...r,
+      resolvedAt: toIso(r.resolvedAt),
+      createdAt: toIso(r.createdAt) ?? new Date().toISOString(),
+    }));
+  }
+
+  async updateSupportTicket(
+    adminUserId: string,
+    ticketId: string,
+    input: { status: SupportTicketStatus; resolutionNote?: string },
+  ) {
+    const res = await this.database.pool.query<{ id: string }>(
+      `UPDATE support_tickets
+       SET status = $2,
+           resolution_note = COALESCE($3, resolution_note),
+           resolved_at = CASE WHEN $2 IN ('RESOLVED', 'CLOSED') THEN NOW() ELSE resolved_at END,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING id`,
+      [ticketId, input.status, input.resolutionNote?.trim() ?? null],
+    );
+    if (res.rows.length === 0) {
+      throw new DomainException(ERROR_CODES.NOT_FOUND, 'Support ticket not found.');
+    }
+    await this.database.pool.query(
+      `INSERT INTO admin_audit_logs (admin_user_id, action, resource_type, resource_id, metadata)
+       VALUES ($1, 'SUPPORT_TICKET_UPDATED', 'SUPPORT_TICKET', $2, $3::jsonb)`,
+      [adminUserId, ticketId, JSON.stringify({ status: input.status })],
+    );
+    return { updated: true, status: input.status };
+  }
+
+  async getAnalyticsOverview(): Promise<AdminAnalyticsOverviewDto> {
+    const [summaryRes, zoneRes, dailyRes] = await Promise.all([
+      this.database.pool.query<{
+        weeklyActiveMeetups: number;
+        avgAttendanceFillPct: number;
+        connections30d: number;
+        activeCities: number;
+      }>(`
+        SELECT
+          (SELECT COUNT(*)::int FROM activities WHERE deleted_at IS NULL AND start_time >= NOW() - INTERVAL '7 days') AS "weeklyActiveMeetups",
+          (SELECT COALESCE(ROUND(AVG((joined_count::numeric / NULLIF(max_participants, 0)) * 100)), 0)::int FROM activities WHERE deleted_at IS NULL) AS "avgAttendanceFillPct",
+          (SELECT COUNT(*)::int FROM user_connections WHERE connected_at >= NOW() - INTERVAL '30 days') AS "connections30d",
+          (SELECT COUNT(DISTINCT city_code)::int FROM neighborhoods WHERE is_active = TRUE) AS "activeCities"
+      `),
+      this.database.pool.query<{ zone: string; activitiesCount: number; joinedTotal: number }>(`
+        SELECT n.zone,
+               COUNT(a.id)::int AS "activitiesCount",
+               COALESCE(SUM(a.joined_count), 0)::int AS "joinedTotal"
+        FROM neighborhoods n
+        LEFT JOIN activities a ON a.neighborhood_id = n.id AND a.deleted_at IS NULL
+        WHERE n.is_active = TRUE
+        GROUP BY n.zone
+        ORDER BY "activitiesCount" DESC
+      `),
+      this.database.pool.query<{ date: string; count: number }>(`
+        SELECT to_char(d::date, 'YYYY-MM-DD') AS date,
+               COUNT(a.id)::int AS count
+        FROM generate_series(NOW() - INTERVAL '13 days', NOW(), INTERVAL '1 day') d
+        LEFT JOIN activities a ON DATE(a.start_time) = d::date AND a.deleted_at IS NULL
+        GROUP BY d::date ORDER BY d::date ASC
+      `),
+    ]);
+    const metrics = summaryRes.rows[0] ?? {
+      weeklyActiveMeetups: 0,
+      avgAttendanceFillPct: 0,
+      connections30d: 0,
+      activeCities: 1,
+    };
+    return {
+      metrics,
+      zoneBreakdown: zoneRes.rows,
+      dailyMeetups: dailyRes.rows,
+    };
+  }
+
+  async getAnalyticsActivities(): Promise<AdminAnalyticsActivitiesDto> {
+    const [summaryRes, catRes, cancelRes] = await Promise.all([
+      this.database.pool.query<{
+        totalActivities: number;
+        completedActivities: number;
+        cancelledActivities: number;
+        avgFillRatePct: number;
+      }>(`
+        SELECT
+          COUNT(*)::int AS "totalActivities",
+          COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS "completedActivities",
+          COUNT(*) FILTER (WHERE status = 'CANCELLED')::int AS "cancelledActivities",
+          COALESCE(ROUND(AVG((joined_count::numeric / NULLIF(max_participants, 0)) * 100)), 0)::int AS "avgFillRatePct"
+        FROM activities
+        WHERE deleted_at IS NULL
+      `),
+      this.database.pool.query<{
+        categoryName: string;
+        totalPlans: number;
+        avgFillPct: number;
+        cancelledCount: number;
+      }>(`
+        SELECT c.name AS "categoryName",
+               COUNT(a.id)::int AS "totalPlans",
+               COALESCE(ROUND(AVG((a.joined_count::numeric / NULLIF(a.max_participants, 0)) * 100)), 0)::int AS "avgFillPct",
+               COUNT(*) FILTER (WHERE a.status = 'CANCELLED')::int AS "cancelledCount"
+        FROM activity_categories c
+        LEFT JOIN activities a ON a.category_id = c.id AND a.deleted_at IS NULL
+        GROUP BY c.id, c.name
+        ORDER BY "totalPlans" DESC
+      `),
+      this.database.pool.query<{ reason: string; count: number }>(`
+        SELECT COALESCE(cancellation_reason, 'OTHER') AS reason, COUNT(*)::int AS count
+        FROM activities
+        WHERE status = 'CANCELLED' AND deleted_at IS NULL
+        GROUP BY COALESCE(cancellation_reason, 'OTHER')
+        ORDER BY count DESC
+      `),
+    ]);
+    const summary = summaryRes.rows[0] ?? {
+      totalActivities: 0,
+      completedActivities: 0,
+      cancelledActivities: 0,
+      avgFillRatePct: 0,
+    };
+    return {
+      summary,
+      categoryBreakdown: catRes.rows,
+      cancellationReasons: cancelRes.rows,
+    };
+  }
+
+  async getAnalyticsGrowth(): Promise<AdminAnalyticsGrowthDto> {
+    const [funnelRes, signupsRes] = await Promise.all([
+      this.database.pool.query<{
+        totalUsers: number;
+        emailVerifiedUsers: number;
+        onboardingCompletedUsers: number;
+        firstPlanJoinedUsers: number;
+        verifiedHosts: number;
+        activeSessionsCount: number;
+      }>(`
+        SELECT
+          (SELECT COUNT(*)::int FROM users WHERE deleted_at IS NULL) AS "totalUsers",
+          (SELECT COUNT(*)::int FROM users WHERE deleted_at IS NULL AND email_verified_at IS NOT NULL) AS "emailVerifiedUsers",
+          (SELECT COUNT(*)::int FROM user_profiles WHERE onboarding_completed_at IS NOT NULL) AS "onboardingCompletedUsers",
+          (SELECT COUNT(DISTINCT user_id)::int FROM activity_participants WHERE status = 'CONFIRMED') AS "firstPlanJoinedUsers",
+          (SELECT COUNT(*)::int FROM user_profiles WHERE verified_host_badge = TRUE) AS "verifiedHosts",
+          (SELECT COUNT(*)::int FROM user_sessions WHERE revoked_at IS NULL AND expires_at > NOW()) AS "activeSessionsCount"
+      `),
+      this.database.pool.query<{ date: string; count: number }>(`
+        SELECT to_char(d::date, 'YYYY-MM-DD') AS date,
+               COUNT(u.id)::int AS count
+        FROM generate_series(NOW() - INTERVAL '13 days', NOW(), INTERVAL '1 day') d
+        LEFT JOIN users u ON DATE(u.created_at) = d::date
+        GROUP BY d::date ORDER BY d::date ASC
+      `),
+    ]);
+    const f = funnelRes.rows[0] ?? {
+      totalUsers: 0,
+      emailVerifiedUsers: 0,
+      onboardingCompletedUsers: 0,
+      firstPlanJoinedUsers: 0,
+      verifiedHosts: 0,
+      activeSessionsCount: 0,
+    };
+    return {
+      funnel: {
+        totalUsers: f.totalUsers,
+        emailVerifiedUsers: f.emailVerifiedUsers,
+        onboardingCompletedUsers: f.onboardingCompletedUsers,
+        firstPlanJoinedUsers: f.firstPlanJoinedUsers,
+        verifiedHosts: f.verifiedHosts,
+      },
+      dailySignups: signupsRes.rows,
+      activeSessionsCount: f.activeSessionsCount,
+    };
+  }
+
+  async getAnalyticsBookings(): Promise<AdminAnalyticsBookingsDto> {
+    const [sumRes, policyRes, topRes] = await Promise.all([
+      this.database.pool.query<{
+        totalBookings: number;
+        confirmedBookings: number;
+        refundedBookings: number;
+        failedBookings: number;
+        checkedInPaid: number;
+      }>(`
+        SELECT
+          COUNT(*)::int AS "totalBookings",
+          COUNT(*) FILTER (WHERE eb.status = 'CONFIRMED')::int AS "confirmedBookings",
+          COUNT(*) FILTER (WHERE eb.status = 'REFUNDED')::int AS "refundedBookings",
+          COUNT(*) FILTER (WHERE eb.status = 'FAILED')::int AS "failedBookings",
+          COUNT(*) FILTER (
+            WHERE eb.status = 'CONFIRMED'
+              AND EXISTS (
+                SELECT 1 FROM activity_participants ap
+                WHERE ap.activity_id = eb.activity_id AND ap.user_id = eb.user_id AND ap.checked_in_at IS NOT NULL
+              )
+          )::int AS "checkedInPaid"
+        FROM experience_bookings eb
+      `),
+      this.database.pool.query<{ policy: string; count: number }>(`
+        SELECT a.refund_policy AS policy, COUNT(eb.id)::int AS count
+        FROM experience_bookings eb
+        INNER JOIN activities a ON a.id = eb.activity_id
+        GROUP BY a.refund_policy
+        ORDER BY count DESC
+      `),
+      this.database.pool.query<{
+        activityId: string;
+        title: string;
+        bookingsCount: number;
+        revenueInr: number;
+      }>(`
+        SELECT a.id AS "activityId",
+               a.title,
+               COUNT(eb.id)::int AS "bookingsCount",
+               COALESCE(SUM(eb.total_amount_inr), 0)::int AS "revenueInr"
+        FROM experience_bookings eb
+        INNER JOIN activities a ON a.id = eb.activity_id
+        WHERE eb.status = 'CONFIRMED'
+        GROUP BY a.id, a.title
+        ORDER BY "revenueInr" DESC
+        LIMIT 8
+      `),
+    ]);
+    const s = sumRes.rows[0] ?? {
+      totalBookings: 0,
+      confirmedBookings: 0,
+      refundedBookings: 0,
+      failedBookings: 0,
+      checkedInPaid: 0,
+    };
+    const refundRatePct = s.totalBookings > 0 ? Math.round((s.refundedBookings / s.totalBookings) * 100) : 0;
+    const checkInRatePct =
+      s.confirmedBookings > 0 ? Math.round((s.checkedInPaid / s.confirmedBookings) * 100) : 0;
+    return {
+      summary: {
+        totalBookings: s.totalBookings,
+        confirmedBookings: s.confirmedBookings,
+        refundedBookings: s.refundedBookings,
+        failedBookings: s.failedBookings,
+        refundRatePct,
+        checkInRatePct,
+      },
+      refundPolicyMix: policyRes.rows,
+      topExperiences: topRes.rows,
+    };
+  }
+
+  async getAnalyticsRevenue(): Promise<AdminAnalyticsRevenueDto> {
+    const [sumRes, dailyRes, hostsRes] = await Promise.all([
+      this.database.pool.query<{
+        grossVolumeInr: number;
+        platformFeeRevenueInr: number;
+        pendingPayoutsInr: number;
+        settledPayoutsInr: number;
+      }>(`
+        SELECT
+          (SELECT COALESCE(SUM(total_amount_inr), 0)::int FROM experience_bookings WHERE status = 'CONFIRMED') AS "grossVolumeInr",
+          (SELECT COALESCE(SUM(platform_fee_inr), 0)::int FROM experience_bookings WHERE status = 'CONFIRMED') AS "platformFeeRevenueInr",
+          (SELECT COALESCE(SUM(net_amount_inr), 0)::int FROM host_payouts WHERE status IN ('PENDING', 'PROCESSING')) AS "pendingPayoutsInr",
+          (SELECT COALESCE(SUM(net_amount_inr), 0)::int FROM host_payouts WHERE status = 'SETTLED') AS "settledPayoutsInr"
+      `),
+      this.database.pool.query<{ date: string; grossInr: number; platformFeeInr: number }>(`
+        SELECT to_char(d::date, 'YYYY-MM-DD') AS date,
+               COALESCE(SUM(eb.total_amount_inr), 0)::int AS "grossInr",
+               COALESCE(SUM(eb.platform_fee_inr), 0)::int AS "platformFeeInr"
+        FROM generate_series(NOW() - INTERVAL '13 days', NOW(), INTERVAL '1 day') d
+        LEFT JOIN experience_bookings eb ON DATE(eb.created_at) = d::date AND eb.status = 'CONFIRMED'
+        GROUP BY d::date ORDER BY d::date ASC
+      `),
+      this.database.pool.query<{
+        hostUserId: string;
+        hostName: string;
+        bookingsCount: number;
+        grossInr: number;
+      }>(`
+        SELECT a.host_user_id AS "hostUserId",
+               p.display_name AS "hostName",
+               COUNT(eb.id)::int AS "bookingsCount",
+               COALESCE(SUM(eb.total_amount_inr), 0)::int AS "grossInr"
+        FROM experience_bookings eb
+        INNER JOIN activities a ON a.id = eb.activity_id
+        INNER JOIN user_profiles p ON p.user_id = a.host_user_id
+        WHERE eb.status = 'CONFIRMED'
+        GROUP BY a.host_user_id, p.display_name
+        ORDER BY "grossInr" DESC
+        LIMIT 8
+      `),
+    ]);
+    const s = sumRes.rows[0] ?? {
+      grossVolumeInr: 0,
+      platformFeeRevenueInr: 0,
+      pendingPayoutsInr: 0,
+      settledPayoutsInr: 0,
+    };
+    return {
+      summary: {
+        grossVolumeInr: s.grossVolumeInr,
+        platformFeeRevenueInr: s.platformFeeRevenueInr,
+        netHostEarningsInr: Math.max(0, s.grossVolumeInr - s.platformFeeRevenueInr),
+        pendingPayoutsInr: s.pendingPayoutsInr,
+        settledPayoutsInr: s.settledPayoutsInr,
+      },
+      dailyRevenue: dailyRes.rows,
+      topHosts: hostsRes.rows,
     };
   }
 }

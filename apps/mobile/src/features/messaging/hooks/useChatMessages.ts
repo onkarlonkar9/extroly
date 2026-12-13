@@ -17,6 +17,8 @@ import {
 export const chatMessageQueryKeys = {
   list: (conversationId: string) => ['chat', 'messages', conversationId] as const,
   conversation: (conversationId: string) => ['chat', 'conversation', conversationId] as const,
+  members: (conversationId: string) => ['chat', 'members', conversationId] as const,
+  media: (conversationId: string) => ['chat', 'media', conversationId] as const,
 };
 
 type ChatMessagePages = InfiniteData<ApiPage<ChatMessage>, string | null>;
@@ -106,6 +108,24 @@ export function useConversationSummaryQuery(conversationId: string) {
   });
 }
 
+export function useConversationMembersQuery(conversationId: string) {
+  return useQuery({
+    queryKey: chatMessageQueryKeys.members(conversationId),
+    queryFn: ({ signal }) => messagingApi.members(conversationId, signal),
+    enabled: conversationId.length > 0,
+    staleTime: 30_000,
+  });
+}
+
+export function useConversationSharedMediaQuery(conversationId: string) {
+  return useQuery({
+    queryKey: chatMessageQueryKeys.media(conversationId),
+    queryFn: ({ signal }) => messagingApi.sharedMedia(conversationId, signal),
+    enabled: conversationId.length > 0,
+    staleTime: 15_000,
+  });
+}
+
 export function useMuteConversationMutation(conversationId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -153,6 +173,8 @@ export class SocketMessageRejectedError extends Error {
 export interface SendChatMessageInput {
   body: string;
   clientMessageId: string;
+  attachmentAssetId?: string;
+  attachmentPreviewUrl?: string;
   sendViaSocket:
     | ((body: string, clientMessageId: string, optimistic: ChatMessage) => Promise<ChatMessage>)
     | null;
@@ -172,6 +194,8 @@ export function useSendChatMessageMutation(conversationId: string) {
         kind: 'TEXT',
         systemEventType: null,
         body,
+        attachmentAssetId: input.attachmentAssetId ?? null,
+        attachmentUrl: input.attachmentPreviewUrl ?? null,
         createdAt: new Date().toISOString(),
         sender: currentUser
           ? { userId: currentUser.id, displayName: currentUser.displayName, avatarUrl: null }
@@ -180,7 +204,7 @@ export function useSendChatMessageMutation(conversationId: string) {
         deliveryState: 'sending',
       };
 
-      if (input.sendViaSocket) {
+      if (input.sendViaSocket && !input.attachmentAssetId) {
         try {
           return await input.sendViaSocket(body, clientMessageId, optimistic);
         } catch (error) {
@@ -190,7 +214,12 @@ export function useSendChatMessageMutation(conversationId: string) {
         }
       }
 
-      const response = await messagingApi.sendMessage(conversationId, body, clientMessageId);
+      const response = await messagingApi.sendMessage(
+        conversationId,
+        body,
+        clientMessageId,
+        input.attachmentAssetId,
+      );
       return {
         ...response,
         conversationId,
@@ -209,6 +238,8 @@ export function useSendChatMessageMutation(conversationId: string) {
         kind: 'TEXT',
         systemEventType: null,
         body: input.body.trim(),
+        attachmentAssetId: input.attachmentAssetId ?? null,
+        attachmentUrl: input.attachmentPreviewUrl ?? null,
         createdAt: new Date().toISOString(),
         sender: currentUser
           ? { userId: currentUser.id, displayName: currentUser.displayName, avatarUrl: null }
@@ -220,7 +251,10 @@ export function useSendChatMessageMutation(conversationId: string) {
     },
     onSuccess: async (message) => {
       upsertChatMessage(queryClient, conversationId, message);
-      await queryClient.invalidateQueries({ queryKey: ['inbox'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['inbox'] }),
+        queryClient.invalidateQueries({ queryKey: chatMessageQueryKeys.media(conversationId) }),
+      ]);
     },
     onError: (error, input, context) => {
       const clientMessageId = context?.clientMessageId ?? input.clientMessageId;

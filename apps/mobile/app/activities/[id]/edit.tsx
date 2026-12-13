@@ -2,8 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { HostCancellationReason, UpdateActivityInput } from '@extroly/contracts';
-import { containsResidentialKeywords } from '@extroly/contracts';
+import type {
+  ActivityVisibility,
+  HostCancellationReason,
+  UpdateActivityInput,
+} from '@extroly/contracts';
+import { ACTIVITY_VISIBILITIES, containsResidentialKeywords } from '@extroly/contracts';
 import type { ActivityDetail } from '../../../src/features/activities/api/activitiesApi';
 import { CancelReasonSheet } from '../../../src/features/activities/components/CancelReasonSheet';
 import { CapacityStepper } from '../../../src/features/activities/components/CapacityStepper';
@@ -13,6 +17,7 @@ import {
   useActivityDetailQuery,
   useCancelActivityMutation,
   useUpdateActivityMutation,
+  useUpdateActivityVisibilityMutation,
 } from '../../../src/features/activities/hooks/useActivityDetail';
 import { useNeighborhoodsQuery } from '../../../src/features/auth/hooks/useAuthMutations';
 import type { NeighborhoodDto } from '../../../src/features/auth/api/authApi';
@@ -20,6 +25,7 @@ import {
   BottomSheet,
   Button,
   ConfirmDialog,
+  FilterChip,
   IconButton,
   OfflineStatusBanner,
   PickerField,
@@ -44,6 +50,21 @@ interface EditForm {
   lat: number;
   lng: number;
   maxParticipants: number;
+  visibility: ActivityVisibility;
+  waitlistEnabled: boolean;
+}
+
+const VISIBILITY_LABELS: Record<ActivityVisibility, string> = {
+  PUBLIC: 'Public in Pune',
+  CONNECTIONS: 'Connections only',
+  COMMUNITY_ONLY: 'Community only',
+  UNLISTED: 'Unlisted link',
+};
+
+function resolveActivityVisibility(value?: string): ActivityVisibility {
+  return ACTIVITY_VISIBILITIES.includes(value as ActivityVisibility)
+    ? (value as ActivityVisibility)
+    : 'PUBLIC';
 }
 
 function createEditForm(activity: ActivityDetail): EditForm {
@@ -59,6 +80,8 @@ function createEditForm(activity: ActivityDetail): EditForm {
     lat: activity.latitude ?? 18.5204,
     lng: activity.longitude ?? 73.8567,
     maxParticipants: activity.maxParticipants,
+    visibility: resolveActivityVisibility(activity.visibility),
+    waitlistEnabled: activity.waitlistEnabled ?? true,
   };
 }
 
@@ -100,6 +123,7 @@ export default function EditActivityScreen(): React.JSX.Element {
   const activityQuery = useActivityDetailQuery(activityId);
   const neighborhoodsQuery = useNeighborhoodsQuery();
   const updateActivity = useUpdateActivityMutation(activityId);
+  const updateVisibility = useUpdateActivityVisibilityMutation(activityId);
   const cancelActivity = useCancelActivityMutation(activityId);
   const activity = activityQuery.data;
   const [form, setForm] = useState<EditForm | null>(null);
@@ -214,11 +238,16 @@ export default function EditActivityScreen(): React.JSX.Element {
     form.lat !== (activity.latitude ?? 18.5204) ||
     form.lng !== (activity.longitude ?? 73.8567) ||
     form.meetingPointInstructions.trim() !== (activity.meetingPointInstructions ?? '');
+  const initialVisibility = resolveActivityVisibility(activity.visibility);
+  const initialWaitlist = activity.waitlistEnabled ?? true;
+  const hasVisibilityChange =
+    form.visibility !== initialVisibility || form.waitlistEnabled !== initialWaitlist;
   const formChanged =
     form.title.trim() !== activity.title ||
     form.description.trim() !== activity.description ||
     form.maxParticipants !== activity.maxParticipants ||
-    hasScheduleOrVenueChange;
+    hasScheduleOrVenueChange ||
+    hasVisibilityChange;
 
   const setField = <K extends keyof EditForm>(key: K, value: EditForm[K]) => {
     setForm((current) => (current ? { ...current, [key]: value } : current));
@@ -277,7 +306,16 @@ export default function EditActivityScreen(): React.JSX.Element {
       input.maxParticipants = form.maxParticipants;
     if (confirmNotifyParticipants) input.confirmNotifyParticipants = true;
     try {
-      await updateActivity.mutateAsync(input);
+      const hasCoreFieldChange = Object.keys(input).length > 0;
+      if (hasCoreFieldChange) {
+        await updateActivity.mutateAsync(input);
+      }
+      if (hasVisibilityChange) {
+        await updateVisibility.mutateAsync({
+          visibility: form.visibility,
+          waitlistEnabled: form.waitlistEnabled,
+        });
+      }
       setImpactVisible(false);
       router.replace({ pathname: '/activities/[id]', params: { id: activityId } });
     } catch (error) {
@@ -522,6 +560,37 @@ export default function EditActivityScreen(): React.JSX.Element {
           </Text>
         </View>
 
+        <View
+          style={[
+            styles.capacityCard,
+            { backgroundColor: colors.surfaceContainerLow, borderRadius: radii.xl },
+          ]}
+        >
+          <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+            Visibility & waitlist
+          </Text>
+          <View style={styles.visibilityChips}>
+            {ACTIVITY_VISIBILITIES.map((option) => (
+              <FilterChip
+                key={option}
+                label={VISIBILITY_LABELS[option]}
+                selected={form.visibility === option}
+                onPress={() => setField('visibility', option)}
+                testID={`edit-visibility-${option.toLowerCase()}`}
+              />
+            ))}
+          </View>
+          <View style={styles.visibilityChips}>
+            <FilterChip
+              label={form.waitlistEnabled ? 'Waitlist enabled when full' : 'Waitlist off'}
+              iconName="queue"
+              selected={form.waitlistEnabled}
+              onPress={() => setField('waitlistEnabled', !form.waitlistEnabled)}
+              testID="edit-waitlist-toggle"
+            />
+          </View>
+        </View>
+
         {saveError ? (
           <View
             style={[
@@ -540,8 +609,14 @@ export default function EditActivityScreen(): React.JSX.Element {
         <Button
           label="Save changes"
           fullWidth
-          loading={updateActivity.isPending}
-          disabled={!formChanged || !validForm || offline || updateActivity.isPending}
+          loading={updateActivity.isPending || updateVisibility.isPending}
+          disabled={
+            !formChanged ||
+            !validForm ||
+            offline ||
+            updateActivity.isPending ||
+            updateVisibility.isPending
+          }
           onPress={requestSave}
           iconName="check"
           testID="activity-edit-save"
@@ -689,6 +764,7 @@ const styles = StyleSheet.create({
   dateRow: { flexDirection: 'row', gap: 10 },
   halfField: { flex: 1 },
   capacityCard: { padding: 16, gap: 12 },
+  visibilityChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   errorCard: { padding: 12, gap: 10 },
   dangerZone: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 8, paddingTop: 24, gap: 12 },
   neighborhoodList: { maxHeight: 420 },

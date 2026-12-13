@@ -1,18 +1,29 @@
 import type {
+  ActivityInvitationStatus,
   ActivityVisibility,
   AnnouncementAudience,
   BookingStatus,
   CheckInMethod,
   ClientPlatform,
+  CommunityInviteStatus,
+  CommunityJoinRequestStatus,
+  ExperienceSessionStatus,
   InviteType,
   KudosBadge,
   PaymentMethod,
   PayoutMethod,
   PayoutStatus,
+  ReferralRewardStatus,
+  ReferralRewardType,
   RefundPolicy,
+  ReportSeverityTier,
+  ReportStatus,
+  ReportTargetType,
   ReviewModerationStatus,
   SpontaneousMoodTag,
   SpontaneousStatus,
+  SupportTicketCategory,
+  SupportTicketStatus,
   UserRole,
   UserStatus,
   VerificationDocType,
@@ -214,6 +225,8 @@ export interface UserVerificationDto {
   status: VerificationStatus;
   documentType: VerificationDocType;
   documentLast4: string;
+  documentUrl?: string | null;
+  selfieUrl?: string | null;
   notes: string | null;
   rejectionReason: string | null;
   submittedAt: string;
@@ -300,4 +313,256 @@ export interface ActivityPhase3Metadata {
   refundPolicy: RefundPolicy;
   ratingAvg: number | null;
   reviewCount: number;
+}
+
+export interface LegalConsentDto {
+  id: string;
+  userId: string;
+  tosVersion: string;
+  privacyVersion: string;
+  safetyGuidelinesAccepted: boolean;
+  weeklyDigestOptIn: boolean;
+  sourceScreen: string;
+  acceptedAt: string;
+}
+
+export interface SupportTicketDto {
+  id: string;
+  userId: string;
+  category: SupportTicketCategory;
+  subject: string;
+  message: string;
+  contactEmail: string | null;
+  status: SupportTicketStatus;
+  resolutionNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface ActivityInvitationDto {
+  id: string;
+  activityId: string;
+  inviterUserId: string;
+  inviteeUserId: string;
+  message: string | null;
+  status: ActivityInvitationStatus;
+  respondedAt: string | null;
+  createdAt: string;
+}
+
+export interface CommunityJoinRequestDto {
+  id: string;
+  communityId: string;
+  userId: string;
+  displayName?: string;
+  avatarUrl?: string | null;
+  introNote: string | null;
+  status: CommunityJoinRequestStatus;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface CommunityInviteDto {
+  id: string;
+  communityId: string;
+  inviterUserId: string;
+  inviteeUserId: string | null;
+  code: string;
+  status: CommunityInviteStatus;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface ModerationCaseNoteDto {
+  id: string;
+  reportId: string;
+  authorModeratorId: string;
+  authorName?: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface SharedMediaItemDto {
+  messageId: string;
+  attachmentAssetId: string;
+  attachmentUrl: string;
+  attachmentMime: string | null;
+  senderId: string | null;
+  senderName: string | null;
+  createdAt: string;
+}
+
+export interface ExperienceSessionDto {
+  id: string;
+  activityId: string;
+  title: string;
+  startTime: string;
+  endTime: string;
+  capacity: number;
+  bookedCount: number;
+  priceInr: number;
+  status: ExperienceSessionStatus;
+  createdAt: string;
+}
+
+export interface ReferralRewardDto {
+  id: string;
+  userId: string;
+  inviteRedemptionId: string | null;
+  rewardTitle: string;
+  rewardType: ReferralRewardType;
+  amountInr: number;
+  status: ReferralRewardStatus;
+  earnedAt: string;
+  redeemedAt: string | null;
+}
+
+export interface HostGuestItemDto {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  participantStatus: string;
+  checkedInAt: string | null;
+  checkinCode: string;
+  bookingId: string | null;
+  bookingCode: string | null;
+  bookingStatus: BookingStatus | null;
+  seats: number;
+  totalAmountInr: number;
+}
+
+export interface AdminReportListItemDto {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reportedUserId: string | null;
+  reportedUserName: string | null;
+  reporterUserId: string | null;
+  reporterName: string | null;
+  reason: string;
+  details: string | null;
+  severityTier: ReportSeverityTier;
+  status: ReportStatus;
+  attachmentsCount: number;
+  notesCount: number;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface AdminReportDetailDto extends AdminReportListItemDto {
+  evidenceSnapshot: Record<string, unknown>;
+  reporterResolutionNote: string | null;
+  assignedModeratorId: string | null;
+  attachments: Array<{
+    id: string;
+    mediaAssetId: string;
+    url: string;
+    mimeType: string;
+  }>;
+  actions: Array<{
+    id: string;
+    actionType: string;
+    reason: string;
+    actorName: string | null;
+    expiresAt: string | null;
+    createdAt: string;
+  }>;
+  notes: ModerationCaseNoteDto[];
+}
+
+export interface AdminPayoutItemDto {
+  id: string;
+  hostUserId: string;
+  hostName: string;
+  hostEmail: string;
+  method: PayoutMethod | null;
+  upiId: string | null;
+  bankAccountLast4: string | null;
+  bankIfsc: string | null;
+  grossAmountInr: number;
+  platformFeeInr: number;
+  netAmountInr: number;
+  status: PayoutStatus;
+  referenceUtr: string | null;
+  settledAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminSupportTicketDto extends SupportTicketDto {
+  userDisplayName: string;
+  userEmail: string;
+}
+
+export interface AdminAnalyticsOverviewDto {
+  metrics: {
+    weeklyActiveMeetups: number;
+    avgAttendanceFillPct: number;
+    connections30d: number;
+    activeCities: number;
+  };
+  zoneBreakdown: Array<{ zone: string; activitiesCount: number; joinedTotal: number }>;
+  dailyMeetups: Array<{ date: string; count: number }>;
+}
+
+export interface AdminAnalyticsActivitiesDto {
+  summary: {
+    totalActivities: number;
+    completedActivities: number;
+    cancelledActivities: number;
+    avgFillRatePct: number;
+  };
+  categoryBreakdown: Array<{
+    categoryName: string;
+    totalPlans: number;
+    avgFillPct: number;
+    cancelledCount: number;
+  }>;
+  cancellationReasons: Array<{ reason: string; count: number }>;
+}
+
+export interface AdminAnalyticsGrowthDto {
+  funnel: {
+    totalUsers: number;
+    emailVerifiedUsers: number;
+    onboardingCompletedUsers: number;
+    firstPlanJoinedUsers: number;
+    verifiedHosts: number;
+  };
+  dailySignups: Array<{ date: string; count: number }>;
+  activeSessionsCount: number;
+}
+
+export interface AdminAnalyticsBookingsDto {
+  summary: {
+    totalBookings: number;
+    confirmedBookings: number;
+    refundedBookings: number;
+    failedBookings: number;
+    refundRatePct: number;
+    checkInRatePct: number;
+  };
+  refundPolicyMix: Array<{ policy: string; count: number }>;
+  topExperiences: Array<{
+    activityId: string;
+    title: string;
+    bookingsCount: number;
+    revenueInr: number;
+  }>;
+}
+
+export interface AdminAnalyticsRevenueDto {
+  summary: {
+    grossVolumeInr: number;
+    platformFeeRevenueInr: number;
+    netHostEarningsInr: number;
+    pendingPayoutsInr: number;
+    settledPayoutsInr: number;
+  };
+  dailyRevenue: Array<{ date: string; grossInr: number; platformFeeInr: number }>;
+  topHosts: Array<{
+    hostUserId: string;
+    hostName: string;
+    bookingsCount: number;
+    grossInr: number;
+  }>;
 }

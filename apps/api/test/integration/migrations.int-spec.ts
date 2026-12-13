@@ -21,12 +21,15 @@ const ALL_TABLES = [
   'activity_categories',
   'activity_feedback',
   'activity_host_cancellations',
+  'activity_invitations',
   'activity_join_requests',
   'activity_participants',
   'activity_reviews',
   'admin_audit_logs',
   'auth_oauth_accounts',
   'communities',
+  'community_invites',
+  'community_join_requests',
   'community_members',
   'community_post_comments',
   'community_post_likes',
@@ -35,6 +38,7 @@ const ALL_TABLES = [
   'conversation_members',
   'conversations',
   'experience_bookings',
+  'experience_sessions',
   'expo_push_receipts',
   'friend_invite_redemptions',
   'friend_invites',
@@ -45,20 +49,25 @@ const ALL_TABLES = [
   'media_assets',
   'messages',
   'moderation_actions',
+  'moderation_case_notes',
   'neighborhoods',
   'notification_preferences',
   'notifications',
   'platform_announcements',
   'platform_system_settings',
   'push_tokens',
+  'referral_rewards',
+  'report_attachments',
   'reports',
   'saved_activities',
   'saved_collection_items',
   'saved_collections',
   'spontaneous_availabilities',
+  'support_tickets',
   'user_blocks',
   'user_connections',
   'user_interests',
+  'user_legal_consents',
   'user_profiles',
   'user_sessions',
   'user_verifications',
@@ -77,6 +86,11 @@ const ALL_MIGRATIONS = [
   '0009_account_deletion_retention.sql',
   '0010_stitch_social_phase2.sql',
   '0011_stitch_paid_reviews_admin.sql',
+  '0012_spontaneous_availabilities.sql',
+  '0013_add_location_to_spontaneous.sql',
+  '0014_reconcile_spontaneous.sql',
+  '0015_parity_tables.sql',
+  '0016_experience_sessions_referrals.sql',
 ];
 
 const BANER = { lat: 18.559, lng: 73.7868 };
@@ -124,7 +138,7 @@ describe('Database migrations on PostgreSQL + PostGIS', () => {
     expect(rows.map((row) => row.table_name).sort()).toEqual(
       [...ALL_TABLES, 'schema_migrations', 'spatial_ref_sys'].sort(),
     );
-    expect(ALL_TABLES).toHaveLength(46);
+    expect(ALL_TABLES).toHaveLength(55);
   });
 
   it('uses the functional geometry GIST index for map viewport queries', async () => {

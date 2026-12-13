@@ -1,13 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { ERROR_CODES } from '@extroly/contracts';
-import { and, eq, sql } from 'drizzle-orm';
+import { ERROR_CODES, type SharedMediaItemDto } from '@extroly/contracts';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { apiPage } from '../../common/pagination/api-page';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import {
   conversationMembers,
   conversations,
+  mediaAssets,
   messages,
   userConnections,
   userProfiles,
@@ -77,6 +78,9 @@ interface MessageDbRow {
   kind: 'TEXT' | 'SYSTEM';
   systemEventType: string | null;
   body: string | null;
+  attachmentAssetId: string | null;
+  attachmentUrl: string | null;
+  attachmentMime: string | null;
   createdAt: Date | string;
   senderUserId: string | null;
   senderDisplayName: string | null;
@@ -217,13 +221,16 @@ export class MessagingService {
     const filter =
       query.filter === 'activity_group'
         ? sql`AND conversation.type = 'ACTIVITY_GROUP'`
-        : query.filter === 'direct'
-          ? sql`AND conversation.type = 'DIRECT'`
-          : sql``;
+        : query.filter === 'community'
+          ? sql`AND conversation.type = 'COMMUNITY'`
+          : query.filter === 'direct'
+            ? sql`AND conversation.type = 'DIRECT'`
+            : sql``;
     const search = query.q
       ? sql`AND (
           (conversation.type = 'DIRECT' AND POSITION(LOWER(${query.q}) IN LOWER(peer_profile.display_name)) > 0)
           OR (conversation.type = 'ACTIVITY_GROUP' AND POSITION(LOWER(${query.q}) IN LOWER(activity.title)) > 0)
+          OR (conversation.type = 'COMMUNITY' AND POSITION(LOWER(${query.q}) IN LOWER(community.name)) > 0)
         )`
       : sql``;
     const cursorFilter = cursor
@@ -253,6 +260,10 @@ export class MessagingService {
       activityStartTime: Date | string | null;
       activityVenueName: string | null;
       activityStatus: string | null;
+      communityId: string | null;
+      communitySlug: string | null;
+      communityName: string | null;
+      communityCoverUrl: string | null;
       peerUserId: string | null;
       peerDisplayName: string | null;
       peerAvatarUrl: string | null;
@@ -324,6 +335,10 @@ export class MessagingService {
         activity.start_time AS "activityStartTime",
         activity.venue_name AS "activityVenueName",
         activity.status AS "activityStatus",
+        community.id AS "communityId",
+        community.slug AS "communitySlug",
+        community.name AS "communityName",
+        community_cover.public_url AS "communityCoverUrl",
         peer_member.user_id AS "peerUserId",
         peer_profile.display_name AS "peerDisplayName",
         peer_avatar.public_url AS "peerAvatarUrl",
@@ -334,6 +349,9 @@ export class MessagingService {
       INNER JOIN conversation_members AS member ON member.conversation_id = conversation.id
         AND member.user_id = ${viewerId}::uuid AND member.membership_status = 'ACTIVE'
       LEFT JOIN activities AS activity ON activity.id = conversation.activity_id
+      LEFT JOIN communities AS community ON community.id = conversation.community_id
+      LEFT JOIN media_assets AS community_cover ON community_cover.id = community.cover_asset_id
+        AND community_cover.status = 'ACTIVE' AND community_cover.purpose = 'COMMUNITY_COVER'
       LEFT JOIN messages AS last_message ON last_message.id = conversation.last_message_id
         AND last_message.deleted_at IS NULL
       LEFT JOIN user_profiles AS last_sender_profile ON last_sender_profile.user_id = last_message.sender_id
@@ -402,6 +420,15 @@ export class MessagingService {
               startTime: row.activityStartTime ? iso(row.activityStartTime) : null,
               venueName: row.activityVenueName,
               status: row.activityStatus,
+            }
+          : null,
+      communityMeta:
+        row.type === 'COMMUNITY' && row.communityId
+          ? {
+              communityId: row.communityId,
+              slug: row.communitySlug,
+              name: row.communityName,
+              coverUrl: row.communityCoverUrl,
             }
           : null,
       peerUser:
@@ -491,6 +518,30 @@ export class MessagingService {
                OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
           )
         ) THEN NULL ELSE message.body END AS body,
+        CASE WHEN (
+          message.sender_id IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM user_blocks AS block
+            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = message.sender_id)
+               OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
+          )
+        ) THEN NULL ELSE message.attachment_asset_id END AS "attachmentAssetId",
+        CASE WHEN (
+          message.sender_id IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM user_blocks AS block
+            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = message.sender_id)
+               OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
+          )
+        ) THEN NULL ELSE message.attachment_url END AS "attachmentUrl",
+        CASE WHEN (
+          message.sender_id IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM user_blocks AS block
+            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = message.sender_id)
+               OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
+          )
+        ) THEN NULL ELSE message.attachment_mime END AS "attachmentMime",
         message.created_at AS "createdAt",
         to_char(message.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorCreatedAt",
         CASE WHEN (
@@ -559,6 +610,7 @@ export class MessagingService {
     senderId: string,
     rawBody: string,
     clientMessageId: string,
+    attachmentAssetId?: string,
   ) {
     const body = plainText(rawBody);
     if (body.length === 0 || [...body].length > 1000) {
@@ -618,9 +670,45 @@ export class MessagingService {
         }
       }
 
+      let resolvedAttachment: { id: string; publicUrl: string; mimeType: string } | null = null;
+      if (attachmentAssetId) {
+        const [asset] = await tx
+          .select({
+            id: mediaAssets.id,
+            publicUrl: mediaAssets.publicUrl,
+            mimeType: mediaAssets.mimeType,
+          })
+          .from(mediaAssets)
+          .where(
+            and(
+              eq(mediaAssets.id, attachmentAssetId),
+              eq(mediaAssets.ownerUserId, senderId),
+              eq(mediaAssets.status, 'ACTIVE'),
+              eq(mediaAssets.purpose, 'CHAT_MEDIA'),
+            ),
+          )
+          .limit(1);
+        if (!asset) {
+          throw new DomainException(
+            ERROR_CODES.VALIDATION_ERROR,
+            'Image attachment must be an uploaded chat photo.',
+          );
+        }
+        resolvedAttachment = asset;
+      }
+
       const [inserted] = await tx
         .insert(messages)
-        .values({ conversationId, senderId, body, clientMessageId, kind: 'TEXT' })
+        .values({
+          conversationId,
+          senderId,
+          body,
+          clientMessageId,
+          kind: 'TEXT',
+          attachmentAssetId: resolvedAttachment?.id ?? null,
+          attachmentUrl: resolvedAttachment?.publicUrl ?? null,
+          attachmentMime: resolvedAttachment?.mimeType ?? null,
+        })
         .onConflictDoNothing()
         .returning({ id: messages.id, createdAt: messages.createdAt });
       if (!inserted) {
@@ -715,6 +803,153 @@ export class MessagingService {
     });
   }
 
+  async getMembers(viewerId: string, conversationId: string) {
+    await this.authorization.assertCanReadMessages(viewerId, conversationId);
+    const result = await this.database.db.execute<{
+      userId: string;
+      displayName: string;
+      avatarUrl: string | null;
+      role: string;
+      joinedAt: Date | string;
+    }>(sql`
+      SELECT
+        member.user_id AS "userId",
+        profile.display_name AS "displayName",
+        avatar.public_url AS "avatarUrl",
+        member.role AS role,
+        member.joined_at AS "joinedAt"
+      FROM conversation_members AS member
+      INNER JOIN user_profiles AS profile ON profile.user_id = member.user_id
+      LEFT JOIN media_assets AS avatar ON avatar.id = profile.avatar_asset_id
+        AND avatar.status = 'ACTIVE' AND avatar.purpose = 'AVATAR'
+      WHERE member.conversation_id = ${conversationId}::uuid
+        AND member.membership_status = 'ACTIVE'
+        AND NOT EXISTS (
+          SELECT 1 FROM user_blocks AS block
+          WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = member.user_id)
+             OR (block.blocker_id = member.user_id AND block.blocked_id = ${viewerId}::uuid)
+        )
+      ORDER BY CASE WHEN member.role = 'HOST' THEN 0 ELSE 1 END, profile.display_name ASC
+    `);
+    return {
+      items: result.rows.map((row) => ({
+        userId: row.userId,
+        displayName: row.displayName,
+        avatarUrl: row.avatarUrl,
+        role: row.role,
+        joinedAt: iso(row.joinedAt),
+      })),
+    };
+  }
+
+  async getSharedMedia(viewerId: string, conversationId: string): Promise<{
+    photos: SharedMediaItemDto[];
+    links: Array<{
+      messageId: string;
+      url: string;
+      body: string;
+      senderName: string | null;
+      createdAt: string;
+    }>;
+  }> {
+    await this.authorization.assertCanReadMessages(viewerId, conversationId);
+    const mediaResult = await this.database.db.execute<{
+      messageId: string;
+      attachmentAssetId: string;
+      attachmentUrl: string;
+      attachmentMime: string | null;
+      senderId: string | null;
+      senderName: string | null;
+      createdAt: Date | string;
+    }>(sql`
+      SELECT
+        message.id AS "messageId",
+        message.attachment_asset_id AS "attachmentAssetId",
+        message.attachment_url AS "attachmentUrl",
+        message.attachment_mime AS "attachmentMime",
+        message.sender_id AS "senderId",
+        profile.display_name AS "senderName",
+        message.created_at AS "createdAt"
+      FROM messages AS message
+      LEFT JOIN user_profiles AS profile ON profile.user_id = message.sender_id
+      WHERE message.conversation_id = ${conversationId}::uuid
+        AND message.deleted_at IS NULL
+        AND message.attachment_asset_id IS NOT NULL
+        AND message.attachment_url IS NOT NULL
+        AND (
+          message.sender_id IS NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM user_blocks AS block
+            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = message.sender_id)
+               OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
+          )
+        )
+      ORDER BY message.created_at DESC
+      LIMIT 60
+    `);
+
+    const linkResult = await this.database.db.execute<{
+      messageId: string;
+      body: string;
+      senderName: string | null;
+      createdAt: Date | string;
+    }>(sql`
+      SELECT
+        message.id AS "messageId",
+        message.body AS body,
+        profile.display_name AS "senderName",
+        message.created_at AS "createdAt"
+      FROM messages AS message
+      LEFT JOIN user_profiles AS profile ON profile.user_id = message.sender_id
+      WHERE message.conversation_id = ${conversationId}::uuid
+        AND message.deleted_at IS NULL
+        AND message.body ~* 'https?://'
+        AND (
+          message.sender_id IS NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM user_blocks AS block
+            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = message.sender_id)
+               OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
+          )
+        )
+      ORDER BY message.created_at DESC
+      LIMIT 40
+    `);
+
+    const links: Array<{
+      messageId: string;
+      url: string;
+      body: string;
+      senderName: string | null;
+      createdAt: string;
+    }> = [];
+    for (const row of linkResult.rows) {
+      const match = /https?:\/\/[^\s]+/i.exec(row.body);
+      if (match?.[0]) {
+        links.push({
+          messageId: row.messageId,
+          url: match[0],
+          body: row.body,
+          senderName: row.senderName,
+          createdAt: iso(row.createdAt),
+        });
+      }
+    }
+
+    return {
+      photos: mediaResult.rows.map((row) => ({
+        messageId: row.messageId,
+        attachmentAssetId: row.attachmentAssetId,
+        attachmentUrl: row.attachmentUrl,
+        attachmentMime: row.attachmentMime,
+        senderId: row.senderId,
+        senderName: row.senderName,
+        createdAt: iso(row.createdAt),
+      })),
+      links,
+    };
+  }
+
   async mute(
     viewerId: string,
     conversationId: string,
@@ -755,6 +990,30 @@ export class MessagingService {
                OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
           )
         ) THEN NULL ELSE message.body END AS body,
+        CASE WHEN (
+          message.sender_id IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM user_blocks AS block
+            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = message.sender_id)
+               OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
+          )
+        ) THEN NULL ELSE message.attachment_asset_id END AS "attachmentAssetId",
+        CASE WHEN (
+          message.sender_id IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM user_blocks AS block
+            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = message.sender_id)
+               OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
+          )
+        ) THEN NULL ELSE message.attachment_url END AS "attachmentUrl",
+        CASE WHEN (
+          message.sender_id IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM user_blocks AS block
+            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = message.sender_id)
+               OR (block.blocker_id = message.sender_id AND block.blocked_id = ${viewerId}::uuid)
+          )
+        ) THEN NULL ELSE message.attachment_mime END AS "attachmentMime",
         message.created_at AS "createdAt",
         to_char(message.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorCreatedAt",
         CASE WHEN (
@@ -809,6 +1068,9 @@ export class MessagingService {
       kind: row.kind,
       systemEventType: row.systemEventType,
       body: row.body,
+      attachmentAssetId: row.attachmentAssetId ?? null,
+      attachmentUrl: row.attachmentUrl ?? null,
+      attachmentMime: row.attachmentMime ?? null,
       createdAt: iso(row.createdAt),
       sender: row.senderUserId
         ? {

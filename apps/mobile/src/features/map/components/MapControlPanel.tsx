@@ -9,8 +9,8 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import { AppIcon } from '../../../shared/components';
-import { useTheme } from '../../../shared/theme';
+import { AppIcon, type AppIconName } from '../../../shared/components';
+import { useTheme, type ThemeColors } from '../../../shared/theme';
 
 interface MapControlPanelProps {
   onRecenter: () => void;
@@ -20,6 +20,7 @@ interface MapControlPanelProps {
   locationLoading?: boolean;
   followMode?: boolean;
   onToggleFollow?: () => void;
+  bottomInset?: number;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -30,10 +31,10 @@ function MapControlButton({
   disabled,
   colors,
 }: {
-  iconName: string;
+  iconName: AppIconName;
   onPress: () => void;
   disabled?: boolean;
-  colors: any;
+  colors: ThemeColors;
 }) {
   const scale = useSharedValue(1);
 
@@ -78,16 +79,17 @@ export function MapControlPanel({
   locationLoading,
   followMode,
   onToggleFollow,
+  bottomInset = 0,
 }: MapControlPanelProps) {
   const { colors } = useTheme();
 
   return (
     <>
       {/* Right side controls */}
-      <View style={styles.rightPanel}>
+      <View style={[styles.rightPanel, { bottom: 100 + bottomInset }]}>
         {/* Current location button */}
         <MapControlButton
-          iconName={followMode ? "navigation" : "my_location"}
+          iconName={followMode ? 'near_me' : 'my_location'}
           onPress={onCurrentLocation}
           disabled={locationLoading}
           colors={colors}
@@ -96,7 +98,7 @@ export function MapControlPanel({
         {/* Follow mode toggle (if enabled) */}
         {followMode && onToggleFollow && (
           <MapControlButton
-            iconName="gps_fixed"
+            iconName="share_location"
             onPress={onToggleFollow}
             colors={colors}
           />
@@ -121,7 +123,6 @@ const styles = StyleSheet.create({
   rightPanel: {
     position: 'absolute',
     right: 16,
-    top: 100,
     gap: 12,
   },
   controlButton: {

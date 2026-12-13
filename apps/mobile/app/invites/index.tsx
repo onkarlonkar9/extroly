@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Linking, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QrMatrixCard } from '../../src/features/social/components/QrMatrixCard';
 import {
@@ -9,14 +9,18 @@ import {
   useRedeemInviteMutation,
 } from '../../src/features/social/hooks/usePhase23';
 import {
+  AppIcon,
   Button,
   PillBadge,
+  SegmentedTabPills,
   SkeletonLoader,
   TextInputField,
   TopAppHeader,
 } from '../../src/shared/components';
 import { useToastStore } from '../../src/shared/store/toastStore';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
+
+type InviteTab = 'qr' | 'contacts';
 
 export default function InvitesQrScreen(): React.JSX.Element {
   const router = useRouter();
@@ -27,10 +31,17 @@ export default function InvitesQrScreen(): React.JSX.Element {
   const invitesQuery = useMyInvitesQuery();
   const createInvite = useCreateInviteMutation();
   const redeemInvite = useRedeemInviteMutation();
+  const [tab, setTab] = useState<InviteTab>('qr');
   const [friendCode, setFriendCode] = useState('');
 
-  const primaryInvite = invitesQuery.data?.invites[0];
+  const invites = invitesQuery.data?.invites ?? [];
+  const primaryInvite = invites[0];
   const totalRedemptions = invitesQuery.data?.totalRedemptions ?? 0;
+
+  const ensureInviteCode = async () => {
+    if (primaryInvite) return primaryInvite;
+    return createInvite.mutateAsync({ inviteType: 'QR_CODE', maxUses: 25 });
+  };
 
   const generateNewCode = async () => {
     try {
@@ -42,17 +53,37 @@ export default function InvitesQrScreen(): React.JSX.Element {
   };
 
   const shareInvite = async () => {
-    const code = primaryInvite?.code;
-    if (!code) {
-      await generateNewCode();
-      return;
-    }
     try {
+      const invite = await ensureInviteCode();
       await Share.share({
-        message: `Join me on EXTROLY Pune! Enter invite code ${code} or open ${primaryInvite.shareUrl}`,
+        message: `Join me on EXTROLY Pune! Enter invite code ${invite.code} or open ${invite.shareUrl}`,
       });
     } catch {
       showToast({ message: 'Share sheet unavailable on this device.' });
+    }
+  };
+
+  const shareViaWhatsApp = async () => {
+    try {
+      const invite = await ensureInviteCode();
+      const text = encodeURIComponent(
+        `Hey! Join me for weekend plans and hobby circles in Pune on EXTROLY. Use my friend code ${invite.code}: ${invite.shareUrl}`,
+      );
+      await Linking.openURL(`https://wa.me/?text=${text}`);
+    } catch {
+      await shareInvite();
+    }
+  };
+
+  const shareViaSms = async () => {
+    try {
+      const invite = await ensureInviteCode();
+      const body = encodeURIComponent(
+        `Join me on EXTROLY Pune! My friend invite code is ${invite.code}: ${invite.shareUrl}`,
+      );
+      await Linking.openURL(`sms:?body=${body}`);
+    } catch {
+      await shareInvite();
     }
   };
 
@@ -77,60 +108,155 @@ export default function InvitesQrScreen(): React.JSX.Element {
         variant="stickyBar"
         title="Invite Friends"
         onBackPress={() => router.back()}
+        rightSlot={
+          <Button
+            label="Rewards"
+            iconName="redeem"
+            variant="tertiary"
+            compact
+            onPress={() => router.push('/invites/rewards' as Href)}
+            testID="invites-rewards-btn"
+          />
+        }
       />
 
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-        <View
-          style={[
-            styles.qrCard,
-            {
-              backgroundColor: colors.surfaceContainerLowest,
-              borderColor: colors.outlineVariant,
-              borderRadius: radii.xl,
-            },
+        <SegmentedTabPills
+          items={[
+            { key: 'qr', label: 'QR Pass' },
+            { key: 'contacts', label: 'Invite Contacts' },
           ]}
-        >
-          <View style={styles.badgeHeader}>
-            <PillBadge label={`${totalRedemptions} friends joined`} tone="secondary" iconName="groups" />
-          </View>
-          {invitesQuery.isLoading ? (
-            <SkeletonLoader variant="block" count={1} height={190} />
-          ) : primaryInvite ? (
-            <>
-              <QrMatrixCard payload={primaryInvite.qrPayload} size={172} />
-              <Text style={[getTextStyle('headline-sm', fontsLoaded), { color: colors.onSurface }]}>
-                {primaryInvite.code}
-              </Text>
-              <Text style={[getTextStyle('body-sm', fontsLoaded), styles.centered, { color: colors.onSurfaceVariant }]}>
-                Scan in person or share your link so friends join your Pune circle automatically.
-              </Text>
-            </>
-          ) : (
-            <Text style={[getTextStyle('body-md', fontsLoaded), styles.centered, { color: colors.onSurfaceVariant }]}>
-              Create your personal QR friend pass to invite trusted friends to EXTROLY.
-            </Text>
-          )}
+          selectedKey={tab}
+          onSelect={setTab}
+        />
 
-          <View style={styles.actions}>
+        {tab === 'qr' ? (
+          <View
+            style={[
+              styles.qrCard,
+              {
+                backgroundColor: colors.surfaceContainerLowest,
+                borderColor: colors.outlineVariant,
+                borderRadius: radii.xl,
+              },
+            ]}
+          >
+            <View style={styles.badgeHeader}>
+              <PillBadge
+                label={`${totalRedemptions} friends joined`}
+                tone="secondary"
+                iconName="groups"
+              />
+            </View>
+            {invitesQuery.isLoading ? (
+              <SkeletonLoader variant="block" count={1} height={190} />
+            ) : primaryInvite ? (
+              <>
+                <QrMatrixCard payload={primaryInvite.qrPayload} size={172} />
+                <Text style={[getTextStyle('headline-sm', fontsLoaded), { color: colors.onSurface }]}>
+                  {primaryInvite.code}
+                </Text>
+                <Text
+                  style={[
+                    getTextStyle('body-sm', fontsLoaded),
+                    styles.centered,
+                    { color: colors.onSurfaceVariant },
+                  ]}
+                >
+                  Scan in person or share your link so friends join your Pune circle automatically.
+                </Text>
+              </>
+            ) : (
+              <Text
+                style={[
+                  getTextStyle('body-md', fontsLoaded),
+                  styles.centered,
+                  { color: colors.onSurfaceVariant },
+                ]}
+              >
+                Create your personal QR friend pass to invite trusted friends to EXTROLY.
+              </Text>
+            )}
+
+            <View style={styles.actions}>
+              <Button
+                label={primaryInvite ? 'Share invite link' : 'Generate QR pass'}
+                iconName={primaryInvite ? 'share' : 'qr_code_2'}
+                fullWidth
+                loading={createInvite.isPending}
+                onPress={() => void (primaryInvite ? shareInvite() : generateNewCode())}
+                testID="invites-share-cta"
+              />
+              {primaryInvite ? (
+                <Button
+                  label="Generate new code"
+                  variant="secondary"
+                  compact
+                  loading={createInvite.isPending}
+                  onPress={() => void generateNewCode()}
+                />
+              ) : null}
+            </View>
+          </View>
+        ) : (
+          <View
+            style={[
+              styles.contactsCard,
+              {
+                backgroundColor: colors.surfaceContainerLowest,
+                borderColor: colors.outlineVariant,
+                borderRadius: radii.xl,
+              },
+            ]}
+          >
+            <View style={styles.contactHero}>
+              <View
+                style={[
+                  styles.contactBadge,
+                  { backgroundColor: colors.secondaryContainer, borderRadius: radii.full },
+                ]}
+              >
+                <AppIcon name="contacts" size={22} color={colors.onSecondaryContainer} />
+              </View>
+              <View style={styles.contactCopy}>
+                <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
+                  Bring your Pune circle
+                </Text>
+                <Text
+                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                >
+                  Send your friend link directly on WhatsApp, SMS, or any chat app.
+                </Text>
+              </View>
+            </View>
+
             <Button
-              label={primaryInvite ? 'Share invite link' : 'Generate QR pass'}
-              iconName={primaryInvite ? 'share' : 'qr_code_2'}
+              label="Share via WhatsApp"
+              iconName="chat"
               fullWidth
               loading={createInvite.isPending}
-              onPress={() => void (primaryInvite ? shareInvite() : generateNewCode())}
-              testID="invites-share-cta"
+              onPress={() => void shareViaWhatsApp()}
+              testID="invites-whatsapp-btn"
             />
-            {primaryInvite ? (
-              <Button
-                label="Generate new code"
-                variant="secondary"
-                compact
-                loading={createInvite.isPending}
-                onPress={() => void generateNewCode()}
-              />
-            ) : null}
+            <Button
+              label="Send text / SMS invite"
+              iconName="sms"
+              variant="secondary"
+              fullWidth
+              loading={createInvite.isPending}
+              onPress={() => void shareViaSms()}
+              testID="invites-sms-btn"
+            />
+            <Button
+              label="More sharing options"
+              iconName="share"
+              variant="tertiary"
+              fullWidth
+              loading={createInvite.isPending}
+              onPress={() => void shareInvite()}
+            />
           </View>
-        </View>
+        )}
 
         <View
           style={[
@@ -173,5 +299,9 @@ const styles = StyleSheet.create({
   badgeHeader: { alignSelf: 'flex-end' },
   centered: { textAlign: 'center' },
   actions: { width: '100%', gap: 10, marginTop: 4 },
+  contactsCard: { padding: 18, borderWidth: 1, gap: 12 },
+  contactHero: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  contactBadge: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  contactCopy: { flex: 1, gap: 2 },
   redeemCard: { padding: 16, borderWidth: 1, gap: 12 },
 });

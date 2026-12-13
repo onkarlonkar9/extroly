@@ -60,13 +60,6 @@ export function SafetyActionMenu({
 
   const showMenu = () => {
     if (Platform.OS === 'ios' || Platform.OS === 'android') {
-      // Native action sheet
-      const options = canBlock
-        ? ['Report', 'Block User', 'Report and Block', 'Cancel']
-        : ['Report', 'Cancel'];
-      const cancelButtonIndex = options.length - 1;
-      const destructiveButtonIndex = canBlock ? 1 : undefined;
-
       Alert.alert('Safety Actions', undefined, [
         {
           text: 'Report',
@@ -116,9 +109,6 @@ export function SafetyActionMenu({
 
       onReportSuccess?.(reportId);
       setActiveAction(null);
-    } catch (error) {
-      // Error handling is done in the parent component or bottom sheet
-      throw error;
     } finally {
       setReportLoading(false);
     }
@@ -131,7 +121,7 @@ export function SafetyActionMenu({
       await blockMutation.mutateAsync(reportedUserId);
       onBlockSuccess?.(reportedUserId);
       setActiveAction(null);
-    } catch (error) {
+    } catch {
       // Error is shown by the mutation hook
       setActiveAction(null);
     }
@@ -157,10 +147,10 @@ export function SafetyActionMenu({
         testID={`${testID}-report-sheet`}
       />
 
-      {canBlock && (
+      {canBlock && reportedUsername && (
         <BlockUserDialog
           visible={activeAction === 'block'}
-          targetUsername={reportedUsername!}
+          targetUsername={reportedUsername}
           onConfirm={handleBlock}
           onCancel={() => setActiveAction(null)}
           loading={blockMutation.isPending}

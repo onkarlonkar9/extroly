@@ -13,6 +13,8 @@ export const CreateReportSchema = z.object({
     label: 'Report details',
   }).optional(),
   alsoBlockUser: z.boolean().default(false),
+  attachmentAssetIds: z.array(UuidSchema).max(3).optional(),
+  priorityOverride: z.literal('P0').optional(),
 });
 export type CreateReportInput = z.infer<typeof CreateReportSchema>;
 

@@ -35,7 +35,8 @@ function latestSnippet(conversation: ConversationSummary): string {
   if (message.isHiddenBlockedUser) return 'Message unavailable';
   const body = message.body?.trim();
   if (!body) return message.kind === 'SYSTEM' ? 'Plan updated' : 'New message';
-  return conversation.type === 'ACTIVITY_GROUP' && message.sender?.displayName
+  return (conversation.type === 'ACTIVITY_GROUP' || conversation.type === 'COMMUNITY') &&
+    message.sender?.displayName
     ? `${message.sender.displayName}: ${body}`
     : body;
 }
@@ -48,10 +49,13 @@ export interface ThreadRowProps {
 
 export function ThreadRow({ conversation, onPress, testID }: ThreadRowProps): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
-  const isGroup = conversation.type === 'ACTIVITY_GROUP';
-  const title = isGroup
-    ? (conversation.activityMeta?.title ?? 'Plan group')
-    : (conversation.peerUser?.displayName ?? 'Connection');
+  const isCommunity = conversation.type === 'COMMUNITY';
+  const isGroup = conversation.type === 'ACTIVITY_GROUP' || isCommunity;
+  const title = isCommunity
+    ? (conversation.communityMeta?.name ?? 'Community chat')
+    : conversation.type === 'ACTIVITY_GROUP'
+      ? (conversation.activityMeta?.title ?? 'Plan group')
+      : (conversation.peerUser?.displayName ?? 'Connection');
   const snippet = latestSnippet(conversation);
   const timestamp = formatThreadTimestamp(conversation.lastMessage?.createdAt);
   const unread = conversation.unreadCount > 0;

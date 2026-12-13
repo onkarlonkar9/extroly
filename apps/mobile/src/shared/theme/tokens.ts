@@ -60,6 +60,7 @@ export interface ThemeColors {
   pinActiveText: string;
   pinInactiveBg: string;
   pinInactiveBorder: string;
+  shadow: string;
 }
 
 export const lightColors: ThemeColors = {
@@ -116,6 +117,7 @@ export const lightColors: ThemeColors = {
   pinActiveText: '#FFFFFF',
   pinInactiveBg: '#FFFFFF',
   pinInactiveBorder: '#C4C5D7',
+  shadow: '#000000',
 };
 
 /** Phase 2 dark palette — stored and typed for future Appearance toggle, inactive in MVP. */
@@ -173,6 +175,7 @@ export const darkColors: ThemeColors = {
   pinActiveText: '#FFFFFF',
   pinInactiveBg: '#171C1F',
   pinInactiveBorder: '#434655',
+  shadow: '#000000',
 };
 
 function linearizeChannel(channel255: number): number {

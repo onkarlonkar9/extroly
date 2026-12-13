@@ -84,7 +84,7 @@ export default function EmergencyScreen(): React.JSX.Element {
         onPress={() =>
           router.push({
             pathname: '/safety/report',
-            params: { reason: 'OFFLINE_INCIDENT' },
+            params: { reason: 'OFFLINE_INCIDENT', incident: 'true' },
           } as unknown as Href)
         }
       />

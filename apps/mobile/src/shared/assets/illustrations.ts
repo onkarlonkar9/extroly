@@ -9,7 +9,8 @@ export type CategoryIllustrationSlug =
   | 'board-games'
   | 'creative'
   | 'books-film'
-  | 'tech-social';
+  | 'tech-social'
+  | 'sound-bath';
 
 export type IllustrationKey =
   | 'welcome_activity_first'
@@ -28,6 +29,7 @@ export type IllustrationKey =
   | 'cover_creative'
   | 'cover_books_film'
   | 'cover_tech_social'
+  | 'cover_sound_bath'
   | 'empty_search'
   | 'empty_inbox'
   | 'empty_saved_plans'
@@ -79,12 +81,33 @@ export interface EditorialIllustrationSpec {
 const C = lightColors;
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const HOME_HERO_ART = require('../../../assets/illustrations/hero-home-pune.jpg') as number;
-const EXPLORE_HERO_ART = require('../../../assets/illustrations/hero-explore-pune.jpg') as number;
-const COMMUNITIES_HERO_ART = require('../../../assets/illustrations/hero-communities.jpg') as number;
-const PROFILE_SKY_ART = require('../../../assets/illustrations/hero-profile-sky.jpg') as number;
-const PUNE_MAP_ART = require('../../../assets/illustrations/pune-map-canvas.jpg') as number;
-const COVER_CAFES_ART = require('../../../assets/illustrations/cover-cafes.jpg') as number;
+const WELCOME_ACTIVITY_FIRST_ART =
+  require('../../../assets/illustrations/welcome-activity-first.webp') as number;
+const WELCOME_LOCAL_CIRCLE_ART =
+  require('../../../assets/illustrations/welcome-local-circle.webp') as number;
+const WELCOME_SAFE_PUBLIC_ART =
+  require('../../../assets/illustrations/welcome-safe-public.webp') as number;
+const HOME_HERO_ART = require('../../../assets/illustrations/hero-home-pune.webp') as number;
+const EXPLORE_HERO_ART = require('../../../assets/illustrations/hero-explore-pune.webp') as number;
+const COMMUNITIES_HERO_ART = require('../../../assets/illustrations/hero-communities.webp') as number;
+const PROFILE_SKY_ART = require('../../../assets/illustrations/hero-profile-sky.webp') as number;
+const PUNE_MAP_ART = require('../../../assets/illustrations/pune-map-canvas.webp') as number;
+const COVER_WELLNESS_ART = require('../../../assets/illustrations/cover-wellness.webp') as number;
+const COVER_CAFES_ART = require('../../../assets/illustrations/cover-cafes.webp') as number;
+const COVER_SPORTS_ART = require('../../../assets/illustrations/cover-sports.webp') as number;
+const COVER_OUTDOORS_ART = require('../../../assets/illustrations/cover-outdoors.webp') as number;
+const COVER_BOARD_GAMES_ART =
+  require('../../../assets/illustrations/cover-board-games.webp') as number;
+const COVER_CREATIVE_ART = require('../../../assets/illustrations/cover-creative.webp') as number;
+const COVER_BOOKS_FILM_ART = require('../../../assets/illustrations/cover-books-film.webp') as number;
+const COVER_TECH_SOCIAL_ART =
+  require('../../../assets/illustrations/cover-tech-social.webp') as number;
+const COVER_SOUND_BATH_ART = require('../../../assets/illustrations/cover-sound-bath.webp') as number;
+const EMPTY_SEARCH_ART = require('../../../assets/illustrations/empty-search.webp') as number;
+const EMPTY_INBOX_ART = require('../../../assets/illustrations/empty-inbox.webp') as number;
+const EMPTY_SAVED_PLANS_ART =
+  require('../../../assets/illustrations/empty-saved-plans.webp') as number;
+const EMPTY_OFFLINE_ART = require('../../../assets/illustrations/empty-offline.webp') as number;
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 /**
@@ -94,13 +117,13 @@ const COVER_CAFES_ART = require('../../../assets/illustrations/cover-cafes.jpg')
 export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrationSpec> = {
   welcome_activity_first: {
     key: 'welcome_activity_first',
-    assetFile: 'welcome-activity-first.svg',
+    assetFile: 'welcome-activity-first.webp',
     title: 'Pune Morning Activity Plans',
     accessibilityLabel: 'Illustration of a sunlit Pune park table with coffee, sketchbook, and friends',
     viewBoxWidth: 360,
     viewBoxHeight: 220,
     backgroundFill: '#EAF3FC',
-    rasterAsset: HOME_HERO_ART,
+    rasterAsset: WELCOME_ACTIVITY_FIRST_ART,
     shapes: [
       { kind: 'circle', cx: 295, cy: 48, r: 34, fill: C.secondaryContainer, opacity: 0.75 },
       { kind: 'path', d: 'M0 165 Q90 120 190 155 T360 140 V220 H0 Z', fill: '#D4E9DF' },
@@ -114,13 +137,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   welcome_local_circle: {
     key: 'welcome_local_circle',
-    assetFile: 'welcome-local-circle.svg',
+    assetFile: 'welcome-local-circle.webp',
     title: 'Small Real-World Pune Circles',
     accessibilityLabel: 'Illustration of Pune community circles chatting and sketching together',
     viewBoxWidth: 360,
     viewBoxHeight: 220,
     backgroundFill: '#ECF5FB',
-    rasterAsset: COMMUNITIES_HERO_ART,
+    rasterAsset: WELCOME_LOCAL_CIRCLE_ART,
     shapes: [
       { kind: 'circle', cx: 180, cy: 110, r: 82, fill: C.secondaryContainer, opacity: 0.45 },
       { kind: 'path', d: 'M122 108 Q180 54 238 108 Q180 162 122 108', stroke: C.surfaceContainerLowest, strokeWidth: 5 },
@@ -133,13 +156,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   welcome_safe_public: {
     key: 'welcome_safe_public',
-    assetFile: 'welcome-safe-public.svg',
+    assetFile: 'welcome-safe-public.webp',
     title: 'Public Venues & Privacy Control',
     accessibilityLabel: 'Illustration of verified Pune trails and public park safety shield',
     viewBoxWidth: 360,
     viewBoxHeight: 220,
     backgroundFill: '#EAF4FA',
-    rasterAsset: EXPLORE_HERO_ART,
+    rasterAsset: WELCOME_SAFE_PUBLIC_ART,
     shapes: [
       { kind: 'circle', cx: 180, cy: 110, r: 78, fill: C.surfaceVariant },
       { kind: 'path', d: 'M180 38 L244 62 V112 C244 152 216 178 180 190 C144 178 116 152 116 112 V62 Z', fill: C.secondary },
@@ -149,7 +172,7 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   hero_home_pune: {
     key: 'hero_home_pune',
-    assetFile: 'hero-home-pune.jpg',
+    assetFile: 'hero-home-pune.webp',
     title: 'Pune Neighborhoods & Parks',
     accessibilityLabel: 'Editorial banner of Pune trees, hills, and neighborhood cafes',
     viewBoxWidth: 390,
@@ -166,7 +189,7 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   hero_explore_pune: {
     key: 'hero_explore_pune',
-    assetFile: 'hero-explore-pune.jpg',
+    assetFile: 'hero-explore-pune.webp',
     title: 'Explore Pune Civic Trails',
     accessibilityLabel: 'Sunlit editorial scene of Pune hills, cyclists, joggers, and cafe readers',
     viewBoxWidth: 390,
@@ -181,7 +204,7 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   hero_communities: {
     key: 'hero_communities',
-    assetFile: 'hero-communities.jpg',
+    assetFile: 'hero-communities.webp',
     title: 'Pune Curated Communities',
     accessibilityLabel: 'Editorial header depicting overlapping Pune interest circles',
     viewBoxWidth: 390,
@@ -196,7 +219,7 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   hero_profile_sky: {
     key: 'hero_profile_sky',
-    assetFile: 'hero-profile-sky.jpg',
+    assetFile: 'hero-profile-sky.webp',
     title: 'Member Profile Sky Canvas',
     accessibilityLabel: 'Sahyadri hills and Pune morning sky editorial banner',
     viewBoxWidth: 390,
@@ -210,7 +233,7 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   pune_map_canvas: {
     key: 'pune_map_canvas',
-    assetFile: 'pune-map-canvas.jpg',
+    assetFile: 'pune-map-canvas.webp',
     title: 'Pune Illustrated Map',
     accessibilityLabel: 'Clean stylized map of Pune neighborhoods and Mula-Mutha river',
     viewBoxWidth: 390,
@@ -226,12 +249,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   cover_wellness: {
     key: 'cover_wellness',
-    assetFile: 'cover-wellness.svg',
+    assetFile: 'cover-wellness.webp',
     title: 'Wellness & Yoga',
     accessibilityLabel: 'Sunrise calm breathwork park illustration under banyan trees',
     viewBoxWidth: 160,
     viewBoxHeight: 160,
     backgroundFill: '#DDF3FA',
+    rasterAsset: COVER_WELLNESS_ART,
     shapes: [
       { kind: 'circle', cx: 80, cy: 64, r: 38, fill: '#FCE7B2' },
       { kind: 'circle', cx: 80, cy: 64, r: 22, fill: '#F59E0B', opacity: 0.75 },
@@ -246,7 +270,7 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   cover_cafes: {
     key: 'cover_cafes',
-    assetFile: 'cover-cafes.jpg',
+    assetFile: 'cover-cafes.webp',
     title: 'Cafes & Food',
     accessibilityLabel: 'Filter coffee tumbler and botanical watercolor sketchbook in Pune cafe',
     viewBoxWidth: 160,
@@ -262,12 +286,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   cover_sports: {
     key: 'cover_sports',
-    assetFile: 'cover-sports.svg',
+    assetFile: 'cover-sports.webp',
     title: 'Sports & Fitness',
     accessibilityLabel: 'Badminton doubles court, rackets, and shuttlecock artwork',
     viewBoxWidth: 160,
     viewBoxHeight: 160,
     backgroundFill: '#E6EEFF',
+    rasterAsset: COVER_SPORTS_ART,
     shapes: [
       { kind: 'rect', x: 12, y: 20, width: 136, height: 120, rx: 14, fill: '#D99B66', opacity: 0.35 },
       { kind: 'path', d: 'M24 30 H136 V130 H24 Z M24 80 H136 M80 30 V130', stroke: C.surfaceContainerLowest, strokeWidth: 3 },
@@ -281,12 +306,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   cover_outdoors: {
     key: 'cover_outdoors',
-    assetFile: 'cover-outdoors.svg',
+    assetFile: 'cover-outdoors.webp',
     title: 'Outdoors & Treks',
     accessibilityLabel: 'Pashan Lake morning birding walk and Sahyadri hill trail artwork',
     viewBoxWidth: 160,
     viewBoxHeight: 160,
     backgroundFill: '#DDF2F4',
+    rasterAsset: COVER_OUTDOORS_ART,
     shapes: [
       { kind: 'circle', cx: 120, cy: 38, r: 16, fill: '#FDBA74' },
       { kind: 'path', d: 'M0 108 L54 44 L104 108 Z', fill: '#00677F' },
@@ -299,12 +325,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   cover_board_games: {
     key: 'cover_board_games',
-    assetFile: 'cover-board-games.svg',
+    assetFile: 'cover-board-games.webp',
     title: 'Board Games',
     accessibilityLabel: 'Tabletop strategy tiles, wooden dice, and board games artwork',
     viewBoxWidth: 160,
     viewBoxHeight: 160,
     backgroundFill: '#EAEBFB',
+    rasterAsset: COVER_BOARD_GAMES_ART,
     shapes: [
       { kind: 'circle', cx: 80, cy: 80, r: 58, fill: '#D8DCFA' },
       { kind: 'rect', x: 30, y: 34, width: 58, height: 58, rx: 14, fill: C.primary },
@@ -319,12 +346,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   cover_creative: {
     key: 'cover_creative',
-    assetFile: 'cover-creative.svg',
+    assetFile: 'cover-creative.webp',
     title: 'Art & Creative',
     accessibilityLabel: 'Sketching studio palette, watercolor swatches, and brushes artwork',
     viewBoxWidth: 160,
     viewBoxHeight: 160,
     backgroundFill: '#FDEEE9',
+    rasterAsset: COVER_CREATIVE_ART,
     shapes: [
       { kind: 'circle', cx: 78, cy: 84, r: 50, fill: '#F9D6C9' },
       { kind: 'circle', cx: 64, cy: 76, r: 22, fill: C.tertiaryContainer, opacity: 0.9 },
@@ -336,12 +364,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   cover_books_film: {
     key: 'cover_books_film',
-    assetFile: 'cover-books-film.svg',
+    assetFile: 'cover-books-film.webp',
     title: 'Books & Films',
     accessibilityLabel: 'Indie book club and film circle stacked books artwork',
     viewBoxWidth: 160,
     viewBoxHeight: 160,
     backgroundFill: '#EEF4FA',
+    rasterAsset: COVER_BOOKS_FILM_ART,
     shapes: [
       { kind: 'circle', cx: 80, cy: 80, r: 54, fill: '#DDE8F6' },
       { kind: 'rect', x: 32, y: 40, width: 32, height: 82, rx: 6, fill: C.primary },
@@ -354,12 +383,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   cover_tech_social: {
     key: 'cover_tech_social',
-    assetFile: 'cover-tech-social.svg',
+    assetFile: 'cover-tech-social.webp',
     title: 'Tech & Startups',
     accessibilityLabel: 'Pune product builders co-working desk and meetup artwork',
     viewBoxWidth: 160,
     viewBoxHeight: 160,
     backgroundFill: '#EBF0FF',
+    rasterAsset: COVER_TECH_SOCIAL_ART,
     shapes: [
       { kind: 'circle', cx: 80, cy: 80, r: 56, fill: '#D8E2FF' },
       { kind: 'rect', x: 28, y: 40, width: 104, height: 68, rx: 14, fill: C.primaryContainer },
@@ -369,14 +399,30 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
       { kind: 'rect', x: 56, y: 114, width: 48, height: 9, rx: 4.5, fill: C.primary },
     ],
   },
+  cover_sound_bath: {
+    key: 'cover_sound_bath',
+    assetFile: 'cover-sound-bath.webp',
+    title: 'Sound Bath & Breathwork',
+    accessibilityLabel: 'Serene garden meditation singing bowls morning artwork',
+    viewBoxWidth: 160,
+    viewBoxHeight: 160,
+    backgroundFill: '#E0F2FE',
+    rasterAsset: COVER_SOUND_BATH_ART,
+    shapes: [
+      { kind: 'circle', cx: 80, cy: 72, r: 52, fill: C.secondaryContainer, opacity: 0.7 },
+      { kind: 'circle', cx: 80, cy: 72, r: 32, fill: C.secondary, opacity: 0.3 },
+      { kind: 'rect', x: 44, y: 84, width: 72, height: 30, rx: 14, fill: C.tertiaryContainer },
+    ],
+  },
   empty_search: {
     key: 'empty_search',
-    assetFile: 'empty-search.svg',
+    assetFile: 'empty-search.webp',
     title: 'No Matching Plans Yet',
     accessibilityLabel: 'Empty search results spot illustration',
     viewBoxWidth: 160,
     viewBoxHeight: 120,
     backgroundFill: C.surfaceContainerLow,
+    rasterAsset: EMPTY_SEARCH_ART,
     shapes: [
       { kind: 'circle', cx: 74, cy: 56, r: 34, fill: C.surfaceContainerLowest },
       { kind: 'circle', cx: 74, cy: 56, r: 24, fill: C.secondaryContainer, opacity: 0.7 },
@@ -386,12 +432,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   empty_inbox: {
     key: 'empty_inbox',
-    assetFile: 'empty-inbox.svg',
+    assetFile: 'empty-inbox.webp',
     title: 'No Conversations Yet',
     accessibilityLabel: 'Empty inbox spot illustration',
     viewBoxWidth: 160,
     viewBoxHeight: 120,
     backgroundFill: C.surfaceContainerLow,
+    rasterAsset: EMPTY_INBOX_ART,
     shapes: [
       { kind: 'rect', x: 34, y: 26, width: 92, height: 56, rx: 18, fill: C.primaryContainer },
       { kind: 'path', d: 'M52 82 L44 96 L68 82 Z', fill: C.primaryContainer },
@@ -402,12 +449,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   empty_saved_plans: {
     key: 'empty_saved_plans',
-    assetFile: 'empty-saved-plans.svg',
+    assetFile: 'empty-saved-plans.webp',
     title: 'No Saved Plans Yet',
     accessibilityLabel: 'Empty saved activities spot illustration',
     viewBoxWidth: 160,
     viewBoxHeight: 120,
     backgroundFill: C.surfaceContainerLow,
+    rasterAsset: EMPTY_SAVED_PLANS_ART,
     shapes: [
       { kind: 'circle', cx: 80, cy: 60, r: 38, fill: C.surfaceVariant },
       { kind: 'path', d: 'M60 32 H100 V92 L80 78 L60 92 Z', fill: C.secondary },
@@ -416,12 +464,13 @@ export const EDITORIAL_ILLUSTRATIONS: Record<IllustrationKey, EditorialIllustrat
   },
   empty_offline: {
     key: 'empty_offline',
-    assetFile: 'empty-offline.svg',
+    assetFile: 'empty-offline.webp',
     title: 'Offline Cached Mode',
     accessibilityLabel: 'Offline network state spot illustration',
     viewBoxWidth: 160,
     viewBoxHeight: 120,
     backgroundFill: C.warningContainer,
+    rasterAsset: EMPTY_OFFLINE_ART,
     shapes: [
       { kind: 'circle', cx: 80, cy: 60, r: 36, fill: C.surfaceContainerLowest },
       { kind: 'path', d: 'M52 52 Q80 30 108 52', stroke: C.warning, strokeWidth: 6 },
@@ -440,6 +489,7 @@ export const CATEGORY_DEFAULT_COVERS: Record<CategoryIllustrationSlug, Illustrat
   creative: 'cover_creative',
   'books-film': 'cover_books_film',
   'tech-social': 'cover_tech_social',
+  'sound-bath': 'cover_sound_bath',
 };
 
 /**

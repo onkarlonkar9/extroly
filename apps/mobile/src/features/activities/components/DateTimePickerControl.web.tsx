@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../../shared/components';
 import { getTextStyle, useTheme } from '../../../shared/theme';
+import { clampDateToRange, dayStart } from '../utils/scheduleSelection';
 
 export function DateTimePickerControl({
   visible,
@@ -21,17 +22,35 @@ export function DateTimePickerControl({
   onSelect: (date: Date) => void;
 }): React.JSX.Element | null {
   const { colors, fontsLoaded, radii } = useTheme();
-  const [date, setDate] = useState(initialDate);
+  const minMs = mode === 'date' ? minimumDate?.getTime() : undefined;
+  const maxMs = mode === 'date' ? maximumDate?.getTime() : undefined;
+  const initialMs = initialDate.getTime();
+
+  const safeInitial = useMemo(
+    () =>
+      clampDateToRange(
+        new Date(initialMs),
+        minMs !== undefined ? new Date(minMs) : undefined,
+        maxMs !== undefined ? new Date(maxMs) : undefined,
+      ),
+    [initialMs, minMs, maxMs],
+  );
+
+  const [date, setDate] = useState(safeInitial);
   useEffect(() => {
-    if (visible) setDate(initialDate);
-  }, [visible, initialDate]);
+    if (visible) setDate(safeInitial);
+  }, [visible, safeInitial]);
+
   if (!visible) return null;
 
+  const confirmLabel = mode === 'date' ? 'Use this date' : 'Use this time';
   const step = mode === 'date' ? 24 * 60 * 60 * 1000 : 30 * 60 * 1000;
   const adjust = (delta: number) => {
     const next = new Date(date.getTime() + delta * step);
-    if (minimumDate && mode === 'date' && next < minimumDate) return;
-    if (maximumDate && mode === 'date' && next > maximumDate) return;
+    if (mode === 'date') {
+      if (minMs !== undefined && dayStart(next) < dayStart(new Date(minMs))) return;
+      if (maxMs !== undefined && dayStart(next) > dayStart(new Date(maxMs))) return;
+    }
     setDate(next);
   };
   const label =
@@ -45,9 +64,16 @@ export function DateTimePickerControl({
       : date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
   return (
-    <Modal transparent visible animationType="slide" onRequestClose={onCancel}>
+    <Modal transparent visible animationType="slide" onRequestClose={onCancel} statusBarTranslucent>
       <View style={styles.backdrop}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss picker"
+          onPress={onCancel}
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrimModal }]}
+        />
         <View
+          accessibilityViewIsModal
           style={[
             styles.sheet,
             {
@@ -107,8 +133,12 @@ export function DateTimePickerControl({
             </Pressable>
           </View>
           <View style={styles.actions}>
-            <Button label="Cancel" variant="secondary" onPress={onCancel} fullWidth />
-            <Button label="Use this time" onPress={() => onSelect(date)} fullWidth />
+            <View style={styles.actionItem}>
+              <Button label="Cancel" variant="secondary" onPress={onCancel} fullWidth />
+            </View>
+            <View style={styles.actionItem}>
+              <Button label={confirmLabel} onPress={() => onSelect(date)} fullWidth />
+            </View>
           </View>
         </View>
       </View>
@@ -117,7 +147,7 @@ export function DateTimePickerControl({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(14, 18, 24, 0.35)' },
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: { paddingTop: 24, paddingHorizontal: 18, paddingBottom: 28, gap: 20 },
   adjuster: {
     flexDirection: 'row',
@@ -134,4 +164,5 @@ const styles = StyleSheet.create({
   },
   value: { flex: 1, textAlign: 'center' },
   actions: { flexDirection: 'row', gap: 10 },
+  actionItem: { flex: 1 },
 });

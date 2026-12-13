@@ -272,8 +272,8 @@ describe('TASK-004 EXTROLY Design System, WCAG Contrast, Typography & SVG Assets
     expect(APP_ICON_NAMES).toContain('wifi_off');
   });
 
-  it('covers all 20 local bundled illustrations and BACKEND_SCHEMA_API category cover keys', async () => {
-    expect(Object.keys(EDITORIAL_ILLUSTRATIONS)).toHaveLength(20);
+  it('covers all 21 local bundled WebP illustrations and BACKEND_SCHEMA_API category cover keys', async () => {
+    expect(Object.keys(EDITORIAL_ILLUSTRATIONS)).toHaveLength(21);
 
     const categorySlugs: CategoryIllustrationSlug[] = [
       'wellness',
@@ -284,6 +284,7 @@ describe('TASK-004 EXTROLY Design System, WCAG Contrast, Typography & SVG Assets
       'creative',
       'books-film',
       'tech-social',
+      'sound-bath',
     ];
 
     for (const slug of categorySlugs) {
@@ -291,6 +292,7 @@ describe('TASK-004 EXTROLY Design System, WCAG Contrast, Typography & SVG Assets
       const byDbKey = resolveCategoryCoverIllustration(`cover_${slug.replace(/-/g, '_')}`);
       expect(bySlug.key).toBe(byDbKey.key);
       expect(bySlug.assetFile.startsWith('cover-')).toBe(true);
+      expect(bySlug.assetFile.endsWith('.webp')).toBe(true);
     }
 
     const rendered = await render(<EditorialIllustration name="hero_home_pune" height={180} />);

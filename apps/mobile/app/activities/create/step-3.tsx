@@ -15,6 +15,13 @@ const SKILL_OPTIONS = [
   ['ADVANCED', 'Advanced'],
 ] as const;
 
+const VISIBILITY_OPTIONS = [
+  ['PUBLIC', 'Public in Pune'],
+  ['CONNECTIONS', 'Connections only'],
+  ['COMMUNITY_ONLY', 'Community only'],
+  ['UNLISTED', 'Unlisted link'],
+] as const;
+
 export default function CreateActivityStepThreeScreen(): React.JSX.Element {
   const router = useRouter();
   const { colors, fontsLoaded, radii } = useTheme();
@@ -182,6 +189,32 @@ export default function CreateActivityStepThreeScreen(): React.JSX.Element {
           <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
             Only communities you manage appear here. Admin permissions are checked when you publish.
           </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+            Visibility & waitlist
+          </Text>
+          <View style={styles.chips}>
+            {VISIBILITY_OPTIONS.map(([value, label]) => (
+              <FilterChip
+                key={value}
+                label={label}
+                selected={draft.visibility === value}
+                onPress={() => update('visibility', value)}
+                testID={`create-visibility-${value.toLowerCase()}`}
+              />
+            ))}
+          </View>
+          <View style={styles.chips}>
+            <FilterChip
+              label={draft.waitlistEnabled ? 'Waitlist enabled when full' : 'Waitlist off'}
+              iconName="queue"
+              selected={draft.waitlistEnabled}
+              onPress={() => update('waitlistEnabled', !draft.waitlistEnabled)}
+              testID="create-waitlist-toggle"
+            />
+          </View>
         </View>
       </ActivityWizardFrame>
 

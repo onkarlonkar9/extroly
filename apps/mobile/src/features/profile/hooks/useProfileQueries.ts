@@ -6,6 +6,7 @@ export const profileQueryKeys = {
   me: ['profiles', 'me'] as const,
   public: (userId: string) => ['profiles', 'public', userId] as const,
   interests: ['interests', 'active'] as const,
+  supportTickets: ['profiles', 'support-tickets'] as const,
 };
 
 export function usePublicProfileQuery(userId: string) {
@@ -55,5 +56,22 @@ export function useReplaceProfileInterestsMutation() {
   return useMutation({
     mutationFn: profileApi.replaceInterests,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: profileQueryKeys.me }),
+  });
+}
+
+export function useSupportTicketsQuery(enabled = true) {
+  return useQuery({
+    queryKey: profileQueryKeys.supportTickets,
+    queryFn: profileApi.supportTickets,
+    enabled,
+    staleTime: 15_000,
+  });
+}
+
+export function useCreateSupportTicketMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: profileApi.createSupportTicket,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: profileQueryKeys.supportTickets }),
   });
 }

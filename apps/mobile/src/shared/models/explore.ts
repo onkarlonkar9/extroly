@@ -3,7 +3,13 @@ import type { ActivityVibeTag } from '@extroly/contracts';
 export type ExploreDateWindow = 'any' | 'today' | 'tonight' | 'tomorrow' | 'weekend' | 'custom';
 export type ExploreRadiusKm = '2' | '5' | '10' | '15' | '20' | 'city';
 export type ExploreCostType = 'all' | 'free' | 'shared';
-export type ExploreSort = 'recommended' | 'soonest' | 'nearest' | 'filling_fast';
+export type ExploreSort =
+  | 'recommended'
+  | 'soonest'
+  | 'nearest'
+  | 'filling_fast'
+  | 'newest'
+  | 'popular';
 export type ExploreViewMode = 'list' | 'map';
 
 export interface ExploreMapCamera {

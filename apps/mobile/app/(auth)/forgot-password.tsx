@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ForgotPasswordSchema, OtpCodeSchema, PasswordSchema } from '@extroly/contracts';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { z } from 'zod';
 import { AuthAlert, AuthScreenShell } from '../../src/features/auth/components/AuthScreenShell';
 import { OtpInputRow } from '../../src/features/auth/components/OtpInputRow';
@@ -68,7 +68,10 @@ export default function ForgotPasswordScreen(): React.JSX.Element {
       const result = await requestCode.mutateAsync(values.email);
       setEmail(values.email);
       setCountdown(result.cooldownSec);
-      setStep('reset');
+      router.push({
+        pathname: '/(auth)/reset-password',
+        params: { email: values.email, cooldownSec: String(result.cooldownSec) },
+      } as unknown as Href);
     } catch (error) {
       setErrorMessage(
         isApiClientError(error) && error.isNetworkError

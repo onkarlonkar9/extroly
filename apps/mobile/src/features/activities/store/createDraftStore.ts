@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { ActivityVibeTag, CostType, JoinRule, SkillLevel } from '@extroly/contracts';
+import type { ActivityVibeTag, ActivityVisibility, CostType, JoinRule, SkillLevel } from '@extroly/contracts';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { createRequestId } from '../../../shared/api/client';
+import { refreshStaleSchedule } from '../utils/scheduleSelection';
 
 export interface ActivityCreateDraft {
   ownerUserId: string;
@@ -31,6 +32,8 @@ export interface ActivityCreateDraft {
   costNote: string;
   guidelines: string;
   communityId: string | null;
+  visibility: ActivityVisibility;
+  waitlistEnabled: boolean;
 }
 
 export type ActivityCreateDraftField = keyof Omit<
@@ -87,6 +90,8 @@ function newDraft(ownerUserId: string, prefill?: ActivityDraftPrefill): Activity
     costNote: '',
     guidelines: '',
     communityId: null,
+    visibility: 'PUBLIC',
+    waitlistEnabled: true,
   };
 }
 
@@ -100,10 +105,16 @@ export const useCreateActivityDraftStore = create<CreateActivityDraftState>()(
           if (state.draft?.ownerUserId === ownerUserId) {
             const categorySlug = prefill?.categorySlug;
             const title = prefill?.title?.trim();
-            if (!categorySlug && !title) return state;
+            const schedule = refreshStaleSchedule(state.draft.startTime, state.draft.endTime);
+            const scheduleChanged =
+              schedule.startTime !== state.draft.startTime ||
+              schedule.endTime !== state.draft.endTime;
+            if (!categorySlug && !title && !scheduleChanged) return state;
             return {
               draft: {
                 ...state.draft,
+                startTime: schedule.startTime,
+                endTime: schedule.endTime,
                 categorySlug: state.draft.categorySlug ?? categorySlug ?? null,
                 title: state.draft.title || title?.slice(0, 70) || '',
                 neighborhoodId: state.draft.neighborhoodId ?? prefill?.neighborhoodId ?? null,

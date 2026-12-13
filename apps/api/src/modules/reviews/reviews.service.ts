@@ -263,4 +263,70 @@ export class ReviewsService {
     );
     return { sent: true, id: res.rows[0]?.id ?? null };
   }
+
+  async getMyReviews(viewerId: string): Promise<{
+    reviewsGiven: ActivityReviewDto[];
+    reviewsReceived: ActivityReviewDto[];
+    kudosReceived: KudosSummaryDto[];
+  }> {
+    const [givenRes, receivedRes, kudosRes] = await Promise.all([
+      this.database.pool.query<ReviewRow>(
+        `SELECT r.id,
+                r.activity_id AS "activityId",
+                a.title AS "activityTitle",
+                r.reviewer_user_id AS "reviewerUserId",
+                p.display_name AS "reviewerName",
+                ma.public_url AS "reviewerAvatarUrl",
+                r.host_user_id AS "hostUserId",
+                r.rating,
+                r.comment,
+                r.kudos_tags AS "kudosTags",
+                r.moderation_status AS "moderationStatus",
+                r.created_at AS "createdAt"
+         FROM activity_reviews r
+         INNER JOIN activities a ON a.id = r.activity_id
+         INNER JOIN user_profiles p ON p.user_id = r.reviewer_user_id
+         LEFT JOIN media_assets ma ON ma.id = p.avatar_asset_id AND ma.status = 'ACTIVE'
+         WHERE r.reviewer_user_id = $1
+         ORDER BY r.created_at DESC
+         LIMIT 50`,
+        [viewerId],
+      ),
+      this.database.pool.query<ReviewRow>(
+        `SELECT r.id,
+                r.activity_id AS "activityId",
+                a.title AS "activityTitle",
+                r.reviewer_user_id AS "reviewerUserId",
+                p.display_name AS "reviewerName",
+                ma.public_url AS "reviewerAvatarUrl",
+                r.host_user_id AS "hostUserId",
+                r.rating,
+                r.comment,
+                r.kudos_tags AS "kudosTags",
+                r.moderation_status AS "moderationStatus",
+                r.created_at AS "createdAt"
+         FROM activity_reviews r
+         INNER JOIN activities a ON a.id = r.activity_id
+         INNER JOIN user_profiles p ON p.user_id = r.reviewer_user_id
+         LEFT JOIN media_assets ma ON ma.id = p.avatar_asset_id AND ma.status = 'ACTIVE'
+         WHERE r.host_user_id = $1 AND r.moderation_status = 'VISIBLE'
+         ORDER BY r.created_at DESC
+         LIMIT 50`,
+        [viewerId],
+      ),
+      this.database.pool.query<{ badge: KudosSummaryDto['badge']; count: number }>(
+        `SELECT badge, COUNT(*)::int AS count
+         FROM group_kudos
+         WHERE to_user_id = $1
+         GROUP BY badge
+         ORDER BY count DESC`,
+        [viewerId],
+      ),
+    ]);
+    return {
+      reviewsGiven: givenRes.rows.map(mapReview),
+      reviewsReceived: receivedRes.rows.map(mapReview),
+      kudosReceived: kudosRes.rows,
+    };
+  }
 }

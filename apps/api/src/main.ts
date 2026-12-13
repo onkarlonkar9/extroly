@@ -37,6 +37,8 @@ async function bootstrap(): Promise<void> {
 
   const config = app.get<AppConfig>(APP_CONFIG);
   await app.listen(config.PORT);
+  console.log(`[extroly-api] Listening on http://localhost:${config.PORT}/api/v1`);
+  console.log(`[extroly-api] Health check: http://localhost:${config.PORT}/health`);
 }
 
 // Graceful shutdown

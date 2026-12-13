@@ -2,13 +2,51 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ExploreSort } from '../models/explore';
 import { getTextStyle, useTheme } from '../theme';
+import { AppIcon, type AppIconName } from './AppIcon';
 import { BottomSheet } from './BottomSheet';
 
-const SORT_OPTIONS: readonly { value: ExploreSort; label: string; description: string }[] = [
-  { value: 'recommended', label: 'Recommended', description: 'Plans picked for you' },
-  { value: 'soonest', label: 'Soonest', description: 'Starting first' },
-  { value: 'nearest', label: 'Nearest', description: 'Closest to your neighborhood' },
-  { value: 'filling_fast', label: 'Spots Filling Fast', description: 'Nearly full plans first' },
+const SORT_OPTIONS: readonly {
+  value: ExploreSort;
+  label: string;
+  description: string;
+  iconName: AppIconName;
+}[] = [
+  {
+    value: 'recommended',
+    label: 'Most relevant',
+    description: 'Plans picked around your interests',
+    iconName: 'auto_awesome',
+  },
+  {
+    value: 'nearest',
+    label: 'Nearest to me',
+    description: 'Closest to your neighborhood',
+    iconName: 'near_me',
+  },
+  {
+    value: 'soonest',
+    label: 'Soonest date',
+    description: 'Starting soon in Pune',
+    iconName: 'event',
+  },
+  {
+    value: 'newest',
+    label: 'Newest added',
+    description: 'Freshly published neighborhood plans',
+    iconName: 'fiber_new',
+  },
+  {
+    value: 'popular',
+    label: 'Most popular',
+    description: 'High-interest & active meetups',
+    iconName: 'trending_up',
+  },
+  {
+    value: 'filling_fast',
+    label: 'Spots filling fast',
+    description: 'Nearly full plans first',
+    iconName: 'local_fire_department',
+  },
 ];
 
 export interface SortBottomSheetProps {
@@ -55,6 +93,11 @@ export function SortBottomSheet({
               ]}
               testID={`explore-sort-${option.value}`}
             >
+              <AppIcon
+                name={option.iconName}
+                size={20}
+                color={selected ? colors.primary : colors.onSurfaceVariant}
+              />
               <View style={styles.optionCopy}>
                 <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
                   {option.label}

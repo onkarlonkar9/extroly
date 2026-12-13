@@ -1,5 +1,6 @@
 import type { ExploreFilterValues } from '../../../shared/models/explore';
 import { apiClient } from '../../../shared/api/client';
+import { getMapCategoryColor } from '../mapboxStyle';
 
 export interface MapViewport {
   north: number;
@@ -137,7 +138,7 @@ export const mapApi = {
       id: result.id,
       title: result.title,
       categorySlug: result.category.slug,
-      categoryColor: getCategoryColor(result.category.slug),
+      categoryColor: getMapCategoryColor(result.category.slug),
       categoryIcon: result.category.iconName,
       venueName: result.venueName,
       neighborhoodName: result.neighborhoodName,
@@ -151,19 +152,3 @@ export const mapApi = {
     };
   },
 };
-
-// Category color mapping
-function getCategoryColor(slug: string): string {
-  const colorMap: Record<string, string> = {
-    'sports': '#1D4ED8',
-    'food-dining': '#F59E0B',
-    'arts-crafts': '#8B5CF6',
-    'outdoor-adventure': '#10B981',
-    'social-games': '#EC4899',
-    'learning-skills': '#6366F1',
-    'wellness': '#06B6D4',
-    'community': '#8B5CF6',
-    'nightlife-events': '#EC4899',
-  };
-  return colorMap[slug] || '#1D4ED8';
-}

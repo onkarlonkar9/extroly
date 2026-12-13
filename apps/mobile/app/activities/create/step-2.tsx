@@ -2,6 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { DateTimePickerControl as DateTimePicker } from '../../../src/features/activities/components/DateTimePickerControl';
+import {
+  dayStart,
+  formatCompactScheduleDate as formatDate,
+  formatScheduleTime as formatTime,
+  resolveScheduleUpdate,
+} from '../../../src/features/activities/utils/scheduleSelection';
 import { VenuePinPickerModal } from '../../../src/features/activities/components/VenuePinPickerModal';
 import { ActivityWizardFrame } from '../../../src/features/activities/components/ActivityWizardFrame';
 import { useCreateActivityDraftStore } from '../../../src/features/activities/store/createDraftStore';
@@ -13,25 +19,6 @@ import { containsResidentialKeywords } from '@extroly/contracts';
 import { getTextStyle, useTheme } from '../../../src/shared/theme';
 
 type PickerMode = 'date' | 'start' | 'end' | null;
-
-function dayStart(date: Date): Date {
-  const result = new Date(date);
-  result.setHours(0, 0, 0, 0);
-  return result;
-}
-
-function formatDate(date: Date): string {
-  return date.toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-function formatTime(date: Date): string {
-  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-}
 
 export default function CreateActivityStepTwoScreen(): React.JSX.Element {
   const router = useRouter();
@@ -106,25 +93,10 @@ export default function CreateActivityStepTwoScreen(): React.JSX.Element {
   );
 
   const selectDateTime = (next: Date) => {
-    if (pickerMode === 'date') {
-      const nextStart = new Date(start);
-      nextStart.setFullYear(next.getFullYear(), next.getMonth(), next.getDate());
-      const wasDefaultDuration = end.getTime() - start.getTime() === 2 * 60 * 60 * 1000;
-      update('startTime', nextStart.toISOString());
-      if (wasDefaultDuration)
-        update('endTime', new Date(nextStart.getTime() + 2 * 60 * 60 * 1000).toISOString());
-    } else if (pickerMode === 'start') {
-      const nextStart = new Date(start);
-      nextStart.setHours(next.getHours(), next.getMinutes(), 0, 0);
-      const wasDefaultDuration = end.getTime() - start.getTime() === 2 * 60 * 60 * 1000;
-      update('startTime', nextStart.toISOString());
-      if (wasDefaultDuration)
-        update('endTime', new Date(nextStart.getTime() + 2 * 60 * 60 * 1000).toISOString());
-    } else if (pickerMode === 'end') {
-      const nextEnd = new Date(end);
-      nextEnd.setHours(next.getHours(), next.getMinutes(), 0, 0);
-      update('endTime', nextEnd.toISOString());
-    }
+    if (!pickerMode) return;
+    const updated = resolveScheduleUpdate(pickerMode, start, end, next);
+    update('startTime', updated.startTime);
+    update('endTime', updated.endTime);
     setPickerMode(null);
   };
 

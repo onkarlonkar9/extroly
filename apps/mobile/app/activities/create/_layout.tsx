@@ -8,6 +8,7 @@ export const unstable_settings = {
 export default function CreateActivityModalLayout(): React.JSX.Element {
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
       <Stack.Screen name="step-1" />
       <Stack.Screen name="step-2" />
       <Stack.Screen name="step-3" />

@@ -54,6 +54,16 @@ function cursorCondition(cursor: ExploreCursor): SQL {
           AND ${tieBreakAfter(cursor)}
         )
       )`;
+    case 'newest':
+      return sql`(
+        scored."createdAt" < ${dateCursor(cursor.createdAt)}
+        OR (scored."createdAt" = ${dateCursor(cursor.createdAt)} AND ${tieBreakAfter(cursor)})
+      )`;
+    case 'popular':
+      return sql`(
+        scored."popularityScore" < ${cursor.popularityScore}
+        OR (scored."popularityScore" = ${cursor.popularityScore} AND ${tieBreakAfter(cursor)})
+      )`;
   }
 }
 
@@ -68,6 +78,10 @@ function orderBy(sort: ExploreSort): SQL {
     case 'filling_fast':
       return sql`scored."joinedCount"::numeric / scored."maxParticipants"::numeric DESC,
         scored."startTime" ASC, scored.id ASC`;
+    case 'newest':
+      return sql`scored."createdAt" DESC, scored."startTime" ASC, scored.id ASC`;
+    case 'popular':
+      return sql`scored."popularityScore" DESC, scored."startTime" ASC, scored.id ASC`;
   }
 }
 

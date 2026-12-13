@@ -11,6 +11,7 @@ export const SendMessageSchema = z.object({
     multiline: true,
     label: 'Message body',
   }),
+  attachmentAssetId: UuidSchema.optional(),
 });
 export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 

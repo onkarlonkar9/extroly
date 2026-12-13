@@ -1,6 +1,6 @@
 import React, { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { lightColors } from '../theme/tokens';
+import { useTheme } from '../theme';
 
 export interface RootErrorBoundaryProps {
   children: ReactNode;
@@ -15,6 +15,33 @@ interface RootErrorBoundaryState {
 /**
  * Top-level fallback catching unhandled React render errors before terminating the root tree.
  */
+function RootErrorFallback({
+  errorMessage,
+  onReset,
+}: {
+  errorMessage: string | null;
+  onReset: () => void;
+}): React.JSX.Element {
+  const { colors } = useTheme();
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]} testID="root-error-boundary">
+      <Text style={[styles.title, { color: colors.onSurface }]}>Something went wrong</Text>
+      <Text style={[styles.subtitle, { color: colors.onSurfaceVariant }]}>
+        {errorMessage ?? 'Please reload the screen and try again.'}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Retry loading EXTROLY"
+        onPress={onReset}
+        style={[styles.button, { backgroundColor: colors.primaryContainer }]}
+      >
+        <Text style={[styles.buttonLabel, { color: colors.onPrimary }]}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export class RootErrorBoundary extends Component<RootErrorBoundaryProps, RootErrorBoundaryState> {
   public state: RootErrorBoundaryState = {
     hasError: false,
@@ -30,7 +57,12 @@ export class RootErrorBoundary extends Component<RootErrorBoundaryProps, RootErr
 
   public componentDidCatch(error: Error, info: ErrorInfo): void {
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.error('[RootErrorBoundary]', error, info.componentStack);
+      const message = error?.message || 'Unexpected rendering error.';
+      const componentStack =
+        typeof info?.componentStack === 'string'
+          ? info.componentStack
+          : 'Component stack unavailable.';
+      console.error(`[RootErrorBoundary] ${message}\n${componentStack}`);
     }
   }
 
@@ -45,20 +77,7 @@ export class RootErrorBoundary extends Component<RootErrorBoundaryProps, RootErr
     }
 
     return (
-      <View style={styles.container} testID="root-error-boundary">
-        <Text style={styles.title}>Something went wrong</Text>
-        <Text style={styles.subtitle}>
-          {this.state.errorMessage ?? 'Please reload the screen and try again.'}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Retry loading EXTROLY"
-          onPress={this.handleReset}
-          style={styles.button}
-        >
-          <Text style={styles.buttonLabel}>Try again</Text>
-        </Pressable>
-      </View>
+      <RootErrorFallback errorMessage={this.state.errorMessage} onReset={this.handleReset} />
     );
   }
 }
@@ -69,17 +88,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    backgroundColor: lightColors.background,
   },
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: lightColors.onSurface,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
-    color: lightColors.onSurfaceVariant,
     textAlign: 'center',
     marginBottom: 20,
   },
@@ -89,11 +105,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: lightColors.primaryContainer,
   },
   buttonLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: lightColors.onPrimary,
   },
 });

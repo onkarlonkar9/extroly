@@ -192,7 +192,7 @@ export class MessagingGateway implements OnGatewayInit, OnGatewayConnection, OnG
       return;
     }
 
-    const { conversationId, body, clientMessageId: messageId } = parsed.data;
+    const { conversationId, body, clientMessageId: messageId, attachmentAssetId } = parsed.data;
     if (!client.rooms.has(this.conversationRoom(conversationId))) {
       this.emitMessageError(
         client,
@@ -219,6 +219,7 @@ export class MessagingGateway implements OnGatewayInit, OnGatewayConnection, OnG
         userId,
         body,
         messageId,
+        attachmentAssetId,
       );
       client.emit('message:ack', {
         clientMessageId: messageId,
@@ -306,6 +307,9 @@ export class MessagingGateway implements OnGatewayInit, OnGatewayConnection, OnG
                 }
               : null,
           body: hidden ? null : event.message.body,
+          attachmentAssetId: hidden ? null : event.message.attachmentAssetId,
+          attachmentUrl: hidden ? null : event.message.attachmentUrl,
+          attachmentMime: hidden ? null : event.message.attachmentMime,
           clientMessageId: event.clientMessageId,
           createdAt: event.message.createdAt,
           isHiddenBlockedUser: hidden,

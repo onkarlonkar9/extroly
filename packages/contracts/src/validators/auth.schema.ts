@@ -38,6 +38,8 @@ const registerShape = {
   acceptedTerms: z.literal(true, {
     errorMap: () => ({ message: 'You must accept the Terms of Service and Privacy Policy.' }),
   }),
+  safetyGuidelinesAccepted: z.boolean().optional(),
+  weeklyDigestOptIn: z.boolean().optional(),
 };
 
 /**

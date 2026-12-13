@@ -1,7 +1,7 @@
 import React from 'react';
 import { Platform } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { lightColors } from '../theme/tokens';
+import { useTheme } from '../theme';
 import { APP_ICON_NAMES, ICON_GLYPHS, type AppIconName } from './iconGlyphs';
 
 export { APP_ICON_NAMES };
@@ -27,10 +27,12 @@ export function AppIcon({
   name,
   size = 20,
   filled = false,
-  color = lightColors.onSurface,
+  color,
   accessibilityLabel,
   testID,
 }: AppIconProps): React.JSX.Element {
+  const { colors } = useTheme();
+  const resolvedColor = color ?? colors.onSurface;
   const glyph = ICON_GLYPHS[name] ?? ICON_GLYPHS.help;
   const pathData = filled && glyph.filled ? glyph.filled : glyph.outlined;
 
@@ -47,7 +49,7 @@ export function AppIcon({
         'aria-hidden': accessibilityLabel ? undefined : true,
         'data-testid': testID ?? `app-icon-${name}`,
       },
-      React.createElement('path', { d: pathData, fill: color }),
+      React.createElement('path', { d: pathData, fill: resolvedColor }),
     );
   }
 
@@ -64,7 +66,7 @@ export function AppIcon({
       importantForAccessibility={accessibilityLabel ? 'yes' : 'no-hide-descendants'}
       testID={testID ?? `app-icon-${name}`}
     >
-      <Path d={pathData} fill={color} />
+      <Path d={pathData} fill={resolvedColor} />
     </Svg>
   );
 }

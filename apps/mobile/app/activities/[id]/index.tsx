@@ -15,7 +15,9 @@ import {
   useActivityDetailQuery,
   useActivityParticipantsQuery,
   useJoinActivityMutation,
+  useJoinWaitlistMutation,
   useLeaveActivityMutation,
+  useLeaveWaitlistMutation,
   useSubmitActivityFeedbackMutation,
   useWithdrawActivityRequestMutation,
 } from '../../../src/features/activities/hooks/useActivityDetail';
@@ -127,6 +129,8 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   const joinMutation = useJoinActivityMutation(activity.id);
   const withdrawMutation = useWithdrawActivityRequestMutation(activity.id);
   const leaveMutation = useLeaveActivityMutation(activity.id);
+  const joinWaitlistMutation = useJoinWaitlistMutation(activity.id);
+  const leaveWaitlistMutation = useLeaveWaitlistMutation(activity.id);
   const feedbackMutation = useSubmitActivityFeedbackMutation(activity.id);
   const savedMutation = useToggleSaveMutation();
   const createReportMutation = useCreateSafetyReportMutation();
@@ -153,7 +157,6 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   const [withdrawVisible, setWithdrawVisible] = useState(false);
   const [feedbackVisible, setFeedbackVisible] = useState(false);
   const [feedbackAnswer, setFeedbackAnswer] = useState<FeedbackAnswer | null>(null);
-  const [favorited, setFavorited] = useState(false);
   const directConversation = useCreateDirectConversationMutation();
 
   const messageHost = async () => {
@@ -173,6 +176,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
 
   const isHost = activity.viewerStatus === 'HOST';
   const isConfirmed = activity.viewerStatus === 'HOST' || activity.viewerStatus === 'JOINED';
+  const isWaitlisted = activity.viewerJoinStatus === 'WAITLISTED';
   const isTerminal = ['COMPLETED', 'EXPIRED'].includes(activity.status);
   const schedule = useMemo(
     () => formatSchedule(activity.startTime, activity.endTime),
@@ -182,7 +186,11 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   const coverIllustration = resolveCategoryCoverIllustration(activity.category.slug);
   const hasRemoteCover = /^https?:\/\//i.test(activity.coverUrl);
   const loadingMutation =
-    joinMutation.isPending || withdrawMutation.isPending || leaveMutation.isPending;
+    joinMutation.isPending ||
+    withdrawMutation.isPending ||
+    leaveMutation.isPending ||
+    joinWaitlistMutation.isPending ||
+    leaveWaitlistMutation.isPending;
   const lifetimeJoins = ownProfileQuery.data?.stats.lifetimeJoinsCount;
 
   const navigateToExplore = (): void => router.push('/(tabs)/explore');
@@ -242,6 +250,29 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
     }
   };
 
+  const handleJoinWaitlist = async (): Promise<void> => {
+    if (offline) return;
+    try {
+      const res = await joinWaitlistMutation.mutateAsync();
+      setFullRaceVisible(false);
+      showToast({
+        message: `You’re #${res.waitlistPosition} on the waitlist. We’ll notify you if a spot opens.`,
+      });
+    } catch (error) {
+      showToast({ message: joinErrorMessage(error) });
+    }
+  };
+
+  const handleLeaveWaitlist = async (): Promise<void> => {
+    if (offline) return;
+    try {
+      await leaveWaitlistMutation.mutateAsync();
+      showToast({ message: 'Removed you from the waitlist.' });
+    } catch {
+      showToast({ message: 'Could not update your waitlist status. Please try again.' });
+    }
+  };
+
   const openDirections = (): void => {
     if (!isConfirmed || !activity.meetingPointInstructions) return;
     router.push({ pathname: '/activities/[id]/directions', params: { id: activity.id } });
@@ -264,7 +295,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
     reason: Parameters<typeof createReportMutation.mutateAsync>[0]['reason'],
     details?: string,
   ): Promise<void> => {
-    const result = await createReportMutation.mutateAsync({
+    await createReportMutation.mutateAsync({
       targetType: 'ACTIVITY',
       targetId: activity.id,
       reason,
@@ -352,10 +383,43 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
     );
   } else if (activity.status === 'IN_PROGRESS') {
     footer = <Button label="This plan is underway" disabled fullWidth />;
+  } else if (isWaitlisted) {
+    footer = (
+      <View style={styles.footerActions}>
+        <Button
+          label={
+            activity.viewerWaitlistPosition
+              ? `On waitlist (#${activity.viewerWaitlistPosition}) · Leave`
+              : 'On waitlist · Leave'
+          }
+          variant="secondary"
+          disabled={offline || loadingMutation}
+          loading={leaveWaitlistMutation.isPending}
+          onPress={() => void handleLeaveWaitlist()}
+          fullWidth
+          testID="activity-leave-waitlist"
+        />
+      </View>
+    );
   } else if (activity.isFull || activity.status === 'FULL') {
     footer = (
       <View style={styles.footerActions}>
-        <Button label="Activity full" disabled fullWidth />
+        {activity.waitlistEnabled !== false ? (
+          <Button
+            label={
+              activity.waitlistCount
+                ? `Join waitlist (${activity.waitlistCount} waiting)`
+                : 'Join waitlist'
+            }
+            disabled={offline || loadingMutation}
+            loading={joinWaitlistMutation.isPending}
+            onPress={() => void handleJoinWaitlist()}
+            fullWidth
+            testID="activity-join-waitlist"
+          />
+        ) : (
+          <Button label="Activity full" disabled fullWidth />
+        )}
         <Button
           label="Browse similar plans"
           variant="tertiary"
@@ -475,6 +539,15 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
             <StatusBanner label="You’re going! Your meetup details are unlocked." tone="success" />
           ) : activity.viewerStatus === 'PENDING' ? (
             <StatusBanner label="Your request is waiting for the host." tone="warning" />
+          ) : isWaitlisted ? (
+            <StatusBanner
+              label={
+                activity.viewerWaitlistPosition
+                  ? `You’re #${activity.viewerWaitlistPosition} on the waitlist.`
+                  : 'You’re on the waitlist for a spot.'
+              }
+              tone="warning"
+            />
           ) : activity.isFull ? (
             <StatusBanner label="This plan has no spots left." tone="warning" />
           ) : null}
@@ -620,10 +693,15 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
                 ) : null}
                 <IconButton
                   iconName="favorite"
-                  filled={favorited}
-                  accessibilityLabel={favorited ? 'Unlike plan' : 'Like plan'}
+                  filled={activity.isSaved}
+                  accessibilityLabel={
+                    activity.isSaved
+                      ? `Remove ${activity.title} from saved plans`
+                      : `Save ${activity.title}`
+                  }
                   surface="neutral"
-                  onPress={() => setFavorited((prev) => !prev)}
+                  loading={savedMutation.isSaving(activity.id)}
+                  onPress={() => savedMutation.toggle(savedActivity)}
                   testID="activity-favorite-toggle"
                 />
                 <IconButton
@@ -910,8 +988,18 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
         testID="activity-full-recovery"
       >
         <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurfaceVariant }]}>
-          This plan filled while you were joining. You can browse other plans nearby.
+          This plan filled while you were joining. You can join the waitlist or browse other plans
+          nearby.
         </Text>
+        {activity.waitlistEnabled !== false ? (
+          <Button
+            label="Join waitlist"
+            iconName="queue"
+            fullWidth
+            loading={joinWaitlistMutation.isPending}
+            onPress={() => void handleJoinWaitlist()}
+          />
+        ) : null}
         <Button
           label="Save for later"
           variant="secondary"

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PayoutMethod } from '@extroly/contracts';
 import {
@@ -9,6 +9,7 @@ import {
   useUpsertPayoutAccountMutation,
 } from '../../src/features/social/hooks/usePhase23';
 import {
+  AppIcon,
   BottomSheet,
   Button,
   FilterChip,
@@ -101,6 +102,54 @@ export default function HostDashboardScreen(): React.JSX.Element {
                 },
               ]}
             >
+              <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
+                Host Studio Tools
+              </Text>
+              <View style={styles.btnRow}>
+                <Button
+                  label="Create Experience"
+                  iconName="add"
+                  compact
+                  onPress={() => router.push('/host/experiences/create' as Href)}
+                  testID="host-nav-create"
+                />
+                <Button
+                  label="Schedules"
+                  iconName="calendar_today"
+                  variant="secondary"
+                  compact
+                  onPress={() => router.push('/host/schedules' as Href)}
+                  testID="host-nav-schedules"
+                />
+                <Button
+                  label="Earnings"
+                  iconName="payments"
+                  variant="secondary"
+                  compact
+                  onPress={() => router.push('/host/earnings' as Href)}
+                  testID="host-nav-earnings"
+                />
+                <Button
+                  label="Payout Settings"
+                  iconName="settings"
+                  variant="secondary"
+                  compact
+                  onPress={() => router.push('/host/payout-settings' as Href)}
+                  testID="host-nav-payout-settings"
+                />
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surfaceContainerLowest,
+                  borderColor: colors.outlineVariant,
+                  borderRadius: radii.xl,
+                },
+              ]}
+            >
               <View style={styles.cardHeader}>
                 <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
                   Payouts & Settlement
@@ -123,8 +172,14 @@ export default function HostDashboardScreen(): React.JSX.Element {
                   label={dash.payoutAccount ? 'Edit payout method' : 'Add UPI / Bank'}
                   variant="secondary"
                   compact
-                  onPress={() => setSheetVisible(true)}
+                  onPress={() => router.push('/host/payout-settings' as Href)}
                   testID="host-payout-setup"
+                />
+                <Button
+                  label="Quick Edit"
+                  variant="tertiary"
+                  compact
+                  onPress={() => setSheetVisible(true)}
                 />
                 <Button
                   label="Request Payout"
@@ -155,17 +210,22 @@ export default function HostDashboardScreen(): React.JSX.Element {
                 </Text>
               ) : (
                 dash.recentBookings.slice(0, 6).map((b) => (
-                  <View key={b.id} style={styles.listLine}>
+                  <Pressable
+                    key={b.id}
+                    onPress={() => router.push(`/host/guests/${b.activityId}` as Href)}
+                    style={[styles.listLine, { borderBottomColor: colors.outlineVariant }]}
+                  >
                     <View style={styles.listCopy}>
                       <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
                         {b.activityTitle}
                       </Text>
                       <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
-                        {b.bookingCode} · {b.seats} seats · ₹{b.subtotalInr}
+                        {b.bookingCode} · {b.seats} seats · ₹{b.subtotalInr} · Tap for Guest List
                       </Text>
                     </View>
                     <PillBadge label={b.status} tone={b.status === 'CONFIRMED' ? 'success' : 'neutral'} />
-                  </View>
+                    <AppIcon name="chevron_right" size={18} color={colors.onSurfaceVariant} />
+                  </Pressable>
                 ))
               )}
             </View>

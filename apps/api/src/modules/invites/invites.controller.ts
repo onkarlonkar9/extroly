@@ -25,6 +25,11 @@ export class InvitesController {
     return this.invites.listMine(user.id);
   }
 
+  @Get('rewards')
+  getRewards(@CurrentUser() user: AuthenticatedUser) {
+    return this.invites.getRewards(user.id);
+  }
+
   @Public()
   @Get(':code')
   getByCode(@Param('code', { schema: InviteCodeSchema }) code: string) {

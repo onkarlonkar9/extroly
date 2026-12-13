@@ -4,6 +4,7 @@ import {
   type CreateFriendInviteInput,
   ERROR_CODES,
   type FriendInviteDto,
+  type ReferralRewardDto,
 } from '@extroly/contracts';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { DatabaseService } from '../../infrastructure/database/database.service';
@@ -169,17 +170,24 @@ export class InvitesService {
         throw new DomainException(ERROR_CODES.INVITE_EXPIRED, 'This invite has expired or reached its limit.');
       }
 
-      const redemption = await client.query(
+      const redemption = await client.query<{ id: string }>(
         `INSERT INTO friend_invite_redemptions (invite_id, redeemed_by_user_id)
          VALUES ($1, $2)
          ON CONFLICT (invite_id, redeemed_by_user_id) DO NOTHING
          RETURNING id`,
         [invite.id, viewerId],
       );
-      if (redemption.rows.length > 0) {
+      if (redemption.rows[0]?.id) {
         await client.query(
           `UPDATE friend_invites SET used_count = used_count + 1 WHERE id = $1`,
           [invite.id],
+        );
+        await client.query(
+          `INSERT INTO referral_rewards (
+             user_id, invite_redemption_id, reward_title, reward_type, amount_inr, status
+           )
+           VALUES ($1, $2, 'Friend joined EXTROLY Pune', 'CREDIT_INR', 100, 'EARNED')`,
+          [invite.inviter_user_id, redemption.rows[0].id],
         );
       }
 
@@ -206,5 +214,76 @@ export class InvitesService {
     } finally {
       client.release();
     }
+  }
+
+  async getRewards(userId: string): Promise<{
+    totalReferred: number;
+    totalEarnedInr: number;
+    rewards: ReferralRewardDto[];
+    milestones: Array<{ target: number; title: string; unlocked: boolean }>;
+  }> {
+    const [countRes, rewardsRes] = await Promise.all([
+      this.database.pool.query<{ total: number }>(
+        `SELECT COUNT(*)::int AS total
+         FROM friend_invite_redemptions r
+         INNER JOIN friend_invites fi ON fi.id = r.invite_id
+         WHERE fi.inviter_user_id = $1`,
+        [userId],
+      ),
+      this.database.pool.query<{
+        id: string;
+        userId: string;
+        inviteRedemptionId: string | null;
+        rewardTitle: string;
+        rewardType: ReferralRewardDto['rewardType'];
+        amountInr: number;
+        status: ReferralRewardDto['status'];
+        earnedAt: Date | string;
+        redeemedAt: Date | string | null;
+      }>(
+        `SELECT id,
+                user_id AS "userId",
+                invite_redemption_id AS "inviteRedemptionId",
+                reward_title AS "rewardTitle",
+                reward_type AS "rewardType",
+                amount_inr AS "amountInr",
+                status,
+                earned_at AS "earnedAt",
+                redeemed_at AS "redeemedAt"
+         FROM referral_rewards
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 50`,
+        [userId],
+      ),
+    ]);
+    const totalReferred = Number(countRes.rows[0]?.total ?? 0);
+    const rewards: ReferralRewardDto[] = rewardsRes.rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      inviteRedemptionId: row.inviteRedemptionId,
+      rewardTitle: row.rewardTitle,
+      rewardType: row.rewardType,
+      amountInr: Number(row.amountInr ?? 0),
+      status: row.status,
+      earnedAt:
+        row.earnedAt instanceof Date ? row.earnedAt.toISOString() : new Date(row.earnedAt).toISOString(),
+      redeemedAt: row.redeemedAt
+        ? row.redeemedAt instanceof Date
+          ? row.redeemedAt.toISOString()
+          : new Date(row.redeemedAt).toISOString()
+        : null,
+    }));
+    const totalEarnedInr = rewards.reduce((sum, item) => sum + item.amountInr, 0);
+    return {
+      totalReferred,
+      totalEarnedInr,
+      rewards,
+      milestones: [
+        { target: 1, title: 'First friend joined · ₹100 credit', unlocked: totalReferred >= 1 },
+        { target: 3, title: 'Pune Connector · Zero booking fee pass', unlocked: totalReferred >= 3 },
+        { target: 5, title: 'Circle Ambassador Badge', unlocked: totalReferred >= 5 },
+      ],
+    };
   }
 }

@@ -99,11 +99,30 @@ export class VerificationService {
         'A verification request of this type is already under review.',
       );
     }
+    const assetIds = [input.documentAssetId, input.selfieAssetId].filter(
+      (id): id is string => Boolean(id),
+    );
+    if (assetIds.length > 0) {
+      const assets = await this.database.pool.query<{ id: string }>(
+        `SELECT id FROM media_assets
+         WHERE id = ANY($1::uuid[])
+           AND owner_user_id = $2
+           AND status = 'ACTIVE'
+           AND purpose = 'VERIFICATION_DOC'`,
+        [assetIds, userId],
+      );
+      if (assets.rows.length !== [...new Set(assetIds)].length) {
+        throw new DomainException(
+          ERROR_CODES.VALIDATION_ERROR,
+          'Uploaded KYC document or selfie is invalid or unconfirmed.',
+        );
+      }
+    }
     const inserted = await this.database.pool.query<VerificationRow>(
       `INSERT INTO user_verifications (
-         user_id, verification_type, status, document_type, document_last4, notes
+         user_id, verification_type, status, document_type, document_last4, document_asset_id, selfie_asset_id, notes
        )
-       VALUES ($1, $2, 'PENDING', $3, $4, $5)
+       VALUES ($1, $2, 'PENDING', $3, $4, $5, $6, $7)
        RETURNING id,
                  user_id AS "userId",
                  verification_type AS "verificationType",
@@ -119,6 +138,8 @@ export class VerificationService {
         input.verificationType,
         input.documentType,
         input.documentLast4.toUpperCase(),
+        input.documentAssetId ?? null,
+        input.selfieAssetId ?? null,
         input.notes ?? null,
       ],
     );

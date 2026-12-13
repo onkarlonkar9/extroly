@@ -14,6 +14,10 @@ import {
   type ConfirmExperienceBookingInput,
   CreateExperienceBookingSchema,
   type CreateExperienceBookingInput,
+  CreateExperienceSessionSchema,
+  type CreateExperienceSessionInput,
+  HostGuestCheckInSchema,
+  type HostGuestCheckInInput,
   RequestBookingRefundSchema,
   type RequestBookingRefundInput,
   UpsertPayoutAccountSchema,
@@ -32,6 +36,28 @@ export class ExperiencesController {
   @Get()
   list(@CurrentUser() user: AuthenticatedUser) {
     return this.bookings.listExperiences(user.id);
+  }
+
+  @Get(':id')
+  getDetail(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) activityId: string,
+  ) {
+    return this.bookings.getExperienceDetail(user.id, activityId);
+  }
+
+  @Get(':id/sessions')
+  listSessions(@Param('id', { schema: UuidSchema }) activityId: string) {
+    return this.bookings.listExperienceSessions(activityId);
+  }
+
+  @Post(':id/sessions')
+  createSession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) activityId: string,
+    @Body({ schema: CreateExperienceSessionSchema }) input: CreateExperienceSessionInput,
+  ) {
+    return this.bookings.createExperienceSession(user.id, activityId, input);
   }
 }
 
@@ -112,5 +138,28 @@ export class HostEarningsController {
   @HttpCode(HttpStatus.OK)
   requestPayout(@CurrentUser() user: AuthenticatedUser) {
     return this.bookings.requestPayout(user.id);
+  }
+
+  @Get('profile/:hostId')
+  getHostProfile(@Param('hostId', { schema: UuidSchema }) hostId: string) {
+    return this.bookings.getHostPublicProfile(hostId);
+  }
+
+  @Get('guests/:activityId')
+  listHostGuests(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('activityId', { schema: UuidSchema }) activityId: string,
+  ) {
+    return this.bookings.listHostGuests(user.id, activityId);
+  }
+
+  @Post('guests/:activityId/check-in')
+  @HttpCode(HttpStatus.OK)
+  checkInGuest(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('activityId', { schema: UuidSchema }) activityId: string,
+    @Body({ schema: HostGuestCheckInSchema }) input: HostGuestCheckInInput,
+  ) {
+    return this.bookings.checkInGuestByHost(user.id, activityId, input.guestUserId);
   }
 }

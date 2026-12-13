@@ -10,9 +10,11 @@ import {
   Put,
 } from '@nestjs/common';
 import {
+  CreateSupportTicketSchema,
   UuidSchema,
   UpdateProfilePreferencesSchema,
   UpdateProfileSchema,
+  type CreateSupportTicketInput,
   type UpdateProfileInput,
   type UpdateProfilePreferencesInput,
 } from '@extroly/contracts';
@@ -61,6 +63,20 @@ export class ProfilesController {
   @HttpCode(HttpStatus.OK)
   completeOnboarding(@CurrentUser() user: AuthenticatedUser) {
     return this.profiles.completeOnboarding(user.id);
+  }
+
+  @Post('me/support-tickets')
+  @HttpCode(HttpStatus.CREATED)
+  createSupportTicket(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body({ schema: CreateSupportTicketSchema }) input: CreateSupportTicketInput,
+  ) {
+    return this.profiles.createSupportTicket(user.id, input);
+  }
+
+  @Get('me/support-tickets')
+  listSupportTickets(@CurrentUser() user: AuthenticatedUser) {
+    return this.profiles.listSupportTickets(user.id);
   }
 
   @Get(':userId')

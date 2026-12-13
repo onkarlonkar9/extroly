@@ -1,10 +1,12 @@
 import type {
   AvailabilitySlot,
   ComfortTag,
+  CreateSupportTicketInput,
   DiscoveryRadiusKm,
   MediaMimeType,
   PreferredGroupSize,
   ProfileVisibility,
+  SupportTicketDto,
   UploadableMediaPurpose,
 } from '@extroly/contracts';
 import type { NeighborhoodDto } from '../../auth/api/authApi';
@@ -124,4 +126,7 @@ export const profileApi = {
     apiClient.post<ConfirmedUploadDto>('/media/confirm', { assetId }),
   completeOnboarding: () =>
     apiClient.post<{ onboardingCompleted: true; completedAt: string }>('/profiles/me/complete'),
+  createSupportTicket: (input: CreateSupportTicketInput) =>
+    apiClient.post<SupportTicketDto>('/profiles/me/support-tickets', input),
+  supportTickets: () => apiClient.get<SupportTicketDto[]>('/profiles/me/support-tickets'),
 };

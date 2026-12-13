@@ -12,6 +12,7 @@ import { isApiClientError } from '../../src/shared/api/types';
 import { Button, PickerField, TextInputField } from '../../src/shared/components';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 import { AuthAlert, AuthScreenShell } from '../../src/features/auth/components/AuthScreenShell';
+import { ConsentSummaryModal } from '../../src/features/auth/components/ConsentSummaryModal';
 import { DatePickerSheet } from '../../src/features/auth/components/DatePickerSheet';
 import { GoogleOAuthButton } from '../../src/features/auth/components/GoogleOAuthButton';
 import { LegalSheet, type LegalDocument } from '../../src/features/auth/components/LegalSheet';
@@ -50,8 +51,11 @@ export default function SignUpScreen(): React.JSX.Element {
   const [showDobPicker, setShowDobPicker] = useState(false);
   const [showNeighborhoodPicker, setShowNeighborhoodPicker] = useState(false);
   const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
+  const [showConsentModal, setShowConsentModal] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
+  const [guidelinesChecked, setGuidelinesChecked] = useState(false);
+  const [weeklyDigestOptIn, setWeeklyDigestOptIn] = useState(false);
 
   const form = useForm<AuthRegisterInput>({
     resolver: zodResolver(AuthRegisterSchema),
@@ -72,24 +76,33 @@ export default function SignUpScreen(): React.JSX.Element {
     form.reset();
     setDob(null);
     setConsentChecked(false);
+    setGuidelinesChecked(false);
+    setWeeklyDigestOptIn(false);
     setSubmitError('');
     router.replace('/(auth)/under-18');
   };
 
   const submit = form.handleSubmit(async (values) => {
-    if (!consentChecked) {
+    if (!consentChecked || !guidelinesChecked) {
       setSubmitError(
-        'Please accept the Terms of Service, Privacy Policy, and Community Guidelines.',
+        'Please accept the Terms of Service, Privacy Policy, and Community Safety Guidelines.',
       );
+      setShowConsentModal(true);
       return;
     }
     setSubmitError('');
     try {
-      const result = await register.mutateAsync(values);
+      const result = await register.mutateAsync({
+        ...values,
+        safetyGuidelinesAccepted: true,
+        weeklyDigestOptIn,
+      });
       const email = values.email;
       form.reset();
       setDob(null);
       setConsentChecked(false);
+      setGuidelinesChecked(false);
+      setWeeklyDigestOptIn(false);
       register.reset();
       router.push({
         pathname: '/(auth)/verify-otp',
@@ -293,7 +306,7 @@ export default function SignUpScreen(): React.JSX.Element {
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: consentChecked, disabled: register.isPending }}
-            accessibilityLabel="Accept Terms of Service, Privacy Policy, and Community Guidelines"
+            accessibilityLabel="Accept Terms of Service and Privacy Policy"
             onPress={() => {
               setConsentChecked((checked) => !checked);
               setSubmitError('');
@@ -322,10 +335,93 @@ export default function SignUpScreen(): React.JSX.Element {
                 { color: colors.onSurfaceVariant, flex: 1 },
               ]}
             >
-              I agree to the Terms of Service, Privacy Policy, and Community Guidelines.
+              I agree to the Terms of Service and Privacy Policy. *
             </Text>
           </Pressable>
+
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: guidelinesChecked, disabled: register.isPending }}
+            accessibilityLabel="Accept Community Safety Guidelines"
+            onPress={() => {
+              setGuidelinesChecked((checked) => !checked);
+              setSubmitError('');
+            }}
+            disabled={register.isPending}
+            style={styles.consentRow}
+            testID="signup-guidelines-checkbox"
+          >
+            <View
+              style={[
+                styles.checkbox,
+                {
+                  borderColor: guidelinesChecked ? colors.primary : colors.outline,
+                  backgroundColor: guidelinesChecked
+                    ? colors.primary
+                    : colors.surfaceContainerLowest,
+                  borderRadius: radii.sm,
+                },
+              ]}
+            >
+              {guidelinesChecked ? (
+                <Text style={[styles.checkMark, { color: colors.onPrimary }]}>✓</Text>
+              ) : null}
+            </View>
+            <Text
+              style={[
+                getTextStyle('body-sm', fontsLoaded),
+                { color: colors.onSurfaceVariant, flex: 1 },
+              ]}
+            >
+              I agree to follow Extroly’s Community Safety Guidelines. *
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: weeklyDigestOptIn, disabled: register.isPending }}
+            accessibilityLabel="Weekly neighborhood plan highlights opt in"
+            onPress={() => setWeeklyDigestOptIn((checked) => !checked)}
+            disabled={register.isPending}
+            style={styles.consentRow}
+            testID="signup-digest-checkbox"
+          >
+            <View
+              style={[
+                styles.checkbox,
+                {
+                  borderColor: weeklyDigestOptIn ? colors.primary : colors.outline,
+                  backgroundColor: weeklyDigestOptIn
+                    ? colors.primary
+                    : colors.surfaceContainerLowest,
+                  borderRadius: radii.sm,
+                },
+              ]}
+            >
+              {weeklyDigestOptIn ? (
+                <Text style={[styles.checkMark, { color: colors.onPrimary }]}>✓</Text>
+              ) : null}
+            </View>
+            <Text
+              style={[
+                getTextStyle('body-sm', fontsLoaded),
+                { color: colors.onSurfaceVariant, flex: 1 },
+              ]}
+            >
+              Send me weekly neighborhood plan highlights (optional).
+            </Text>
+          </Pressable>
+
           <View style={styles.legalLinks}>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.legalLink}
+              onPress={() => setShowConsentModal(true)}
+            >
+              <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.primary }]}>
+                Review consent summary
+              </Text>
+            </Pressable>
             <Pressable
               accessibilityRole="link"
               style={styles.legalLink}
@@ -469,6 +565,26 @@ export default function SignUpScreen(): React.JSX.Element {
           </View>
         </View>
       </Modal>
+      <ConsentSummaryModal
+        visible={showConsentModal}
+        termsAccepted={consentChecked}
+        guidelinesAccepted={guidelinesChecked}
+        weeklyDigestOptIn={weeklyDigestOptIn}
+        onToggleTerms={() => setConsentChecked((prev) => !prev)}
+        onToggleGuidelines={() => setGuidelinesChecked((prev) => !prev)}
+        onToggleDigest={() => setWeeklyDigestOptIn((prev) => !prev)}
+        onOpenDocument={(doc) => {
+          setShowConsentModal(false);
+          setLegalDocument(doc);
+        }}
+        onAcceptAllAndContinue={() => {
+          setConsentChecked(true);
+          setGuidelinesChecked(true);
+          setSubmitError('');
+          setShowConsentModal(false);
+        }}
+        onDecline={() => setShowConsentModal(false)}
+      />
       <LegalSheet document={legalDocument} onClose={() => setLegalDocument(null)} />
     </>
   );

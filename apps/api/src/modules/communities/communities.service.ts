@@ -215,34 +215,45 @@ export class CommunitiesService {
     const community = result.rows[0];
     if (!community) throw unavailableCommunity();
 
-    const [adminCountResult, adminsResult] = await Promise.all([
-      this.database.db.execute<{ count: number }>(sql`
-        SELECT COUNT(*)::integer AS count
-        FROM community_members
-        WHERE community_id = ${communityId}::uuid AND role = 'ADMIN'`),
-      this.database.db.execute<{
-        userId: string;
-        displayName: string;
-        avatarUrl: string | null;
-      }>(sql`
-        SELECT member.user_id AS "userId",
-               profile.display_name AS "displayName",
-               avatar.public_url AS "avatarUrl"
-        FROM community_members AS member
-        INNER JOIN users AS account ON account.id = member.user_id
-          AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
-        INNER JOIN user_profiles AS profile ON profile.user_id = account.id
-        LEFT JOIN media_assets AS avatar ON avatar.id = profile.avatar_asset_id
-          AND avatar.status = 'ACTIVE' AND avatar.purpose = 'AVATAR'
-        WHERE member.community_id = ${communityId}::uuid AND member.role = 'ADMIN'
-          AND NOT EXISTS (
-            SELECT 1 FROM user_blocks AS block
-            WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = account.id)
-               OR (block.blocker_id = account.id AND block.blocked_id = ${viewerId}::uuid)
-          )
-        ORDER BY LOWER(profile.display_name), account.id
-        LIMIT 3`),
-    ]);
+    const [adminCountResult, adminsResult, viewerRequestResult, pendingRequestsResult] =
+      await Promise.all([
+        this.database.db.execute<{ count: number }>(sql`
+          SELECT COUNT(*)::integer AS count
+          FROM community_members
+          WHERE community_id = ${communityId}::uuid AND role = 'ADMIN'`),
+        this.database.db.execute<{
+          userId: string;
+          displayName: string;
+          avatarUrl: string | null;
+        }>(sql`
+          SELECT member.user_id AS "userId",
+                 profile.display_name AS "displayName",
+                 avatar.public_url AS "avatarUrl"
+          FROM community_members AS member
+          INNER JOIN users AS account ON account.id = member.user_id
+            AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
+          INNER JOIN user_profiles AS profile ON profile.user_id = account.id
+          LEFT JOIN media_assets AS avatar ON avatar.id = profile.avatar_asset_id
+            AND avatar.status = 'ACTIVE' AND avatar.purpose = 'AVATAR'
+          WHERE member.community_id = ${communityId}::uuid AND member.role = 'ADMIN'
+            AND NOT EXISTS (
+              SELECT 1 FROM user_blocks AS block
+              WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = account.id)
+                 OR (block.blocker_id = account.id AND block.blocked_id = ${viewerId}::uuid)
+            )
+          ORDER BY LOWER(profile.display_name), account.id
+          LIMIT 3`),
+        this.database.db.execute<{ status: string }>(sql`
+          SELECT status FROM community_join_requests
+          WHERE community_id = ${communityId}::uuid AND user_id = ${viewerId}::uuid
+          LIMIT 1`),
+        community.viewerRole === 'ADMIN'
+          ? this.database.db.execute<{ count: number }>(sql`
+              SELECT COUNT(*)::integer AS count
+              FROM community_join_requests
+              WHERE community_id = ${communityId}::uuid AND status = 'PENDING'`)
+          : Promise.resolve({ rows: [{ count: 0 }] }),
+      ]);
 
     return {
       id: community.id,
@@ -266,6 +277,8 @@ export class CommunitiesService {
           : null,
       isJoined: community.viewerRole !== null,
       viewerRole: community.viewerRole,
+      viewerRequestStatus: viewerRequestResult.rows[0]?.status ?? null,
+      pendingRequestsCount: Number(pendingRequestsResult.rows[0]?.count ?? 0),
       notifyNewActivities: community.notifyNewActivities,
       adminSummary: {
         count: Number(adminCountResult.rows[0]?.count ?? 0),

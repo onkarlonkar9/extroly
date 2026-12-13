@@ -4,7 +4,10 @@
  */
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { AppIcon } from '../../../shared/components';
+import { AppIcon, type AppIconName } from '../../../shared/components';
+import { APP_ICON_NAMES } from '../../../shared/components/iconGlyphs';
+import { useTheme } from '../../../shared/theme';
+import { getMapCategoryColor } from '../mapboxStyle';
 
 export interface SnapchatStylePinProps {
   categorySlug: string;
@@ -16,29 +19,26 @@ export interface SnapchatStylePinProps {
   totalSpots: number;
 }
 
-const CATEGORY_COLORS: Record<string, string> = {
-  sports: '#1D4ED8', // Cobalt blue
-  'food-dining': '#F59E0B', // Amber
-  'arts-crafts': '#8B5CF6', // Purple
-  'outdoor-adventure': '#10B981', // Green
-  'social-games': '#EC4899', // Pink
-  'learning-skills': '#6366F1', // Indigo
-  wellness: '#06B6D4', // Cyan
-  community: '#8B5CF6', // Purple
-  'nightlife-events': '#EC4899', // Pink
-};
-
-const CATEGORY_ICONS: Record<string, string> = {
-  sports: 'sports_basketball',
+const CATEGORY_ICONS: Record<string, AppIconName> = {
+  sports: 'sports_soccer',
   'food-dining': 'restaurant',
   'arts-crafts': 'palette',
-  'outdoor-adventure': 'terrain',
+  'outdoor-adventure': 'landscape',
   'social-games': 'casino',
-  'learning-skills': 'school',
-  wellness: 'spa',
+  'learning-skills': 'menu_book',
+  wellness: 'self_improvement',
   community: 'groups',
-  'nightlife-events': 'nightlife',
+  'nightlife-events': 'celebration',
 };
+
+function resolvePinIcon(categorySlug: string, categoryIcon: string): AppIconName {
+  const mapped = CATEGORY_ICONS[categorySlug];
+  if (mapped) return mapped;
+  if ((APP_ICON_NAMES as readonly string[]).includes(categoryIcon)) {
+    return categoryIcon as AppIconName;
+  }
+  return 'place';
+}
 
 export function SnapchatStylePin({
   categorySlug,
@@ -47,37 +47,58 @@ export function SnapchatStylePin({
   timeLabel,
   isUrgent,
   spotsLeft,
-  totalSpots,
 }: SnapchatStylePinProps) {
-  const pinColor = CATEGORY_COLORS[categorySlug] || categoryColor || '#1D4ED8';
-  const icon = CATEGORY_ICONS[categorySlug] || categoryIcon || 'place';
+  const { colors } = useTheme();
+  const pinColor = getMapCategoryColor(categorySlug) || categoryColor || colors.primaryContainer;
+  const icon = resolvePinIcon(categorySlug, categoryIcon);
   const showSpotsWarning = spotsLeft <= 2 && spotsLeft > 0;
-  
+
   return (
     <View style={styles.container}>
       {/* Main pin circle */}
-      <View style={[styles.pinCircle, { backgroundColor: pinColor }]}>
+      <View
+        style={[
+          styles.pinCircle,
+          {
+            backgroundColor: pinColor,
+            borderColor: colors.onPrimary,
+            shadowColor: colors.shadow,
+          },
+        ]}
+      >
         {/* Urgency dot (top-right) */}
-        {isUrgent && <View style={styles.urgentDot} />}
-        
+        {isUrgent && (
+          <View
+            style={[
+              styles.urgentDot,
+              { backgroundColor: colors.error, borderColor: colors.onPrimary },
+            ]}
+          />
+        )}
+
         {/* Category icon */}
-        <AppIcon name={icon} size={24} color="#FFFFFF" />
-        
+        <AppIcon name={icon} size={24} color={colors.onPrimary} />
+
         {/* Time badge (bottom-center) */}
-        <View style={styles.timeBadge}>
-          <Text style={styles.timeBadgeText}>{timeLabel}</Text>
+        <View style={[styles.timeBadge, { backgroundColor: colors.scrimHero }]}>
+          <Text style={[styles.timeBadgeText, { color: colors.onPrimary }]}>{timeLabel}</Text>
         </View>
-        
+
         {/* Low spots warning (top-left) */}
         {showSpotsWarning && (
-          <View style={styles.spotsBadge}>
-            <Text style={styles.spotsBadgeText}>{spotsLeft}</Text>
+          <View
+            style={[
+              styles.spotsBadge,
+              { backgroundColor: colors.warning, borderColor: colors.onPrimary },
+            ]}
+          >
+            <Text style={[styles.spotsBadgeText, { color: colors.onPrimary }]}>{spotsLeft}</Text>
           </View>
         )}
       </View>
-      
+
       {/* Shadow pin stem (optional for depth) */}
-      <View style={styles.pinStem} />
+      <View style={[styles.pinStem, { backgroundColor: colors.outlineVariant }]} />
     </View>
   );
 }
@@ -89,16 +110,26 @@ export function SnapchatStyleClusterPin({
   count: number;
   categoryMix: string[]; // Up to 3 category slugs for gradient
 }) {
+  const { colors } = useTheme();
   const size = count >= 10 ? 64 : 56;
-  const colors = categoryMix.slice(0, 3).map((slug) => CATEGORY_COLORS[slug] || '#1D4ED8');
-  
-  // Create gradient background color (simple average for now)
-  const avgColor = colors.length > 0 ? colors[0] : '#1D4ED8';
-  
+  const categoryColors = categoryMix.slice(0, 3).map((slug) => getMapCategoryColor(slug));
+  const avgColor = categoryColors[0] ?? colors.primaryContainer;
+
   return (
     <View style={[styles.clusterContainer, { width: size, height: size, borderRadius: size / 2 }]}>
-      <View style={[styles.clusterCircle, { backgroundColor: avgColor }]}>
-        <Text style={styles.clusterCount}>{count >= 100 ? '99+' : count}</Text>
+      <View
+        style={[
+          styles.clusterCircle,
+          {
+            backgroundColor: avgColor,
+            borderColor: colors.onPrimary,
+            shadowColor: colors.shadow,
+          },
+        ]}
+      >
+        <Text style={[styles.clusterCount, { color: colors.onPrimary }]}>
+          {count >= 100 ? '99+' : count}
+        </Text>
       </View>
     </View>
   );
@@ -113,10 +144,8 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 24,
     borderWidth: 2.5,
-    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000000',
     shadowOpacity: 0.2,
     shadowOffset: { width: 0, height: 3 },
     shadowRadius: 6,
@@ -129,14 +158,11 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#DC2626',
     borderWidth: 2,
-    borderColor: '#FFFFFF',
   },
   timeBadge: {
     position: 'absolute',
     bottom: -8,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 8,
@@ -144,7 +170,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   timeBadgeText: {
-    color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.3,
@@ -156,21 +181,17 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#F59E0B',
     borderWidth: 2,
-    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   spotsBadgeText: {
-    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: 'bold',
   },
   pinStem: {
     width: 2,
     height: 8,
-    backgroundColor: 'rgba(0, 0, 0, 0.1)',
     marginTop: -2,
   },
   clusterContainer: {
@@ -182,17 +203,14 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 999,
     borderWidth: 2.5,
-    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000000',
     shadowOpacity: 0.2,
     shadowOffset: { width: 0, height: 3 },
     shadowRadius: 8,
     elevation: 8,
   },
   clusterCount: {
-    color: '#FFFFFF',
     fontSize: 18,
     fontWeight: 'bold',
     letterSpacing: 0.5,

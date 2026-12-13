@@ -1,6 +1,8 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Avatar } from '../../../shared/components/Avatar';
+import { IconButton } from '../../../shared/components/IconButton';
 import { getTextStyle, useTheme } from '../../../shared/theme';
 import type { ChatMessage } from '../api/messagingApi';
 
@@ -28,6 +30,7 @@ export function MessageBubble({
   onRetry,
 }: MessageBubbleProps): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
+  const [previewOpen, setPreviewOpen] = useState(false);
   if (message.kind === 'SYSTEM') {
     return (
       <View style={styles.systemRow}>
@@ -93,15 +96,78 @@ export function MessageBubble({
               : { backgroundColor: colors.surfaceContainerLow, borderBottomLeftRadius: 6 },
           ]}
         >
-          <Text
-            style={[
-              getTextStyle('body-md', fontsLoaded),
-              { color: outgoing ? colors.onPrimary : colors.onSurface },
-            ]}
-          >
-            {message.body ?? ''}
-          </Text>
+          {message.attachmentUrl ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View full size photo"
+              onPress={() => setPreviewOpen(true)}
+              style={styles.attachmentWrap}
+              testID="message-attachment-image"
+            >
+              <Image
+                source={{ uri: message.attachmentUrl }}
+                style={[styles.attachmentImage, { borderRadius: radii.md }]}
+                contentFit="cover"
+                transition={150}
+              />
+            </Pressable>
+          ) : null}
+          {message.body && message.body !== 'Shared a photo' ? (
+            <Text
+              style={[
+                getTextStyle('body-md', fontsLoaded),
+                { color: outgoing ? colors.onPrimary : colors.onSurface },
+              ]}
+            >
+              {message.body}
+            </Text>
+          ) : !message.attachmentUrl ? (
+            <Text
+              style={[
+                getTextStyle('body-md', fontsLoaded),
+                { color: outgoing ? colors.onPrimary : colors.onSurface },
+              ]}
+            >
+              {message.body ?? ''}
+            </Text>
+          ) : null}
         </View>
+        {message.attachmentUrl ? (
+          <Modal
+            visible={previewOpen}
+            transparent
+            animationType="fade"
+            statusBarTranslucent
+            onRequestClose={() => setPreviewOpen(false)}
+          >
+            <View style={[styles.previewBackdrop, { backgroundColor: colors.scrimModal }]}>
+              <View style={styles.previewHeader}>
+                <View style={styles.previewTitleWrap}>
+                  <Text
+                    style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onPrimary }]}
+                    numberOfLines={1}
+                  >
+                    {displayName}
+                  </Text>
+                  <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.outlineVariant }]}>
+                    {formatTime(message.createdAt ?? '')}
+                  </Text>
+                </View>
+                <IconButton
+                  iconName="close"
+                  accessibilityLabel="Close photo preview"
+                  onPress={() => setPreviewOpen(false)}
+                  surface="neutral"
+                />
+              </View>
+              <Image
+                source={{ uri: message.attachmentUrl }}
+                style={styles.previewImage}
+                contentFit="contain"
+              />
+            </View>
+          </Modal>
+        ) : null}
         <View style={[styles.metaRow, outgoing ? styles.metaEnd : styles.metaStart]}>
           <Text
             style={[
@@ -161,7 +227,23 @@ const styles = StyleSheet.create({
   incomingColumn: { alignItems: 'flex-start' },
   outgoingColumn: { alignItems: 'flex-end' },
   senderName: { paddingHorizontal: 4 },
-  bubble: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  bubble: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
+  attachmentWrap: { overflow: 'hidden' },
+  attachmentImage: { width: 210, height: 158 },
+  previewBackdrop: {
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 48,
+    paddingBottom: 32,
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  previewTitleWrap: { gap: 2, flex: 1 },
+  previewImage: { flex: 1, width: '100%' },
   metaRow: { minHeight: 18, flexDirection: 'row', alignItems: 'center', gap: 8 },
   metaStart: { justifyContent: 'flex-start' },
   metaEnd: { justifyContent: 'flex-end' },

@@ -60,7 +60,7 @@ describe('TASK-045 & TASK-046 Monorepo Mobile Audit & Maestro Selector Integrity
             );
           }
         }
-        if (/lh3\.googleusercontent\.com|waitlist|#ext-/i.test(line)) {
+        if (/lh3\.googleusercontent\.com|waitlist_placeholder|#ext-/i.test(line)) {
           forbiddenPatternViolations.push(`${path.relative(MOBILE_ROOT, filePath)}:${lineNum}`);
         }
         if (

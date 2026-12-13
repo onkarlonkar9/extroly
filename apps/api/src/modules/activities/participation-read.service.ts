@@ -16,6 +16,7 @@ interface ActivityDetailRow extends Record<string, unknown> {
   description: string;
   guidelines: string | null;
   status: string;
+  visibility: string;
   joinRule: string;
   skillLevel: string;
   costType: string;
@@ -46,6 +47,9 @@ interface ActivityDetailRow extends Record<string, unknown> {
   communityName: string | null;
   viewerParticipantRole: string | null;
   viewerParticipantStatus: string | null;
+  viewerWaitlistPosition: number | null;
+  waitlistEnabled: boolean;
+  waitlistCount: number;
   viewerRequestId: string | null;
   viewerRequestStatus: string | null;
   viewerRequestIntroNote: string | null;
@@ -101,6 +105,7 @@ export class ParticipationReadService {
         a.description AS "description",
         a.guidelines AS "guidelines",
         a.status AS "status",
+        a.visibility AS "visibility",
         a.join_rule AS "joinRule",
         a.skill_level AS "skillLevel",
         a.cost_type AS "costType",
@@ -116,6 +121,8 @@ export class ParticipationReadService {
         a.meeting_point_instructions AS "meetingPointInstructions",
         a.max_participants AS "maxParticipants",
         a.joined_count AS "joinedCount",
+        a.waitlist_enabled AS "waitlistEnabled",
+        a.waitlist_count AS "waitlistCount",
         category.id AS "categoryId",
         category.slug AS "categorySlug",
         category.name AS "categoryName",
@@ -131,6 +138,7 @@ export class ParticipationReadService {
         community.name AS "communityName",
         viewer_participant.role AS "viewerParticipantRole",
         viewer_participant.status AS "viewerParticipantStatus",
+        viewer_participant.waitlist_position AS "viewerWaitlistPosition",
         viewer_request.id AS "viewerRequestId",
         viewer_request.status AS "viewerRequestStatus",
         viewer_request.intro_note AS "viewerRequestIntroNote",
@@ -154,7 +162,7 @@ export class ParticipationReadService {
       LEFT JOIN media_assets AS cover_asset ON cover_asset.id = a.cover_asset_id
         AND cover_asset.status = 'ACTIVE' AND cover_asset.purpose = 'ACTIVITY_COVER'
       LEFT JOIN LATERAL (
-        SELECT participant.role, participant.status
+        SELECT participant.role, participant.status, participant.waitlist_position
         FROM activity_participants AS participant
         WHERE participant.activity_id = a.id AND participant.user_id = ${viewerId}::uuid
         LIMIT 1
@@ -198,6 +206,7 @@ export class ParticipationReadService {
       description: row.description,
       guidelines: row.guidelines,
       status: row.status,
+      visibility: row.visibility,
       joinRule: row.joinRule,
       skillLevel: row.skillLevel,
       costType: row.costType,
@@ -216,6 +225,10 @@ export class ParticipationReadService {
       maxParticipants: row.maxParticipants,
       spotsLeft: Math.max(row.maxParticipants - row.joinedCount, 0),
       isFull: row.status === 'FULL' || row.joinedCount >= row.maxParticipants,
+      waitlistEnabled: row.waitlistEnabled,
+      waitlistCount: row.waitlistCount,
+      viewerWaitlistPosition:
+        row.viewerParticipantStatus === 'WAITLISTED' ? row.viewerWaitlistPosition : null,
       coverUrl: row.coverUrl || row.defaultCoverKey,
       category: {
         id: row.categoryId,

@@ -10,6 +10,13 @@ export const geographyPointColumn = customType<{ data: string; driverData: strin
   dataType: () => 'geography(Point, 4326)',
 });
 
+/**
+ * `GEOMETRY(Point, 4326)` column maintained by trigger on `spontaneous_availabilities`.
+ */
+export const geometryPointColumn = customType<{ data: string; driverData: string }>({
+  dataType: () => 'geometry(Point, 4326)',
+});
+
 /** Parameterized WGS 84 point. Note PostGIS argument order: longitude first. */
 export function geographyPoint(lat: number, lng: number): SQL {
   return sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography`;

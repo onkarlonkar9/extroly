@@ -105,6 +105,8 @@ export function activityFeedCtes(viewerId: string, location: ActivityLocationQue
         a.id AS "id",
         a.title AS "title",
         a.description AS "description",
+        a.created_at AS "createdAt",
+        (a.joined_count * 2 + COALESCE(a.waitlist_count, 0))::integer AS "popularityScore",
         a.start_time AS "startTime",
         a.end_time AS "endTime",
         a.status AS "status",

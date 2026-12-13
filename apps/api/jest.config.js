@@ -1,7 +1,10 @@
-const path = require('node:path');
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import('jest').Config} */
-module.exports = {
+export default {
   rootDir: __dirname,
   testEnvironment: 'node',
   roots: ['<rootDir>/test'],

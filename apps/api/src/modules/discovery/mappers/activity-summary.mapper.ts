@@ -2,6 +2,8 @@ export interface ActivitySummaryRow extends Record<string, unknown> {
   id: string;
   title: string;
   description: string;
+  createdAt?: Date | string;
+  popularityScore?: number;
   startTime: Date | string;
   endTime: Date | string;
   status: string;
