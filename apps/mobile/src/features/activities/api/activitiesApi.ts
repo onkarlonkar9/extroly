@@ -41,10 +41,17 @@ export interface ActivityDetail {
   maxParticipants: number;
   spotsLeft: number;
   isFull: boolean;
+  isPrivate?: boolean;
   visibility?: ActivityVisibility | string;
   waitlistEnabled?: boolean;
   waitlistCount?: number;
   viewerWaitlistPosition?: number | null;
+  viewerInvitation?: {
+    id: string;
+    status: string | null;
+    message: string | null;
+    inviterName: string | null;
+  } | null;
   coverUrl: string;
   category: { id: string; slug: string; name: string; iconName: string; colorToken: string };
   neighborhood: { id: string; name: string; zone: string };
@@ -152,6 +159,43 @@ export interface HostableCommunity {
   isSeedCurated: boolean;
 }
 
+export interface ActivityInvitationItem {
+  id: string;
+  activityId: string;
+  inviterUserId: string;
+  inviteeUserId: string;
+  inviterName?: string;
+  inviterAvatarUrl?: string | null;
+  inviteeName?: string;
+  inviteeAvatarUrl?: string | null;
+  activityTitle?: string;
+  activityVenueName?: string;
+  activityStartTime?: string;
+  activityVisibility?: 'PUBLIC' | 'PRIVATE' | 'CONNECTIONS' | 'COMMUNITY_ONLY' | 'UNLISTED';
+  activityCategoryName?: string;
+  activityCoverUrl?: string | null;
+  activityJoinedCount?: number;
+  activityMaxParticipants?: number;
+  message: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'REVOKED' | 'EXPIRED';
+  respondedAt: string | null;
+  createdAt: string;
+}
+
+export interface ActivityInviteLinkItem {
+  id: string;
+  code: string;
+  targetActivityId: string;
+  accessMode: 'DIRECT_JOIN' | 'APPROVAL_REQUIRED';
+  shareUrl: string;
+  qrPayload: string;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string | null;
+  isRevoked: boolean;
+  createdAt: string;
+}
+
 export const activitiesApi = {
   hostableCommunities: (signal?: AbortSignal) =>
     apiClient.get<HostableCommunity[]>('/activities/communities/hostable', { signal }),
@@ -179,6 +223,40 @@ export const activitiesApi = {
       query: { tab, cursor: cursor ?? undefined, limit: 20 },
       signal,
     }),
+  myInvitations: (signal?: AbortSignal) =>
+    apiClient.get<ActivityInvitationItem[]>('/activities/invitations/mine', { signal }),
+  respondInvitation: (invitationId: string, decision: 'ACCEPTED' | 'DECLINED') =>
+    apiClient.post<{
+      status: 'ACCEPTED' | 'DECLINED';
+      outcome: 'DECLINED' | 'JOINED' | 'REQUEST_PENDING' | 'ACCESS_GRANTED';
+      activityId: string;
+      conversationId: string | null;
+    }>(`/activities/invitations/${invitationId}/respond`, { decision }),
+  hostInvitations: (activityId: string, signal?: AbortSignal) =>
+    apiClient.get<{
+      invitations: ActivityInvitationItem[];
+      links: ActivityInviteLinkItem[];
+    }>(`/activities/${activityId}/invitations`, { signal }),
+  inviteOrAddMembers: (
+    activityId: string,
+    input: { userIds: string[]; mode: 'INVITE' | 'ADD_DIRECTLY'; message?: string },
+  ) =>
+    apiClient.post<{
+      mode: 'ADD_DIRECTLY' | 'INVITE';
+      affectedUserIds: string[];
+      joinedCount: number;
+      status: string;
+    }>(`/activities/${activityId}/invitations`, input),
+  createInviteLink: (
+    activityId: string,
+    input: {
+      accessMode: 'DIRECT_JOIN' | 'APPROVAL_REQUIRED';
+      maxUses?: number;
+      expiresInHours?: number;
+    },
+  ) => apiClient.post<ActivityInviteLinkItem>(`/activities/${activityId}/invite-links`, input),
+  revokeInviteLink: (activityId: string, inviteId: string) =>
+    apiClient.delete<{ revoked: boolean }>(`/activities/${activityId}/invite-links/${inviteId}`),
   approveRequest: (activityId: string, requestId: string) =>
     apiClient.post<{ approved: true; joinedCount: number; status: string }>(
       `/activities/${activityId}/requests/${requestId}/approve`,

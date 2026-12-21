@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ExploreSort } from '../models/explore';
 import { getTextStyle, useTheme } from '../theme';
 import { AppIcon, type AppIconName } from './AppIcon';
@@ -66,7 +66,11 @@ export function SortBottomSheet({
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Sort plans" testID="explore-sort-sheet">
-      <View accessibilityRole="radiogroup" style={styles.options}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        accessibilityRole="radiogroup"
+        contentContainerStyle={styles.options}
+      >
         {SORT_OPTIONS.map((option) => {
           const selected = selectedSort === option.value;
           return (
@@ -124,7 +128,7 @@ export function SortBottomSheet({
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }
@@ -134,7 +138,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   option: {
-    minHeight: 64,
+    minHeight: 58,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderWidth: 1,

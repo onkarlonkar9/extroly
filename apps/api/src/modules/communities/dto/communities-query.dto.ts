@@ -1,3 +1,4 @@
+import { COMMUNITY_DISCOVERY_SCOPES } from '@extroly/contracts';
 import { z } from 'zod';
 
 export const CommunitiesQuerySchema = z
@@ -14,6 +15,7 @@ export const CommunitiesQuerySchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    scope: z.enum(COMMUNITY_DISCOVERY_SCOPES).optional(),
     cursor: z.string().trim().min(1).max(512).optional(),
     limit: z.coerce.number().int().min(1).max(50).default(20),
   })

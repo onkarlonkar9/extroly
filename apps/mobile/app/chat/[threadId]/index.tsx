@@ -22,6 +22,7 @@ import {
   IconButton,
   OfflineStatusBanner,
   SkeletonLoader,
+  TextInputField,
   TopAppHeader,
 } from '../../../src/shared/components';
 import { BottomSheet } from '../../../src/shared/components/BottomSheet';
@@ -41,8 +42,10 @@ import {
   chatMessageQueryKeys,
   chatMessagesFromCache,
   useChatMessagesQuery,
+  useConversationMembersQuery,
   useConversationSummaryQuery,
   useMuteConversationMutation,
+  useSendAnnouncementMutation,
   useSendChatMessageMutation,
 } from '../../../src/features/messaging/hooks/useChatMessages';
 import { useChatRoomSocket } from '../../../src/features/messaging/hooks/useChatRoomSocket';
@@ -78,21 +81,37 @@ export default function ChatThreadScreen(): React.JSX.Element {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [actionsVisible, setActionsVisible] = useState(false);
   const [muteVisible, setMuteVisible] = useState(false);
+  const [announcementVisible, setAnnouncementVisible] = useState(false);
+  const [announcementBody, setAnnouncementBody] = useState('');
   const typingStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingStartAt = useRef(0);
   const summaryQuery = useConversationSummaryQuery(conversationId);
+  const membersQuery = useConversationMembersQuery(conversationId);
   const messagesQuery = useChatMessagesQuery(conversationId);
   const sendMutation = useSendChatMessageMutation(conversationId);
+  const sendAnnouncementMutation = useSendAnnouncementMutation(conversationId);
   const muteMutation = useMuteConversationMutation(conversationId);
   const blockMutation = useBlockUserMutation();
   const [blockTarget, setBlockTarget] = useState<{ userId: string; displayName: string } | null>(
     null,
   );
   const summary = summaryQuery.data;
+  const readOnly = Boolean(summary && summary.status !== 'ACTIVE');
   const isGroup = summary?.type === 'ACTIVITY_GROUP' || summary?.type === 'COMMUNITY';
   const isCommunity = summary?.type === 'COMMUNITY';
   const activityId = summary?.activityMeta?.activityId ?? '';
   const communityId = summary?.communityMeta?.communityId ?? '';
+  const viewerMemberRole = useMemo(
+    () => (membersQuery.data?.items ?? []).find((m) => m.userId === currentUserId)?.role,
+    [currentUserId, membersQuery.data?.items],
+  );
+  const canPostAnnouncement = Boolean(
+    isGroup &&
+      !readOnly &&
+      (viewerMemberRole === 'HOST' ||
+        viewerMemberRole === 'MODERATOR' ||
+        summary?.activityMeta?.hostUserId === currentUserId),
+  );
   const activityQuery = useActivityDetailQuery(
     summary?.type === 'ACTIVITY_GROUP' ? activityId : '',
   );
@@ -111,7 +130,6 @@ export default function ChatThreadScreen(): React.JSX.Element {
     () => orderedMessages.some((message) => message.isHiddenBlockedUser),
     [orderedMessages],
   );
-  const readOnly = Boolean(summary && summary.status !== 'ACTIVE');
   const characterCount = Array.from(draft).length;
   const hasSendableContent = characterCount > 0 || stagedPhoto !== null;
   const sendDisabled = readOnly || offline || uploadingPhoto || !hasSendableContent || characterCount > 1000;
@@ -276,6 +294,19 @@ export default function ChatThreadScreen(): React.JSX.Element {
       });
     } catch {
       showToast({ message: 'We couldn’t update notification settings. Please try again.' });
+    }
+  };
+
+  const submitAnnouncement = async () => {
+    const trimmed = announcementBody.trim();
+    if (!trimmed) return;
+    try {
+      await sendAnnouncementMutation.mutateAsync(trimmed);
+      setAnnouncementBody('');
+      setAnnouncementVisible(false);
+      showToast({ message: 'Announcement posted to group chat.' });
+    } catch {
+      showToast({ message: 'Could not post announcement right now.' });
     }
   };
 
@@ -695,6 +726,19 @@ export default function ChatThreadScreen(): React.JSX.Element {
             fullWidth
             onPress={openDetails}
           />
+          {canPostAnnouncement ? (
+            <Button
+              label="Post announcement"
+              variant="secondary"
+              iconName="campaign"
+              fullWidth
+              onPress={() => {
+                setActionsVisible(false);
+                setAnnouncementVisible(true);
+              }}
+              testID="chat-post-announcement-action"
+            />
+          ) : null}
           <Button
             label={summary.isMuted ? 'Notification settings' : 'Mute notifications'}
             variant="secondary"
@@ -811,6 +855,34 @@ export default function ChatThreadScreen(): React.JSX.Element {
         onClose={() => setMuteVisible(false)}
         onSelect={changeMute}
       />
+      <BottomSheet
+        visible={announcementVisible}
+        title="Post group announcement"
+        onClose={() => setAnnouncementVisible(false)}
+        testID="chat-announcement-sheet"
+      >
+        <View style={styles.menuOptions}>
+          <TextInputField
+            label="Announcement"
+            placeholder="Share an important update, meetup landmark, or schedule reminder..."
+            value={announcementBody}
+            onChangeText={setAnnouncementBody}
+            multiline
+            maxLength={1000}
+            showCharCount
+            testID="chat-announcement-input"
+          />
+          <Button
+            label="Send announcement"
+            iconName="campaign"
+            fullWidth
+            disabled={!announcementBody.trim() || sendAnnouncementMutation.isPending}
+            loading={sendAnnouncementMutation.isPending}
+            onPress={() => void submitAnnouncement()}
+            testID="chat-announcement-submit"
+          />
+        </View>
+      </BottomSheet>
     </KeyboardAvoidingView>
   );
 }

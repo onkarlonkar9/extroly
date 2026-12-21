@@ -60,6 +60,7 @@ export function SegmentedTabPills<T extends string>({
             onPress={() => onSelect(item.key)}
             style={({ pressed }) => [
               styles.pill,
+              items.length > 2 && styles.pillDense,
               fullWidth && styles.pillFlex,
               {
                 borderRadius: radii.full,
@@ -82,6 +83,9 @@ export function SegmentedTabPills<T extends string>({
             <Text
               allowFontScaling
               maxFontSizeMultiplier={1.2}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.78}
               style={[
                 getTextStyle('label-md', fontsLoaded),
                 styles.label,
@@ -107,6 +111,7 @@ const styles = StyleSheet.create({
   },
   pill: {
     minHeight: 38,
+    minWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
@@ -114,8 +119,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
+  pillDense: {
+    paddingHorizontal: 8,
+    gap: 4,
+  },
   pillFlex: {
     flex: 1,
+    minWidth: 0,
   },
   label: {
     flexShrink: 1,

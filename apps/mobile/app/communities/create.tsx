@@ -11,6 +11,7 @@ import {
   TextInputField,
   TopAppHeader,
 } from '../../src/shared/components';
+import { resolveCategoryIconName } from '../../src/shared/models/categories';
 import { useToastStore } from '../../src/shared/store/toastStore';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 
@@ -34,7 +35,9 @@ export default function CreateCommunityScreen(): React.JSX.Element {
   );
   const [categoryId, setCategoryId] = useState<string>('');
   const [neighborhoodId, setNeighborhoodId] = useState<string | null>(null);
+  const [visibility, setVisibility] = useState<'PUBLIC' | 'PRIVATE' | 'CLOSE_FRIENDS'>('PUBLIC');
   const [joinPolicy, setJoinPolicy] = useState<'OPEN' | 'APPROVAL_REQUIRED'>('OPEN');
+  const [maxMembers, setMaxMembers] = useState<number | null>(null);
 
   const resolvedCategoryId = categoryId || categories[0]?.id || '';
 
@@ -50,7 +53,9 @@ export default function CreateCommunityScreen(): React.JSX.Element {
         rulesText: rulesText.trim(),
         categoryId: resolvedCategoryId,
         neighborhoodId,
-        joinPolicy,
+        joinPolicy: visibility === 'PUBLIC' ? joinPolicy : 'APPROVAL_REQUIRED',
+        visibility,
+        maxMembers,
       });
       showToast({ message: `${created.name} created!` });
       router.replace(`/communities/${created.id}` as Href);
@@ -102,6 +107,7 @@ export default function CreateCommunityScreen(): React.JSX.Element {
               <FilterChip
                 key={cat.id}
                 label={cat.name}
+                iconName={resolveCategoryIconName(cat.slug, cat.iconName)}
                 selected={resolvedCategoryId === cat.id}
                 onPress={() => setCategoryId(cat.id)}
               />
@@ -116,13 +122,15 @@ export default function CreateCommunityScreen(): React.JSX.Element {
           <View style={styles.chips}>
             <FilterChip
               label="All Pune"
+              iconName="public"
               selected={neighborhoodId === null}
               onPress={() => setNeighborhoodId(null)}
             />
-            {neighborhoods.slice(0, 6).map((hood) => (
+            {neighborhoods.map((hood) => (
               <FilterChip
                 key={hood.id}
                 label={hood.name}
+                iconName="location_on"
                 selected={neighborhoodId === hood.id}
                 onPress={() => setNeighborhoodId(hood.id)}
               />
@@ -132,21 +140,65 @@ export default function CreateCommunityScreen(): React.JSX.Element {
 
         <View style={styles.section}>
           <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
-            Membership policy
+            Visibility
           </Text>
           <View style={styles.chips}>
-            <FilterChip
-              label="Open to join"
-              selected={joinPolicy === 'OPEN'}
-              onPress={() => setJoinPolicy('OPEN')}
-            />
-            <FilterChip
-              label="Approval required"
-              selected={joinPolicy === 'APPROVAL_REQUIRED'}
-              onPress={() => setJoinPolicy('APPROVAL_REQUIRED')}
-            />
+            {(
+              [
+                ['PUBLIC', 'Public', 'public'],
+                ['PRIVATE', 'Private', 'lock'],
+                ['CLOSE_FRIENDS', 'Close Friends', 'favorite'],
+              ] as const
+            ).map(([value, label, icon]) => (
+              <FilterChip
+                key={value}
+                label={label}
+                iconName={icon}
+                selected={visibility === value}
+                onPress={() => {
+                  setVisibility(value);
+                  if (value !== 'PUBLIC') setJoinPolicy('APPROVAL_REQUIRED');
+                }}
+              />
+            ))}
           </View>
         </View>
+
+        <View style={styles.section}>
+          <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+            Maximum capacity
+          </Text>
+          <View style={styles.chips}>
+            {[null, 5, 10, 15, 20, 30].map((cap) => (
+              <FilterChip
+                key={cap === null ? 'unlimited' : String(cap)}
+                label={cap === null ? 'Unlimited' : `${cap} members`}
+                selected={maxMembers === cap}
+                onPress={() => setMaxMembers(cap)}
+              />
+            ))}
+          </View>
+        </View>
+
+        {visibility === 'PUBLIC' ? (
+          <View style={styles.section}>
+            <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+              Membership policy
+            </Text>
+            <View style={styles.chips}>
+              <FilterChip
+                label="Open to join"
+                selected={joinPolicy === 'OPEN'}
+                onPress={() => setJoinPolicy('OPEN')}
+              />
+              <FilterChip
+                label="Approval required"
+                selected={joinPolicy === 'APPROVAL_REQUIRED'}
+                onPress={() => setJoinPolicy('APPROVAL_REQUIRED')}
+              />
+            </View>
+          </View>
+        ) : null}
 
         <Button
           label="Create Community"

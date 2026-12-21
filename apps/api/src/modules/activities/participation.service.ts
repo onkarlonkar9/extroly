@@ -19,6 +19,8 @@ interface LockedActivity {
   hostUserId: string;
   title: string;
   joinRule: 'OPEN' | 'APPROVAL_REQUIRED';
+  visibility?: string;
+  communityId?: string | null;
   status: string;
   joinedCount: number;
   maxParticipants: number;
@@ -90,6 +92,9 @@ export class ParticipationService {
           ERROR_CODES.ALREADY_JOINED,
           'You are already hosting this activity.',
         );
+      }
+      if (activity.visibility && activity.visibility !== 'PUBLIC') {
+        await this.assertCanJoinRestrictedActivity(client, viewerId, activity);
       }
 
       const user = await this.lockJoiningUser(client, viewerId);
@@ -792,7 +797,7 @@ export class ParticipationService {
       // The activity row is the first lock in every participation transaction.
       const result = await client.query<LockedActivity>(
         `SELECT id, host_user_id AS "hostUserId", title,
-                join_rule AS "joinRule", status,
+                join_rule AS "joinRule", visibility, community_id AS "communityId", status,
                 joined_count AS "joinedCount", max_participants AS "maxParticipants",
                 start_time AS "startTime", deleted_at AS "deletedAt",
                 moderation_paused AS "moderationPaused"
@@ -863,6 +868,46 @@ export class ParticipationService {
       [viewerId, hostUserId],
     );
     if (result.rows[0]?.blocked) throw unavailableActivity();
+  }
+
+  private async assertCanJoinRestrictedActivity(
+    client: PoolClient,
+    viewerId: string,
+    activity: LockedActivity,
+  ): Promise<void> {
+    if (!activity.visibility || activity.visibility === 'PUBLIC' || activity.visibility === 'UNLISTED') {
+      return;
+    }
+    const accessRes = await client.query<{ allowed: boolean }>(
+      `SELECT (
+         EXISTS (
+           SELECT 1 FROM activity_invitations
+           WHERE activity_id = $1 AND invitee_user_id = $2 AND status IN ('PENDING', 'ACCEPTED')
+         )
+         OR EXISTS (
+           SELECT 1 FROM friend_invite_redemptions fir
+           INNER JOIN friend_invites fi ON fi.id = fir.invite_id
+           WHERE fi.target_activity_id = $1
+             AND fi.revoked_at IS NULL
+             AND fir.redeemed_by_user_id = $2
+         )
+         OR ($3 = 'CONNECTIONS' AND EXISTS (
+           SELECT 1 FROM user_connections
+           WHERE user_a_id = LEAST($2::uuid, $4::uuid) AND user_b_id = GREATEST($2::uuid, $4::uuid)
+         ))
+         OR ($3 = 'COMMUNITY_ONLY' AND $5::uuid IS NOT NULL AND EXISTS (
+           SELECT 1 FROM community_members
+           WHERE community_id = $5::uuid AND user_id = $2::uuid
+         ))
+       ) AS allowed`,
+      [activity.id, viewerId, activity.visibility, activity.hostUserId, activity.communityId ?? null],
+    );
+    if (!accessRes.rows[0]?.allowed) {
+      throw new DomainException(
+        ERROR_CODES.PRIVATE_ACTIVITY_ACCESS_DENIED,
+        'This activity is private. Ask the host for an invitation to join.',
+      );
+    }
   }
 
   private async lockJoiningUser(client: PoolClient, userId: string): Promise<JoiningUser> {

@@ -67,7 +67,7 @@ export function TopAppHeader(props: TopAppHeaderProps): React.JSX.Element {
         />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrimHero }]} />
         <View style={[styles.heroControls, { paddingTop: insets.top + 12 }]}>
-          <View style={styles.slotGroup}>{props.topLeftSlot}</View>
+          <View style={styles.heroLeftSlot}>{props.topLeftSlot}</View>
           <View style={styles.slotGroup}>{props.topRightSlot}</View>
         </View>
         {props.bottomContent ? <View style={styles.heroBottom}>{props.bottomContent}</View> : null}
@@ -236,10 +236,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   heroControls: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  heroLeftSlot: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   heroBottom: {
     paddingHorizontal: 16,

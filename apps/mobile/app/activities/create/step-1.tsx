@@ -16,6 +16,7 @@ import {
   TextInputField,
 } from '../../../src/shared/components';
 import { resolveCategoryCoverIllustration } from '../../../src/shared/assets/illustrations';
+import { resolveCategoryIconName, resolveVibeIconName } from '../../../src/shared/models/categories';
 import { getTextStyle, useTheme } from '../../../src/shared/theme';
 
 const VIBE_TAGS = ACTIVITY_VIBE_TAGS.filter((tag) => tag !== 'women_only');
@@ -27,6 +28,8 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
     query?: string;
     category?: string;
     categorySlug?: string;
+    lat?: string;
+    lng?: string;
   }>();
   const { colors, fontsLoaded, radii } = useTheme();
   const profile = useOwnProfileQuery();
@@ -44,15 +47,21 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
   const categorySlug =
     (Array.isArray(params.category) ? params.category[0] : params.category) ||
     (Array.isArray(params.categorySlug) ? params.categorySlug[0] : params.categorySlug);
+  const rawLat = Array.isArray(params.lat) ? params.lat[0] : params.lat;
+  const rawLng = Array.isArray(params.lng) ? params.lng[0] : params.lng;
+  const parsedLat = rawLat ? Number(rawLat) : NaN;
+  const parsedLng = rawLng ? Number(rawLng) : NaN;
 
   useEffect(() => {
     if (profile.data?.id) {
       ensureDraft(profile.data.id, {
         title: queryTitle || query,
         categorySlug,
+        lat: Number.isFinite(parsedLat) ? parsedLat : undefined,
+        lng: Number.isFinite(parsedLng) ? parsedLng : undefined,
       });
     }
-  }, [profile.data?.id, ensureDraft, queryTitle, query, categorySlug]);
+  }, [profile.data?.id, ensureDraft, queryTitle, query, categorySlug, parsedLat, parsedLng]);
 
   useEffect(() => {
     if (!draft?.categoryId && draft?.categorySlug && home.data?.categories) {
@@ -235,6 +244,7 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
                 <FilterChip
                   key={category.id}
                   label={category.name}
+                  iconName={resolveCategoryIconName(category.slug, category.iconName)}
                   selected={draft.categoryId === category.id}
                   onPress={() => {
                     update('categoryId', category.id);
@@ -341,6 +351,7 @@ export default function CreateActivityStepOneScreen(): React.JSX.Element {
               <FilterChip
                 key={tag}
                 label={tag.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())}
+                iconName={resolveVibeIconName(tag)}
                 selected={draft.vibeTags.includes(tag)}
                 onPress={() => setVibe(tag)}
               />

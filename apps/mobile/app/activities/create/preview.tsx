@@ -281,6 +281,21 @@ export default function CreateActivityPreviewScreen(): React.JSX.Element {
             <View style={styles.badges}>
               <PillBadge label={costLabel} tone="neutral" />
               <PillBadge
+                label={
+                  draft.visibility === 'PRIVATE'
+                    ? 'Private · Invite-only'
+                    : draft.visibility === 'CONNECTIONS'
+                      ? 'Connections only'
+                      : draft.visibility === 'COMMUNITY_ONLY'
+                        ? 'Community only'
+                        : draft.visibility === 'UNLISTED'
+                          ? 'Unlisted link'
+                          : 'Public'
+                }
+                iconName={draft.visibility === 'PRIVATE' ? 'lock' : 'public'}
+                tone={draft.visibility === 'PRIVATE' ? 'neutral' : 'primary'}
+              />
+              <PillBadge
                 label={draft.joinRule === 'OPEN' ? 'Open to all' : 'Approval required'}
                 tone="secondary"
               />

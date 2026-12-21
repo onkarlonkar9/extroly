@@ -1,58 +1,70 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { ActivityVibeTag } from '@extroly/contracts';
+import { CANONICAL_CATEGORIES, VIBE_OPTION_SPECS } from '../models/categories';
 import {
   DEFAULT_EXPLORE_FILTERS,
+  type ExploreCostType,
   type ExploreDateWindow,
   type ExploreFilterValues,
   type ExploreRadiusKm,
 } from '../models/explore';
 import { getTextStyle, useTheme } from '../theme';
+import { AppIcon, type AppIconName } from './AppIcon';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
 import { FilterChip } from './FilterChip';
 import { TextInputField } from './TextInputField';
 
-const CATEGORY_OPTIONS = [
-  { slug: undefined, label: 'All categories' },
-  { slug: 'wellness', label: 'Wellness' },
-  { slug: 'cafes', label: 'Cafes & Food' },
-  { slug: 'sports', label: 'Sports & Turfs' },
-  { slug: 'outdoors', label: 'Outdoors & Treks' },
-  { slug: 'board-games', label: 'Board Games' },
-  { slug: 'creative', label: 'Art & Creative' },
-  { slug: 'books-film', label: 'Books & Cinema' },
-  { slug: 'tech-social', label: 'Tech & Startups' },
-] as const;
-
-const DATE_OPTIONS: readonly { value: ExploreDateWindow; label: string }[] = [
-  { value: 'any', label: 'Anytime' },
-  { value: 'today', label: 'Today' },
-  { value: 'tonight', label: 'Tonight' },
-  { value: 'tomorrow', label: 'Tomorrow' },
-  { value: 'weekend', label: 'This weekend' },
-  { value: 'custom', label: 'Custom dates' },
+const CATEGORY_OPTIONS: readonly {
+  slug: string | undefined;
+  label: string;
+  iconName: AppIconName;
+}[] = [
+  { slug: undefined, label: 'All categories', iconName: 'apps' },
+  ...CANONICAL_CATEGORIES.map((category) => ({
+    slug: category.slug,
+    label: category.label,
+    iconName: category.iconName,
+  })),
 ];
 
-const DISTANCE_GRID_OPTIONS: readonly { value: ExploreRadiusKm; label: string }[] = [
-  { value: '2', label: '2 km' },
-  { value: '5', label: '5 km' },
-  { value: '10', label: '10 km' },
-  { value: 'city', label: 'All Pune' },
+const DATE_OPTIONS: readonly {
+  value: ExploreDateWindow;
+  label: string;
+  iconName: AppIconName;
+}[] = [
+  { value: 'any', label: 'Anytime', iconName: 'schedule' },
+  { value: 'today', label: 'Today', iconName: 'event' },
+  { value: 'tonight', label: 'Tonight', iconName: 'nights_stay' },
+  { value: 'tomorrow', label: 'Tomorrow', iconName: 'event_available' },
+  { value: 'weekend', label: 'This weekend', iconName: 'weekend' },
+  { value: 'custom', label: 'Custom dates', iconName: 'calendar_month' },
 ];
 
-const VIBE_OPTIONS: readonly { value: ActivityVibeTag; label: string }[] = [
-  { value: 'beginner_friendly', label: 'Beginner friendly' },
-  { value: 'alcohol_free', label: 'Alcohol-free' },
-  { value: 'pet_friendly', label: 'Pet friendly' },
-  { value: 'women_only', label: 'Women-only' },
+const DISTANCE_OPTIONS: readonly {
+  value: ExploreRadiusKm;
+  label: string;
+  iconName: AppIconName;
+}[] = [
+  { value: '2', label: '2 km', iconName: 'near_me' },
+  { value: '5', label: '5 km', iconName: 'near_me' },
+  { value: '10', label: '10 km', iconName: 'location_on' },
+  { value: '15', label: '15 km', iconName: 'location_on' },
+  { value: 'city', label: 'All Pune', iconName: 'public' },
 ];
 
-const COST_OPTIONS = [
-  { value: 'all', label: 'All costs' },
-  { value: 'free', label: 'Free' },
-  { value: 'shared', label: 'Shared / venue cost' },
-] as const;
+const VIBE_OPTIONS = VIBE_OPTION_SPECS;
+
+const COST_OPTIONS: readonly {
+  value: ExploreCostType;
+  label: string;
+  iconName: AppIconName;
+}[] = [
+  { value: 'all', label: 'All costs', iconName: 'payments' },
+  { value: 'free', label: 'Free', iconName: 'redeem' },
+  { value: 'shared', label: 'Shared / venue cost', iconName: 'group' },
+];
 
 export interface FilterBottomSheetProps {
   visible: boolean;
@@ -64,6 +76,23 @@ export interface FilterBottomSheetProps {
 
 function copyFilters(filters: ExploreFilterValues): ExploreFilterValues {
   return { ...filters, vibe: [...filters.vibe] };
+}
+
+function filtersMatch(a: ExploreFilterValues, b: ExploreFilterValues): boolean {
+  if (
+    a.categorySlug !== b.categorySlug ||
+    a.dateWindow !== b.dateWindow ||
+    a.fromDate !== b.fromDate ||
+    a.toDate !== b.toDate ||
+    a.radiusKm !== b.radiusKm ||
+    a.costType !== b.costType ||
+    a.matchInterests !== b.matchInterests ||
+    a.vibe.length !== b.vibe.length
+  ) {
+    return false;
+  }
+  const setA = new Set(a.vibe);
+  return b.vibe.every((tag) => setA.has(tag));
 }
 
 function isDateValueValid(value: string | undefined): value is string {
@@ -79,7 +108,8 @@ export function FilterBottomSheet({
   onClose,
   onApply,
 }: FilterBottomSheetProps): React.JSX.Element {
-  const { colors, fontsLoaded, radii } = useTheme();
+  const { colors, fontsLoaded } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
   const [staged, setStaged] = useState(() => copyFilters(filters));
 
   useEffect(() => {
@@ -118,20 +148,23 @@ export function FilterBottomSheet({
   };
 
   const fromDateError =
-    staged.dateWindow === 'custom' && !fromDateValid ? 'Enter a valid date as YYYY-MM-DD.' : null;
+    staged.dateWindow === 'custom' && !fromDateValid ? 'Enter YYYY-MM-DD' : null;
   const toDateError =
     staged.dateWindow === 'custom' && dateOrderInvalid
-      ? 'End date must be on or after the start date.'
+      ? 'Must be on/after start date'
       : staged.dateWindow === 'custom' && !toDateValid
-        ? 'Enter a valid date as YYYY-MM-DD.'
+        ? 'Enter YYYY-MM-DD'
         : null;
 
   const distanceLabel =
     staged.radiusKm === 'city' ? 'All Pune' : `Within ${staged.radiusKm} km`;
+  const stagedMatchesApplied = filtersMatch(staged, filters);
   const ctaLabel =
-    typeof matchingCount === 'number'
+    stagedMatchesApplied && typeof matchingCount === 'number'
       ? `Show ${matchingCount} matching ${matchingCount === 1 ? 'plan' : 'plans'}`
       : 'Apply filters';
+
+  const scrollMaxHeight = Math.max(240, Math.round(windowHeight * 0.56));
 
   return (
     <BottomSheet
@@ -153,35 +186,38 @@ export function FilterBottomSheet({
           testID="explore-filter-reset"
         />
       }
-      maxHeightRatio={0.92}
+      maxHeightRatio={0.9}
       testID="explore-filter-sheet"
     >
       <ScrollView
-        style={styles.optionsScroll}
+        style={[styles.optionsScroll, { maxHeight: scrollMaxHeight }]}
         contentContainerStyle={styles.optionsContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <FilterSection title="Category">
+        <FilterSection title="Category" iconName="category">
           <View style={styles.chips}>
             {CATEGORY_OPTIONS.map((option) => (
               <FilterChip
                 key={option.slug ?? 'all'}
                 label={option.label}
+                iconName={option.iconName}
                 selected={staged.categorySlug === option.slug}
                 tone="secondary"
                 onPress={() => updateStaged('categorySlug', option.slug)}
+                testID={`filter-category-${option.slug ?? 'all'}`}
               />
             ))}
           </View>
         </FilterSection>
 
-        <FilterSection title="Date window">
+        <FilterSection title="Date window" iconName="event">
           <View style={styles.chips}>
             {DATE_OPTIONS.map((option) => (
               <FilterChip
                 key={option.value}
                 label={option.label}
+                iconName={option.iconName}
                 selected={staged.dateWindow === option.value}
                 tone="secondary"
                 onPress={() => {
@@ -194,116 +230,105 @@ export function FilterBottomSheet({
                     }));
                   }
                 }}
+                testID={`filter-date-${option.value}`}
               />
             ))}
           </View>
           {staged.dateWindow === 'custom' ? (
-            <View style={styles.dateFields}>
-              <TextInputField
-                label="From"
-                value={staged.fromDate ?? ''}
-                onChangeText={(value) => updateStaged('fromDate', value)}
-                placeholder="YYYY-MM-DD"
-                maxLength={10}
-                keyboardType="numbers-and-punctuation"
-                autoCapitalize="none"
-                autoCorrect={false}
-                errorMessage={fromDateError}
-                testID="explore-filter-from-date"
-              />
-              <TextInputField
-                label="To"
-                value={staged.toDate ?? ''}
-                onChangeText={(value) => updateStaged('toDate', value)}
-                placeholder="YYYY-MM-DD"
-                maxLength={10}
-                keyboardType="numbers-and-punctuation"
-                autoCapitalize="none"
-                autoCorrect={false}
-                errorMessage={toDateError}
-                testID="explore-filter-to-date"
-              />
+            <View style={styles.dateFieldsRow}>
+              <View style={styles.dateFieldHalf}>
+                <TextInputField
+                  label="From"
+                  value={staged.fromDate ?? ''}
+                  onChangeText={(value) => updateStaged('fromDate', value)}
+                  placeholder="YYYY-MM-DD"
+                  maxLength={10}
+                  keyboardType="numbers-and-punctuation"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  errorMessage={fromDateError}
+                  testID="explore-filter-from-date"
+                />
+              </View>
+              <View style={styles.dateFieldHalf}>
+                <TextInputField
+                  label="To"
+                  value={staged.toDate ?? ''}
+                  onChangeText={(value) => updateStaged('toDate', value)}
+                  placeholder="YYYY-MM-DD"
+                  maxLength={10}
+                  keyboardType="numbers-and-punctuation"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  errorMessage={toDateError}
+                  testID="explore-filter-to-date"
+                />
+              </View>
             </View>
           ) : null}
         </FilterSection>
 
-        <FilterSection title="Distance" rightLabel={distanceLabel}>
-          <View style={styles.distanceGrid}>
-            {DISTANCE_GRID_OPTIONS.map((option) => {
-              const selected = staged.radiusKm === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  accessible
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => updateStaged('radiusKm', option.value)}
-                  hitSlop={{ top: 6, bottom: 6 }}
-                  style={({ pressed }) => [
-                    styles.distanceCell,
-                    {
-                      borderRadius: radii.default,
-                      backgroundColor: selected
-                        ? colors.secondaryContainer
-                        : pressed
-                          ? colors.surfaceVariant
-                          : colors.surfaceContainerLow,
-                      borderColor: selected ? colors.primary : colors.outlineVariant,
-                    },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      getTextStyle('label-sm', fontsLoaded),
-                      { color: selected ? colors.onSecondaryContainer : colors.onSurface },
-                    ]}
-                  >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+        <FilterSection title="Distance" iconName="near_me" rightLabel={distanceLabel}>
+          <View style={styles.chips}>
+            {DISTANCE_OPTIONS.map((option) => (
+              <FilterChip
+                key={option.value}
+                label={option.label}
+                iconName={option.iconName}
+                selected={staged.radiusKm === option.value}
+                tone="secondary"
+                onPress={() => updateStaged('radiusKm', option.value)}
+                testID={`filter-distance-${option.value}`}
+              />
+            ))}
           </View>
         </FilterSection>
 
-        <FilterSection title="My interests">
-          <FilterChip
-            label="Match my interests"
-            selected={staged.matchInterests}
-            tone="secondary"
-            iconName="check"
-            onPress={() => updateStaged('matchInterests', !staged.matchInterests)}
-          />
+        <FilterSection title="My interests" iconName="interests">
+          <View style={styles.chips}>
+            <FilterChip
+              label="Match my interests"
+              iconName="interests"
+              selected={staged.matchInterests}
+              tone="secondary"
+              onPress={() => updateStaged('matchInterests', !staged.matchInterests)}
+              testID="filter-match-interests"
+            />
+          </View>
         </FilterSection>
 
-        <FilterSection title="Cost type">
+        <FilterSection title="Cost type" iconName="payments">
           <View style={styles.chips}>
             {COST_OPTIONS.map((option) => (
               <FilterChip
                 key={option.value}
                 label={option.label}
+                iconName={option.iconName}
                 selected={staged.costType === option.value}
                 tone="secondary"
                 onPress={() => updateStaged('costType', option.value)}
+                testID={`filter-cost-${option.value}`}
               />
             ))}
           </View>
         </FilterSection>
 
-        <FilterSection title="Vibe">
+        <FilterSection title="Vibe" iconName="auto_awesome">
           <View style={styles.chips}>
             {VIBE_OPTIONS.map((option) => (
               <FilterChip
                 key={option.value}
                 label={option.label}
+                iconName={option.iconName}
                 selected={staged.vibe.includes(option.value)}
                 tone="secondary"
                 onPress={() => toggleVibe(option.value)}
+                testID={`filter-vibe-${option.value}`}
               />
             ))}
           </View>
         </FilterSection>
+
         {customDateInvalid ? (
           <Text
             accessibilityRole="alert"
@@ -313,8 +338,10 @@ export function FilterBottomSheet({
           </Text>
         ) : null}
       </ScrollView>
+
       <Button
         label={ctaLabel}
+        iconName="check"
         fullWidth
         disabled={customDateInvalid}
         onPress={() => {
@@ -329,10 +356,12 @@ export function FilterBottomSheet({
 
 function FilterSection({
   title,
+  iconName,
   rightLabel,
   children,
 }: {
   title: string;
+  iconName: AppIconName;
   rightLabel?: string;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -340,9 +369,12 @@ function FilterSection({
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
-          {title}
-        </Text>
+        <View style={styles.sectionTitleGroup}>
+          <AppIcon name={iconName} size={17} color={colors.primary} />
+          <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
+            {title}
+          </Text>
+        </View>
         {rightLabel ? (
           <Text style={[getTextStyle('mono-sm', fontsLoaded), { color: colors.primary }]}>
             {rightLabel}
@@ -356,11 +388,12 @@ function FilterSection({
 
 const styles = StyleSheet.create({
   optionsScroll: {
-    maxHeight: 470,
+    flexShrink: 1,
   },
   optionsContent: {
-    gap: 20,
+    gap: 18,
     paddingVertical: 4,
+    paddingBottom: 8,
   },
   section: {
     gap: 10,
@@ -369,25 +402,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  sectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  distanceGrid: {
+  dateFieldsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
   },
-  distanceCell: {
+  dateFieldHalf: {
     flex: 1,
-    minHeight: 40,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  dateFields: {
-    gap: 12,
+    minWidth: 0,
   },
 });

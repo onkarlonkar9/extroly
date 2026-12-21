@@ -29,6 +29,7 @@ import {
   TopAppHeader,
 } from '../../src/shared/components';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
+import { CANONICAL_CATEGORIES } from '../../src/shared/models/categories';
 import type {
   ExploreDateWindow,
   ExploreFilterValues,
@@ -48,13 +49,6 @@ import { selectIsOffline, useNetworkStore } from '../../src/shared/store/network
 
 // Lazy-load map view - Metro will auto-select .native or .web based on platform
 const ExploreMapView = lazy(() => import('../../src/features/map/components/ExploreMapView'));
-
-const CATEGORY_QUICK_FILTERS = [
-  { slug: 'wellness', label: 'Wellness' },
-  { slug: 'cafes', label: 'Cafes' },
-  { slug: 'sports', label: 'Sports' },
-  { slug: 'outdoors', label: 'Outdoors' },
-] as const;
 
 const VIEW_ITEMS = [
   { key: 'list', label: 'List', iconName: 'list' },
@@ -209,7 +203,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
   }, [filterSignature]);
 
   const categoryName =
-    CATEGORY_QUICK_FILTERS.find((category) => category.slug === filters.categorySlug)?.label ??
+    CANONICAL_CATEGORIES.find((category) => category.slug === filters.categorySlug)?.label ??
     filters.categorySlug;
 
   const activeChips = [
@@ -505,6 +499,9 @@ export default function ExploreTabScreen(): React.JSX.Element {
             <View style={styles.titleRow}>
               <Text
                 accessibilityRole="header"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
                 style={[
                   getTextStyle('headline-sm', fontsLoaded),
                   styles.title,
@@ -524,39 +521,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
             </View>
           }
         />
-      ) : (
-        <View
-          style={[
-            styles.stickyHeader,
-            {
-              paddingTop: insets.top + 8,
-              backgroundColor: colors.surfaceContainerLowest,
-              borderBottomColor: colors.outlineVariant,
-            },
-          ]}
-        >
-          <View style={styles.titleRow}>
-            <Text
-              accessibilityRole="header"
-              style={[
-                getTextStyle('headline-sm', fontsLoaded),
-                styles.title,
-                { color: colors.onSurface },
-              ]}
-            >
-              Explore Pune
-            </Text>
-            <SegmentedTabPills
-              items={VIEW_ITEMS}
-              selectedKey={filterState.viewMode}
-              onSelect={selectViewMode}
-              fullWidth={false}
-              style={styles.viewToggle}
-              testID="explore-view-toggle"
-            />
-          </View>
-        </View>
-      )}
+      ) : null}
 
       {filterState.viewMode === 'list' && (
         <>
@@ -621,20 +586,32 @@ export default function ExploreTabScreen(): React.JSX.Element {
           onPress={() => setSortSheetVisible(true)}
           testID="explore-open-sort"
         />
-        <FilterChip label="Today" selected={filters.dateWindow === 'today'} onPress={toggleToday} />
+        <FilterChip
+          label="Today"
+          iconName="event"
+          selected={filters.dateWindow === 'today'}
+          onPress={toggleToday}
+        />
         <FilterChip
           label="Tonight"
+          iconName="nights_stay"
           selected={filters.dateWindow === 'tonight'}
           onPress={toggleTonight}
           testID="explore-filter-tonight"
         />
         <FilterChip
           label="Weekend"
+          iconName="weekend"
           selected={filters.dateWindow === 'weekend'}
           onPress={toggleWeekend}
           testID="explore-filter-weekend"
         />
-        <FilterChip label="Free" selected={filters.costType === 'free'} onPress={toggleFree} />
+        <FilterChip
+          label="Free"
+          iconName="redeem"
+          selected={filters.costType === 'free'}
+          onPress={toggleFree}
+        />
         <FilterChip
           label="Browse categories"
           iconName="category"
@@ -642,16 +619,28 @@ export default function ExploreTabScreen(): React.JSX.Element {
           onPress={() => router.push('/explore/categories' as Href)}
           testID="explore-browse-categories"
         />
+      </ScrollView>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.categoryFilterBar, { borderBottomColor: colors.outlineVariant }]}
+        contentContainerStyle={styles.categoryFilterContent}
+        testID="explore-category-filters"
+      >
         <FilterChip
           label="All"
+          iconName="apps"
+          compact
           selected={!filters.categorySlug}
           onPress={() => toggleCategory(undefined)}
           testID="explore-category-all"
         />
-        {CATEGORY_QUICK_FILTERS.map((category) => (
+        {CANONICAL_CATEGORIES.map((category) => (
           <FilterChip
             key={category.slug}
-            label={category.label}
+            label={category.shortLabel}
+            iconName={category.iconName}
+            compact
             selected={filters.categorySlug === category.slug}
             onPress={() => toggleCategory(category.slug)}
             testID={`explore-category-${category.slug}`}
@@ -775,52 +764,62 @@ export default function ExploreTabScreen(): React.JSX.Element {
           style={[styles.mapViewport, filterState.viewMode !== 'map' && { display: 'none' }]}
           pointerEvents={filterState.viewMode === 'map' ? 'auto' : 'none'}
         >
-          {/* Map Header - Above map */}
-          <View
-            style={[
-              styles.mapHeader,
-              {
-                paddingTop: insets.top + 8,
-                backgroundColor: colors.surfaceContainerLowest,
-                borderBottomColor: colors.outlineVariant,
-              },
-            ]}
-          >
-            <View style={styles.titleRow}>
-              <Text
-                accessibilityRole="header"
-                style={[
-                  getTextStyle('headline-sm', fontsLoaded),
-                  styles.title,
-                  { color: colors.onSurface },
-                ]}
-              >
-                Explore Pune
-              </Text>
-              <SegmentedTabPills
-                items={VIEW_ITEMS}
-                selectedKey={filterState.viewMode}
-                onSelect={selectViewMode}
-                fullWidth={false}
-                style={styles.viewToggle}
-                testID="explore-view-toggle"
-              />
-            </View>
-          </View>
-
-          <Suspense
-            fallback={
-              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                <ActivityIndicator size="large" color={colors.primary} />
+          {filterState.viewMode === 'map' ? (
+            <View
+              style={[
+                styles.mapHeader,
+                {
+                  paddingTop: insets.top + 8,
+                  backgroundColor: colors.surfaceContainerLowest,
+                  borderBottomColor: colors.outlineVariant,
+                },
+              ]}
+            >
+              <View style={styles.titleRow}>
+                <Text
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                  style={[
+                    getTextStyle('headline-sm', fontsLoaded),
+                    styles.title,
+                    { color: colors.onSurface },
+                  ]}
+                >
+                  Explore Pune
+                </Text>
+                <SegmentedTabPills
+                  items={VIEW_ITEMS}
+                  selectedKey={filterState.viewMode}
+                  onSelect={selectViewMode}
+                  fullWidth={false}
+                  style={styles.viewToggle}
+                  testID="explore-view-toggle"
+                />
               </View>
-            }
-          >
-            <ExploreMapView
-              filters={filters}
-              isActive={filterState.viewMode === 'map'}
-              onSwitchToList={() => filterState.setViewMode('list')}
-            />
-          </Suspense>
+            </View>
+          ) : null}
+
+          <View style={styles.mapCanvasContainer}>
+            <Suspense
+              fallback={
+                <View style={styles.mapLoading}>
+                  <ActivityIndicator size="large" color={colors.primary} />
+                </View>
+              }
+            >
+              <ExploreMapView
+                filters={filters}
+                isActive={filterState.viewMode === 'map'}
+                onSwitchToList={() => filterState.setViewMode('list')}
+                onOpenSearch={() => setSuggestionsVisible(true)}
+                hasSearchQuery={Boolean(filters.q)}
+                onOpenFilters={() => setFilterSheetVisible(true)}
+                activeFilterCount={activeFilterCount}
+              />
+            </Suspense>
+          </View>
         </View>
       )}
 
@@ -868,21 +867,26 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   heroLeftPills: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  brandPill: {
-    height: 36,
-    paddingHorizontal: 10,
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
+  brandPill: {
+    height: 36,
+    paddingHorizontal: 9,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
   compactLocationPill: {
     height: 36,
-    maxWidth: 150,
-    paddingHorizontal: 10,
+    maxWidth: 144,
+    flexShrink: 1,
+    minWidth: 0,
+    paddingHorizontal: 9,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -890,7 +894,8 @@ const styles = StyleSheet.create({
   heroRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    flexShrink: 0,
   },
   stickyHeader: {
     paddingHorizontal: 16,
@@ -923,10 +928,11 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
+    minWidth: 0,
     flexShrink: 1,
   },
   viewToggle: {
-    minWidth: 145,
+    minWidth: 132,
   },
   quickFilterBar: {
     flexGrow: 0,
@@ -936,6 +942,15 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 10,
+  },
+  categoryFilterBar: {
+    flexGrow: 0,
+    borderBottomWidth: 1,
+  },
+  categoryFilterContent: {
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   activeChipBar: {
     flexGrow: 0,
@@ -1034,16 +1049,21 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    flexDirection: 'column',
   },
   mapHeader: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 100,
     paddingHorizontal: 16,
-    paddingBottom: 12,
+    paddingBottom: 10,
     borderBottomWidth: 1,
+    zIndex: 20,
+  },
+  mapCanvasContainer: {
+    flex: 1,
+  },
+  mapLoading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pressed: {
     opacity: 0.82,

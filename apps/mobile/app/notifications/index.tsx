@@ -11,6 +11,7 @@ import {
 } from '../../src/features/notifications/hooks/useNotifications';
 import type { NotificationFilter } from '../../src/features/notifications/api/notificationsApi';
 import { sanitizeDeepLinkPath } from '../../src/features/auth/routing';
+import { AppIcon, type AppIconName } from '../../src/shared/components/AppIcon';
 import { Button } from '../../src/shared/components/Button';
 import { EmptyState } from '../../src/shared/components/EmptyState';
 import { IconButton } from '../../src/shared/components/IconButton';
@@ -18,11 +19,11 @@ import { SkeletonLoader } from '../../src/shared/components/SkeletonLoader';
 import { useToastStore } from '../../src/shared/store/toastStore';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 
-const FILTERS: Array<{ key: NotificationFilter; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'activities', label: 'Activities' },
-  { key: 'requests', label: 'Requests' },
-  { key: 'communities', label: 'Communities' },
+const FILTERS: Array<{ key: NotificationFilter; label: string; iconName: AppIconName }> = [
+  { key: 'all', label: 'All', iconName: 'apps' },
+  { key: 'activities', label: 'Activities', iconName: 'event' },
+  { key: 'requests', label: 'Requests', iconName: 'person_add' },
+  { key: 'communities', label: 'Communities', iconName: 'groups' },
 ];
 
 function istDateKey(value: string): string {
@@ -135,6 +136,11 @@ export default function NotificationsScreen(): React.JSX.Element {
                 },
               ]}
             >
+              <AppIcon
+                name={filter.iconName}
+                size={15}
+                color={selected ? colors.onPrimaryContainer : colors.onSurfaceVariant}
+              />
               <Text
                 style={[
                   getTextStyle('label-md', fontsLoaded),
@@ -265,12 +271,14 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1 },
   filters: { paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
   filter: {
-    height: 40,
-    paddingHorizontal: 20,
+    height: 38,
+    paddingHorizontal: 14,
     borderRadius: 999,
     borderWidth: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   utilityRow: {
     minHeight: 42,

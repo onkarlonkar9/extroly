@@ -75,7 +75,7 @@ function previewText(value: string): string {
 interface MessageDbRow {
   [key: string]: unknown;
   id: string;
-  kind: 'TEXT' | 'SYSTEM';
+  kind: 'TEXT' | 'SYSTEM' | 'ANNOUNCEMENT';
   systemEventType: string | null;
   body: string | null;
   attachmentAssetId: string | null;
@@ -247,7 +247,7 @@ export class MessagingService {
       unreadCount: number;
       mutedUntil: Date | string | null;
       lastMessageId: string | null;
-      lastMessageKind: 'TEXT' | 'SYSTEM' | null;
+      lastMessageKind: 'TEXT' | 'SYSTEM' | 'ANNOUNCEMENT' | null;
       lastMessageSystemEventType: string | null;
       lastMessageBody: string | null;
       lastMessageCreatedAt: Date | string | null;
@@ -257,12 +257,22 @@ export class MessagingService {
       lastMessageHidden: boolean;
       activityId: string | null;
       activityTitle: string | null;
+      activityDescription: string | null;
+      activityVisibility: string | null;
+      activityHostUserId: string | null;
+      activityJoinedCount: number | null;
+      activityMaxParticipants: number | null;
       activityStartTime: Date | string | null;
       activityVenueName: string | null;
       activityStatus: string | null;
       communityId: string | null;
       communitySlug: string | null;
       communityName: string | null;
+      communityDescription: string | null;
+      communityVisibility: string | null;
+      communityMemberCount: number | null;
+      communityMaxMembers: number | null;
+      communityIsOpenForJoining: boolean | null;
       communityCoverUrl: string | null;
       peerUserId: string | null;
       peerDisplayName: string | null;
@@ -332,12 +342,22 @@ export class MessagingService {
         ) THEN TRUE ELSE FALSE END AS "lastMessageHidden",
         activity.id AS "activityId",
         activity.title AS "activityTitle",
+        activity.description AS "activityDescription",
+        activity.visibility AS "activityVisibility",
+        activity.host_user_id AS "activityHostUserId",
+        activity.joined_count AS "activityJoinedCount",
+        activity.max_participants AS "activityMaxParticipants",
         activity.start_time AS "activityStartTime",
         activity.venue_name AS "activityVenueName",
         activity.status AS "activityStatus",
         community.id AS "communityId",
         community.slug AS "communitySlug",
         community.name AS "communityName",
+        community.description AS "communityDescription",
+        community.visibility AS "communityVisibility",
+        community.member_count AS "communityMemberCount",
+        community.max_members AS "communityMaxMembers",
+        community.is_open_for_joining AS "communityIsOpenForJoining",
         community_cover.public_url AS "communityCoverUrl",
         peer_member.user_id AS "peerUserId",
         peer_profile.display_name AS "peerDisplayName",
@@ -417,6 +437,12 @@ export class MessagingService {
           ? {
               activityId: row.activityId,
               title: row.activityTitle,
+              description: row.activityDescription,
+              visibility: row.activityVisibility ?? 'PUBLIC',
+              hostUserId: row.activityHostUserId,
+              joinedCount: row.activityJoinedCount !== null ? Number(row.activityJoinedCount) : 0,
+              maxParticipants:
+                row.activityMaxParticipants !== null ? Number(row.activityMaxParticipants) : 0,
               startTime: row.activityStartTime ? iso(row.activityStartTime) : null,
               venueName: row.activityVenueName,
               status: row.activityStatus,
@@ -428,6 +454,12 @@ export class MessagingService {
               communityId: row.communityId,
               slug: row.communitySlug,
               name: row.communityName,
+              description: row.communityDescription,
+              visibility: row.communityVisibility ?? 'PUBLIC',
+              memberCount:
+                row.communityMemberCount !== null ? Number(row.communityMemberCount) : 0,
+              maxMembers: row.communityMaxMembers !== null ? Number(row.communityMaxMembers) : null,
+              isOpenForJoining: row.communityIsOpenForJoining ?? true,
               coverUrl: row.communityCoverUrl,
             }
           : null,
@@ -603,6 +635,110 @@ export class MessagingService {
           })
         : null;
     return apiPage(items, nextCursor, hasMore);
+  }
+
+  async persistAnnouncement(conversationId: string, senderId: string, rawBody: string) {
+    const body = plainText(rawBody);
+    if (body.length < 2 || [...body].length > 600) {
+      throw new DomainException(
+        ERROR_CODES.VALIDATION_ERROR,
+        'Announcement must contain 2–600 characters.',
+      );
+    }
+
+    const persisted = await this.database.db.transaction(async (tx) => {
+      const convRes = await tx.execute<{
+        id: string;
+        type: 'ACTIVITY_GROUP' | 'DIRECT' | 'COMMUNITY';
+        status: string;
+        activityHostUserId: string | null;
+        communityRole: string | null;
+        convRole: string | null;
+        membershipStatus: string | null;
+      }>(sql`
+        SELECT c.id,
+               c.type,
+               c.status,
+               a.host_user_id AS "activityHostUserId",
+               cm_comm.role AS "communityRole",
+               cm.role AS "convRole",
+               cm.membership_status AS "membershipStatus"
+        FROM conversations c
+        INNER JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = ${senderId}::uuid
+        LEFT JOIN activities a ON a.id = c.activity_id
+        LEFT JOIN community_members cm_comm ON cm_comm.community_id = c.community_id AND cm_comm.user_id = ${senderId}::uuid
+        WHERE c.id = ${conversationId}::uuid
+        FOR UPDATE OF c
+      `);
+      const conv = convRes.rows[0];
+      if (!conv) throw notFound();
+      if (conv.membershipStatus !== 'ACTIVE') throw notMember();
+      if (conv.status !== 'ACTIVE') throw chatArchived();
+
+      const isAdmin =
+        conv.type === 'ACTIVITY_GROUP'
+          ? conv.convRole === 'HOST' || conv.activityHostUserId === senderId
+          : conv.type === 'COMMUNITY'
+            ? conv.convRole === 'HOST' ||
+              conv.communityRole === 'ADMIN' ||
+              conv.communityRole === 'MODERATOR'
+            : false;
+      if (!isAdmin) {
+        throw new DomainException(
+          ERROR_CODES.FORBIDDEN,
+          'Only group admins can post announcements.',
+        );
+      }
+
+      const [inserted] = await tx
+        .insert(messages)
+        .values({
+          conversationId,
+          senderId,
+          body,
+          kind: 'ANNOUNCEMENT',
+        })
+        .returning({ id: messages.id, createdAt: messages.createdAt });
+      if (!inserted) {
+        throw new DomainException(ERROR_CODES.INTERNAL_ERROR, 'Could not post announcement.');
+      }
+      const preview = previewText(`Announcement: ${body}`);
+      await tx
+        .update(conversations)
+        .set({
+          lastMessageId: inserted.id,
+          lastMessageAt: inserted.createdAt,
+          lastMessagePreview: preview,
+          updatedAt: new Date(),
+        })
+        .where(eq(conversations.id, conversationId));
+      await tx.execute(sql`
+        UPDATE conversation_members
+        SET unread_count = unread_count + 1
+        WHERE conversation_id = ${conversationId}::uuid
+          AND user_id <> ${senderId}::uuid
+          AND membership_status = 'ACTIVE'
+      `);
+      await tx
+        .update(conversationMembers)
+        .set({ unreadCount: 0, lastReadMessageId: inserted.id, lastReadAt: inserted.createdAt })
+        .where(
+          and(
+            eq(conversationMembers.conversationId, conversationId),
+            eq(conversationMembers.userId, senderId),
+          ),
+        );
+      return { messageId: inserted.id };
+    });
+
+    const message = await this.getMessageById(senderId, conversationId, persisted.messageId);
+    try {
+      const event: MessagePersistedEvent = { conversationId, clientMessageId: message.id, message };
+      this.events.emit('message.persisted', event);
+    } catch (error) {
+      this.logger.warn({ err: error, conversationId }, 'Announcement event emit failed');
+    }
+    return message;
   }
 
   async persistTextMessage(

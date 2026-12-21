@@ -8,6 +8,7 @@ import type {
   CommunityJoinPolicy,
   CommunityMemberRole,
   CommunityStatus,
+  CommunityVisibility,
   CostType,
   FeedbackDidHappen,
   FeedbackGroupWelcoming,
@@ -59,6 +60,12 @@ export const communities = pgTable('communities', {
     .$type<CommunityJoinPolicy>()
     .notNull()
     .default('OPEN'),
+  visibility: varchar('visibility', { length: 20 })
+    .$type<CommunityVisibility>()
+    .notNull()
+    .default('PUBLIC'),
+  maxMembers: integer('max_members'),
+  isOpenForJoining: boolean('is_open_for_joining').notNull().default(true),
   isSeedCurated: boolean('is_seed_curated').notNull().default(true),
   memberCount: integer('member_count').notNull().default(1),
   status: varchar('status', { length: 16 }).$type<CommunityStatus>().notNull().default('ACTIVE'),

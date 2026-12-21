@@ -20,12 +20,15 @@ interface MapPinRow extends Record<string, unknown> {
   venueLat: number | string;
   venueLng: number | string;
   startTime: Date | string;
+  joinRule: 'OPEN' | 'APPROVAL_REQUIRED' | string;
+  isPaidExperience: boolean;
   costType: string;
   costAmountInr: number | null;
   joinedCount: number;
   maxParticipants: number;
   spotsLeft: number;
   status: string;
+  viewerStatus: 'HOST' | 'JOINED' | 'PENDING' | 'NONE';
 }
 
 interface CountRow extends Record<string, unknown> {
@@ -41,6 +44,7 @@ interface ClusterRow extends Record<string, unknown> {
   south: number | string;
   east: number | string;
   north: number | string;
+  categoryMix: string[] | null;
 }
 
 interface MapPreviewRow extends Record<string, unknown> {
@@ -52,11 +56,14 @@ interface MapPreviewRow extends Record<string, unknown> {
   venueName: string;
   neighborhoodName: string;
   startTime: Date | string;
+  joinRule: 'OPEN' | 'APPROVAL_REQUIRED' | string;
+  isPaidExperience: boolean;
   costType: string;
   costAmountInr: number | null;
   costNote: string | null;
   joinedCount: number;
   maxParticipants: number;
+  spotsLeft: number;
   hostFirstName: string;
   roundedDistanceKm: number | string | null;
   coverUrl: string;
@@ -124,12 +131,15 @@ export class MapDiscoveryService {
           scored."venueLat" AS "venueLat",
           scored."venueLng" AS "venueLng",
           scored."startTime" AS "startTime",
+          scored."joinRule" AS "joinRule",
+          scored."isPaidExperience" AS "isPaidExperience",
           scored."costType" AS "costType",
           scored."costAmountInr" AS "costAmountInr",
           scored."joinedCount" AS "joinedCount",
           scored."maxParticipants" AS "maxParticipants",
           scored."spotsLeft" AS "spotsLeft",
-          scored.status AS "status"
+          scored.status AS "status",
+          scored."viewerStatus" AS "viewerStatus"
         FROM scored
         WHERE ${where}
         ORDER BY scored."startTime" ASC, scored.id ASC
@@ -157,11 +167,16 @@ export class MapDiscoveryService {
             venueLat: Number(row.venueLat),
             venueLng: Number(row.venueLng),
             startTime: iso(row.startTime),
+            joinRule: row.joinRule,
+            isPaidExperience: Boolean(row.isPaidExperience),
+            costType: row.costType,
+            costAmountInr: row.costAmountInr === null ? null : Number(row.costAmountInr),
             costLabel: label,
             joinedCount: Number(row.joinedCount),
             maxParticipants: Number(row.maxParticipants),
             spotsLeft: Number(row.spotsLeft),
             status: row.status,
+            viewerStatus: row.viewerStatus,
             pinBadge: `${badgeCost} · ${neighborhoodShortName(row.neighborhoodName)}`,
             isUrgent: Number(row.spotsLeft) <= 2 || today,
           };
@@ -172,25 +187,55 @@ export class MapDiscoveryService {
     const gridSize = Math.min(0.2, 0.0025 * 2 ** (12 - query.zoom));
     const clusterResult = await this.database.db.execute<ClusterRow>(sql`${ctes},
       filtered AS (
-        SELECT scored."venueGeometry" AS geometry
+        SELECT scored."venueGeometry" AS geometry, scored."categorySlug" AS "categorySlug"
         FROM scored
         WHERE ${where}
       ), snapped AS (
-        SELECT ST_SnapToGrid(filtered.geometry, ${gridSize}) AS cell, filtered.geometry
+        SELECT ST_SnapToGrid(filtered.geometry, ${gridSize}) AS cell, filtered.geometry, filtered."categorySlug"
         FROM filtered
+      ), cluster_categories AS (
+        SELECT
+          MD5(ST_AsText(cell)) AS "clusterId",
+          "categorySlug",
+          COUNT(*)::integer AS cat_count
+        FROM snapped
+        GROUP BY cell, "categorySlug"
+      ), cluster_agg AS (
+        SELECT
+          MD5(ST_AsText(cell)) AS "clusterId",
+          ST_Y(cell)::double precision AS "centerLat",
+          ST_X(cell)::double precision AS "centerLng",
+          COUNT(*)::integer AS count,
+          MIN(ST_X(geometry))::double precision AS west,
+          MIN(ST_Y(geometry))::double precision AS south,
+          MAX(ST_X(geometry))::double precision AS east,
+          MAX(ST_Y(geometry))::double precision AS north
+        FROM snapped
+        GROUP BY cell
       )
       SELECT
-        MD5(ST_AsText(cell)) AS "clusterId",
-        ST_Y(cell)::double precision AS "centerLat",
-        ST_X(cell)::double precision AS "centerLng",
-        COUNT(*)::integer AS count,
-        MIN(ST_X(geometry))::double precision AS west,
-        MIN(ST_Y(geometry))::double precision AS south,
-        MAX(ST_X(geometry))::double precision AS east,
-        MAX(ST_Y(geometry))::double precision AS north
-      FROM snapped
-      GROUP BY cell
-      ORDER BY count DESC, "clusterId" ASC
+        ca."clusterId",
+        ca."centerLat",
+        ca."centerLng",
+        ca.count,
+        ca.west,
+        ca.south,
+        ca.east,
+        ca.north,
+        COALESCE(
+          (
+            SELECT ARRAY(
+              SELECT cc."categorySlug"
+              FROM cluster_categories cc
+              WHERE cc."clusterId" = ca."clusterId"
+              ORDER BY cc.cat_count DESC, cc."categorySlug" ASC
+              LIMIT 3
+            )
+          ),
+          ARRAY[]::text[]
+        ) AS "categoryMix"
+      FROM cluster_agg ca
+      ORDER BY ca.count DESC, ca."clusterId" ASC
       LIMIT ${MAX_MAP_ITEMS}`);
 
     return {
@@ -201,6 +246,7 @@ export class MapDiscoveryService {
         centerLat: Number(cluster.centerLat),
         centerLng: Number(cluster.centerLng),
         count: Number(cluster.count),
+        categoryMix: Array.isArray(cluster.categoryMix) ? cluster.categoryMix : [],
         expansionBounds: {
           west: Number(cluster.west),
           south: Number(cluster.south),
@@ -298,11 +344,14 @@ export class MapDiscoveryService {
         scored."venueName" AS "venueName",
         scored."neighborhoodName" AS "neighborhoodName",
         scored."startTime" AS "startTime",
+        scored."joinRule" AS "joinRule",
+        scored."isPaidExperience" AS "isPaidExperience",
         scored."costType" AS "costType",
         scored."costAmountInr" AS "costAmountInr",
         scored."costNote" AS "costNote",
         scored."joinedCount" AS "joinedCount",
         scored."maxParticipants" AS "maxParticipants",
+        scored."spotsLeft" AS "spotsLeft",
         scored."hostFirstName" AS "hostFirstName",
         scored."roundedDistanceKm" AS "roundedDistanceKm",
         scored."coverUrl" AS "coverUrl",
@@ -316,6 +365,38 @@ export class MapDiscoveryService {
       throw new DomainException(ERROR_CODES.ACTIVITY_UNAVAILABLE, 'This activity is unavailable.');
     }
 
+    const canAccessChat = row.viewerStatus === 'HOST' || row.viewerStatus === 'JOINED';
+    const [participantsResult, conversationResult] = await Promise.all([
+      this.database.pool.query<{
+        userId: string;
+        displayName: string;
+        photoUrl: string | null;
+      }>(
+        `SELECT
+          ap.user_id AS "userId",
+          SPLIT_PART(up.display_name, ' ', 1) AS "displayName",
+          ma.public_url AS "photoUrl"
+        FROM activity_participants ap
+        INNER JOIN users u ON u.id = ap.user_id AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+        INNER JOIN user_profiles up ON up.user_id = ap.user_id
+        LEFT JOIN media_assets ma ON ma.id = up.avatar_asset_id AND ma.status = 'ACTIVE'
+        WHERE ap.activity_id = $1
+          AND ap.status = 'CONFIRMED'
+        ORDER BY CASE WHEN ap.role = 'HOST' THEN 0 ELSE 1 END, ap.joined_at ASC
+        LIMIT 4`,
+        [activityId],
+      ),
+      canAccessChat
+        ? this.database.pool.query<{ id: string }>(
+            `SELECT id
+             FROM conversations
+             WHERE activity_id = $1 AND type = 'ACTIVITY_GROUP' AND status = 'ACTIVE'
+             LIMIT 1`,
+            [activityId],
+          )
+        : Promise.resolve({ rows: [] as Array<{ id: string }> }),
+    ]);
+
     return {
       id: row.id,
       title: row.title,
@@ -323,14 +404,20 @@ export class MapDiscoveryService {
       venueName: row.venueName,
       neighborhoodName: row.neighborhoodName,
       startTime: iso(row.startTime),
+      joinRule: row.joinRule,
+      isPaidExperience: Boolean(row.isPaidExperience),
+      costAmountInr: row.costAmountInr === null ? null : Number(row.costAmountInr),
       costLabel: costLabel(row.costType, row.costAmountInr),
       joinedCount: Number(row.joinedCount),
       maxParticipants: Number(row.maxParticipants),
+      spotsLeft: Number(row.spotsLeft),
       hostFirstName: row.hostFirstName,
       roundedDistanceKm: row.roundedDistanceKm === null ? null : Number(row.roundedDistanceKm),
       coverUrl: row.coverUrl,
       viewerStatus: row.viewerStatus,
       isSaved: row.isSaved,
+      conversationId: conversationResult.rows[0]?.id ?? null,
+      participantPreviews: participantsResult.rows,
     };
   }
 }

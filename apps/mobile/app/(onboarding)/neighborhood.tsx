@@ -11,11 +11,11 @@ import { useOnboardingDraftHydration } from '../../src/features/profile/hooks/us
 import { useUpdateOwnProfileMutation } from '../../src/features/profile/hooks/useProfileQueries';
 import { useOnboardingStore } from '../../src/features/profile/store/onboardingStore';
 import {
-  AppIcon,
-  EditorialIllustration,
   FilterChip,
   SearchBar,
 } from '../../src/shared/components';
+import { VenueLocationMap } from '../../src/features/map/components/VenueLocationMap';
+import { PUNE_MAP_CENTER } from '../../src/features/map/mapboxStyle';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 
 export default function OnboardingNeighborhoodScreen(): React.JSX.Element {
@@ -125,30 +125,17 @@ export default function OnboardingNeighborhoodScreen(): React.JSX.Element {
         </Text>
       ) : null}
 
-      <View
-        style={[
-          styles.mapPreviewCard,
-          { borderColor: colors.outlineVariant, borderRadius: radii.xl },
-        ]}
-        testID="onboarding-pune-map-preview"
-      >
-        <EditorialIllustration
-          name="pune_map_canvas"
-          height={128}
-          borderRadius={radii.xl}
-          style={StyleSheet.absoluteFill}
+      <View style={styles.mapPreviewCard} testID="onboarding-pune-map-preview">
+        <VenueLocationMap
+          latitude={selectedNeighborhood?.centroidLat ?? PUNE_MAP_CENTER[1]}
+          longitude={selectedNeighborhood?.centroidLng ?? PUNE_MAP_CENTER[0]}
+          label={
+            selectedNeighborhood ? `${selectedNeighborhood.name} · ${radius} km` : `Pune · ${radius} km`
+          }
+          zoomLevel={selectedNeighborhood ? 13.2 : 11.6}
+          height={140}
+          interactive={false}
         />
-        <View
-          style={[
-            styles.mapPreviewBadge,
-            { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
-          ]}
-        >
-          <AppIcon name="location_on" size={16} color={colors.primary} />
-          <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
-            {selectedNeighborhood ? `${selectedNeighborhood.name} · ${radius} km` : `Pune · ${radius} km`}
-          </Text>
-        </View>
       </View>
 
       <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
@@ -278,18 +265,7 @@ const styles = StyleSheet.create({
   locationIntro: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   locationCopy: { flex: 1, gap: 4 },
   mapPreviewCard: {
-    height: 128,
-    borderWidth: 1,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mapPreviewBadge: {
-    minHeight: 36,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    width: '100%',
   },
   neighborhoodList: { maxHeight: 260, borderWidth: 1, overflow: 'hidden' },
   neighborhoodRow: {

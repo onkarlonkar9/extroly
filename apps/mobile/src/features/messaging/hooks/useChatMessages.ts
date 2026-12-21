@@ -283,3 +283,21 @@ export function asChatMessage(
     deliveryState: 'sent',
   };
 }
+
+export function useSendAnnouncementMutation(conversationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: string): Promise<ChatMessage> => {
+      const response = await messagingApi.sendAnnouncement(conversationId, body.trim());
+      return {
+        ...response,
+        conversationId,
+        deliveryState: 'sent',
+      };
+    },
+    onSuccess: async (message) => {
+      upsertChatMessage(queryClient, conversationId, message);
+      await queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    },
+  });
+}

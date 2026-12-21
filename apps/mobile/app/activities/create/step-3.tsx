@@ -17,6 +17,7 @@ const SKILL_OPTIONS = [
 
 const VISIBILITY_OPTIONS = [
   ['PUBLIC', 'Public in Pune'],
+  ['PRIVATE', 'Private (Invite-only)'],
   ['CONNECTIONS', 'Connections only'],
   ['COMMUNITY_ONLY', 'Community only'],
   ['UNLISTED', 'Unlisted link'],
@@ -200,12 +201,18 @@ export default function CreateActivityStepThreeScreen(): React.JSX.Element {
               <FilterChip
                 key={value}
                 label={label}
+                iconName={value === 'PRIVATE' ? 'lock' : value === 'PUBLIC' ? 'public' : undefined}
                 selected={draft.visibility === value}
                 onPress={() => update('visibility', value)}
                 testID={`create-visibility-${value.toLowerCase()}`}
               />
             ))}
           </View>
+          <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+            {draft.visibility === 'PRIVATE'
+              ? 'Private plans stay hidden from Explore & Map. Only people you invite or share an invite link with can join. A dedicated group chat is created automatically.'
+              : 'Every plan gets its own participant group chat synced with attendees.'}
+          </Text>
           <View style={styles.chips}>
             <FilterChip
               label={draft.waitlistEnabled ? 'Waitlist enabled when full' : 'Waitlist off'}

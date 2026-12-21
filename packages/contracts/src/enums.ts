@@ -190,7 +190,7 @@ export type ConversationMemberRole = (typeof CONVERSATION_MEMBER_ROLES)[number];
 export const CONVERSATION_MEMBERSHIP_STATUSES = ['ACTIVE', 'LEFT', 'REMOVED'] as const;
 export type ConversationMembershipStatus = (typeof CONVERSATION_MEMBERSHIP_STATUSES)[number];
 
-export const MESSAGE_KINDS = ['TEXT', 'SYSTEM'] as const;
+export const MESSAGE_KINDS = ['TEXT', 'SYSTEM', 'ANNOUNCEMENT'] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
 export const SYSTEM_EVENT_TYPES = [
@@ -209,6 +209,20 @@ export type MuteDuration = (typeof MUTE_DURATIONS)[number];
 
 export const COMMUNITY_JOIN_POLICIES = ['OPEN', 'APPROVAL_REQUIRED'] as const;
 export type CommunityJoinPolicy = (typeof COMMUNITY_JOIN_POLICIES)[number];
+
+export const COMMUNITY_VISIBILITIES = ['PUBLIC', 'PRIVATE', 'CLOSE_FRIENDS'] as const;
+export type CommunityVisibility = (typeof COMMUNITY_VISIBILITIES)[number];
+
+export const COMMUNITY_DISCOVERY_SCOPES = [
+  'my',
+  'public',
+  'private',
+  'close_friends',
+  'activity_groups',
+  'invitations',
+  'pending_requests',
+] as const;
+export type CommunityDiscoveryScope = (typeof COMMUNITY_DISCOVERY_SCOPES)[number];
 
 export const COMMUNITY_STATUSES = ['ACTIVE', 'PAUSED', 'ARCHIVED'] as const;
 export type CommunityStatus = (typeof COMMUNITY_STATUSES)[number];
@@ -326,11 +340,15 @@ export type NotificationFilter = (typeof NOTIFICATION_FILTERS)[number];
 
 export const ACTIVITY_VISIBILITIES = [
   'PUBLIC',
+  'PRIVATE',
   'CONNECTIONS',
   'COMMUNITY_ONLY',
   'UNLISTED',
 ] as const;
 export type ActivityVisibility = (typeof ACTIVITY_VISIBILITIES)[number];
+
+export const ACTIVITY_INVITE_ACCESS_MODES = ['DIRECT_JOIN', 'APPROVAL_REQUIRED'] as const;
+export type ActivityInviteAccessMode = (typeof ACTIVITY_INVITE_ACCESS_MODES)[number];
 
 export const SPONTANEOUS_MOOD_TAGS = [
   'coffee',

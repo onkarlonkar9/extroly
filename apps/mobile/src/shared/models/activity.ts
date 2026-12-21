@@ -53,4 +53,13 @@ export interface CommunitySummary {
   coverUrl: string;
   memberCount: number;
   isJoined: boolean;
+  visibility?: 'PUBLIC' | 'PRIVATE' | 'CLOSE_FRIENDS';
+  joinPolicy?: 'OPEN' | 'APPROVAL_REQUIRED';
+  maxMembers?: number | null;
+  isOpenForJoining?: boolean;
+  isFull?: boolean;
+  creatorUserId?: string;
+  hostName?: string | null;
+  viewerRole?: 'MEMBER' | 'MODERATOR' | 'ADMIN' | null;
+  viewerRequestStatus?: string | null;
 }

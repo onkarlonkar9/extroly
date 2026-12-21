@@ -17,12 +17,17 @@ interface SearchAreaButtonProps {
   visible: boolean;
   loading?: boolean;
   onPress: () => void;
-  topInset?: number;
+  topOffset?: number;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-export function SearchAreaButton({ visible, loading, onPress, topInset = 0 }: SearchAreaButtonProps) {
+export function SearchAreaButton({
+  visible,
+  loading,
+  onPress,
+  topOffset = 60,
+}: SearchAreaButtonProps) {
   const { colors, fontsLoaded } = useTheme();
   const translateY = useSharedValue(-80);
   const opacity = useSharedValue(0);
@@ -52,7 +57,7 @@ export function SearchAreaButton({ visible, loading, onPress, topInset = 0 }: Se
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }, { scale: scale.value }],
     opacity: opacity.value,
-    top: topInset + 135, // Below header (70px) + chips (56px) + small gap (9px)
+    top: topOffset,
   }));
 
   if (!visible) return null;
@@ -97,12 +102,13 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 28,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 24,
     shadowOpacity: 0.15,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 8,
     elevation: 6,
+    zIndex: 55,
   },
 });

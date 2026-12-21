@@ -8,8 +8,11 @@ import { type ActivityDetail } from '../../../src/features/activities/api/activi
 import type { ActivitySummary } from '../../../src/shared/models/activity';
 import { useToggleSaveMutation } from '../../../src/features/discovery/hooks/useToggleSaveMutation';
 import { MeetupGateCard } from '../../../src/features/activities/components/MeetupGateCard';
+import { ActivityInvitesSheet } from '../../../src/features/activities/components/ActivityInvitesSheet';
 import { RequestJoinSheet } from '../../../src/features/activities/components/RequestJoinSheet';
 import { SafetyChecklistSheet } from '../../../src/features/activities/components/SafetyChecklistSheet';
+import { SwipeToJoinButton } from '../../../src/features/activities/components/SwipeToJoinButton';
+import { useRespondActivityInvitationMutation } from '../../../src/features/activities/hooks/useActivityInvitations';
 import {
   activityQueryKeys,
   useActivityDetailQuery,
@@ -73,8 +76,13 @@ function isUnavailableError(error: unknown): boolean {
     (error.status === 403 ||
       error.status === 404 ||
       error.code === 'ACTIVITY_UNAVAILABLE' ||
+      error.code === 'PRIVATE_ACTIVITY_ACCESS_DENIED' ||
       error.code === 'NOT_FOUND')
   );
+}
+
+function isPrivateAccessDeniedError(error: unknown): boolean {
+  return isApiClientError(error) && error.code === 'PRIVATE_ACTIVITY_ACCESS_DENIED';
 }
 
 function StatusBanner({
@@ -157,7 +165,9 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   const [withdrawVisible, setWithdrawVisible] = useState(false);
   const [feedbackVisible, setFeedbackVisible] = useState(false);
   const [feedbackAnswer, setFeedbackAnswer] = useState<FeedbackAnswer | null>(null);
+  const [invitesVisible, setInvitesVisible] = useState(false);
   const directConversation = useCreateDirectConversationMutation();
+  const respondInviteMutation = useRespondActivityInvitationMutation();
 
   const messageHost = async () => {
     if (isHost) return;
@@ -353,24 +363,47 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   } else if (isConfirmed) {
     footer = (
       <View style={styles.footerActions}>
-        <Button
-          label={isHost ? 'Manage requests' : 'Open activity chat'}
-          iconName={isHost ? 'groups' : 'chat_bubble'}
-          disabled={offline || (!isHost && !activity.conversationId)}
-          onPress={() => {
-            if (isHost) {
-              router.push({
-                pathname: '/activities/[id]/participants',
-                params: { id: activity.id },
-              });
-            } else {
-              openChat();
-            }
-          }}
-          fullWidth
-          testID={isHost ? 'activity-manage-requests' : 'activity-open-chat'}
-        />
-        {!isHost ? (
+        <View style={styles.footerButtonRow}>
+          <Button
+            label={isHost ? 'Manage roster' : 'Open activity chat'}
+            iconName={isHost ? 'groups' : 'chat_bubble'}
+            variant={isHost ? 'secondary' : 'primary'}
+            disabled={offline || (!isHost && !activity.conversationId)}
+            onPress={() => {
+              if (isHost) {
+                router.push({
+                  pathname: '/activities/[id]/participants',
+                  params: { id: activity.id },
+                });
+              } else {
+                openChat();
+              }
+            }}
+            style={styles.flexOneBtn}
+            testID={isHost ? 'activity-manage-requests' : 'activity-open-chat'}
+          />
+          {isHost && activity.conversationId ? (
+            <Button
+              label="Group chat"
+              iconName="chat_bubble"
+              disabled={offline}
+              onPress={openChat}
+              style={styles.flexOneBtn}
+              testID="activity-open-chat"
+            />
+          ) : null}
+        </View>
+        {isHost ? (
+          <Button
+            label="Invite or add members"
+            variant="tertiary"
+            compact
+            iconName="person_add"
+            disabled={offline}
+            onPress={() => setInvitesVisible(true)}
+            testID="activity-host-invite-btn"
+          />
+        ) : (
           <Button
             label="Leave plan"
             variant="tertiary"
@@ -378,7 +411,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
             disabled={offline || loadingMutation}
             onPress={() => setLeaveVisible(true)}
           />
-        ) : null}
+        )}
       </View>
     );
   } else if (activity.status === 'IN_PROGRESS') {
@@ -440,14 +473,13 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
     );
   } else {
     footer = (
-      <Button
-        label={`Join plan · ${activity.costLabel}`}
-        variant="leadingIconAnchor"
+      <SwipeToJoinButton
+        label={`Swipe to join · ${activity.costLabel}`}
+        confirmLabel="Release to join!"
         iconName="double_arrow"
         disabled={offline || loadingMutation}
         loading={joinMutation.isPending}
-        onPress={openJoinFlow}
-        fullWidth
+        onTrigger={openJoinFlow}
         testID="activity-join"
       />
     );
@@ -490,14 +522,6 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
               }
             />
             <View style={styles.heroActions}>
-              <IconButton
-                iconName="bookmark"
-                filled={activity.isSaved}
-                accessibilityLabel={`${activity.isSaved ? 'Remove' : 'Save'} ${activity.title} ${activity.isSaved ? 'from' : 'to'} saved plans`}
-                surface="elevated"
-                loading={savedMutation.isSaving(activity.id)}
-                onPress={() => savedMutation.toggle(savedActivity)}
-              />
               <IconButton
                 iconName="share"
                 accessibilityLabel="Share activity"
@@ -590,10 +614,100 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
               iconName="groups"
               style={styles.attendanceBadge}
             />
+            {activity.isPrivate || (activity.visibility && activity.visibility !== 'PUBLIC') ? (
+              <PillBadge
+                label={
+                  activity.visibility === 'PRIVATE'
+                    ? 'Private · Invite-only'
+                    : activity.visibility === 'CONNECTIONS'
+                      ? 'Connections only'
+                      : activity.visibility === 'COMMUNITY_ONLY'
+                        ? 'Community only'
+                        : 'Unlisted'
+                }
+                tone="neutral"
+                iconName="lock"
+              />
+            ) : (
+              <PillBadge label="Public" tone="primary" iconName="public" />
+            )}
             {activity.vibeTags.slice(0, 2).map((tag) => (
               <PillBadge key={tag} label={tag.replace(/_/g, ' ')} tone="tertiary" />
             ))}
           </View>
+
+          {activity.viewerInvitation?.status === 'PENDING' && activity.viewerStatus === 'NONE' ? (
+            <View
+              style={[
+                styles.inviteCard,
+                {
+                  backgroundColor: colors.secondaryContainer,
+                  borderRadius: radii.xl,
+                },
+              ]}
+              testID="activity-pending-invitation-card"
+            >
+              <AppIcon name="mail" size={20} color={colors.onSecondaryContainer} />
+              <View style={styles.inviteCopy}>
+                <Text
+                  style={[
+                    getTextStyle('title-sm', fontsLoaded),
+                    { color: colors.onSecondaryContainer },
+                  ]}
+                >
+                  {`${activity.viewerInvitation.inviterName ?? activity.host.displayName} invited you`}
+                </Text>
+                {activity.viewerInvitation.message ? (
+                  <Text
+                    style={[
+                      getTextStyle('body-sm', fontsLoaded),
+                      { color: colors.onSecondaryContainer },
+                    ]}
+                  >
+                    “{activity.viewerInvitation.message}”
+                  </Text>
+                ) : null}
+                <View style={styles.footerButtonRow}>
+                  <Button
+                    label="Decline"
+                    variant="secondary"
+                    compact
+                    loading={respondInviteMutation.isPending}
+                    onPress={() =>
+                      void respondInviteMutation
+                        .mutateAsync({
+                          invitationId: activity.viewerInvitation?.id ?? '',
+                          decision: 'DECLINED',
+                        })
+                        .then(() => showToast({ message: 'Invitation declined.' }))
+                    }
+                    style={styles.flexOneBtn}
+                  />
+                  <Button
+                    label="Accept invite"
+                    compact
+                    loading={respondInviteMutation.isPending}
+                    onPress={() =>
+                      void respondInviteMutation
+                        .mutateAsync({
+                          invitationId: activity.viewerInvitation?.id ?? '',
+                          decision: 'ACCEPTED',
+                        })
+                        .then((res) =>
+                          showToast({
+                            message:
+                              res.outcome === 'JOINED'
+                                ? 'Invitation accepted — you are in!'
+                                : 'Invitation accepted!',
+                          }),
+                        )
+                    }
+                    style={styles.flexOneBtn}
+                  />
+                </View>
+              </View>
+            </View>
+          ) : null}
 
           <Text
             accessibilityRole="header"
@@ -691,19 +805,6 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
                     testID="activity-message-host"
                   />
                 ) : null}
-                <IconButton
-                  iconName="favorite"
-                  filled={activity.isSaved}
-                  accessibilityLabel={
-                    activity.isSaved
-                      ? `Remove ${activity.title} from saved plans`
-                      : `Save ${activity.title}`
-                  }
-                  surface="neutral"
-                  loading={savedMutation.isSaving(activity.id)}
-                  onPress={() => savedMutation.toggle(savedActivity)}
-                  testID="activity-favorite-toggle"
-                />
                 <IconButton
                   iconName="bookmark"
                   filled={activity.isSaved}
@@ -844,7 +945,10 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
           </View>
 
           {activity.community ? (
-            <View
+            <Pressable
+              onPress={() =>
+                router.push(`/communities/${activity.community?.id ?? ''}` as Href)
+              }
               style={[
                 styles.communityPill,
                 { backgroundColor: colors.secondaryContainer, borderRadius: radii.full },
@@ -859,7 +963,8 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
               >
                 With {activity.community.name}
               </Text>
-            </View>
+              <AppIcon name="chevron_right" size={16} color={colors.onSecondaryContainer} />
+            </Pressable>
           ) : null}
         </View>
       </ScrollView>
@@ -897,16 +1002,28 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
         testID="activity-menu-sheet"
       >
         {isHost && ['DRAFT', 'PUBLISHED', 'FULL'].includes(activity.status) ? (
-          <Button
-            label="Edit plan"
-            variant="secondary"
-            iconName="edit"
-            fullWidth
-            onPress={() => {
-              setMenuVisible(false);
-              router.push({ pathname: '/activities/[id]/edit', params: { id: activity.id } });
-            }}
-          />
+          <>
+            <Button
+              label="Edit plan"
+              variant="secondary"
+              iconName="edit"
+              fullWidth
+              onPress={() => {
+                setMenuVisible(false);
+                router.push({ pathname: '/activities/[id]/edit', params: { id: activity.id } });
+              }}
+            />
+            <Button
+              label="Invite or add members"
+              variant="secondary"
+              iconName="person_add"
+              fullWidth
+              onPress={() => {
+                setMenuVisible(false);
+                setInvitesVisible(true);
+              }}
+            />
+          </>
         ) : null}
         <Button
           label="Report this plan"
@@ -1119,6 +1236,15 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
         loading={createReportMutation.isPending}
         testID="activity-report-sheet"
       />
+      {isHost ? (
+        <ActivityInvitesSheet
+          visible={invitesVisible}
+          activityId={activity.id}
+          activityTitle={activity.title}
+          existingMemberIds={confirmedMembers.map((m) => m.userId)}
+          onClose={() => setInvitesVisible(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1133,7 +1259,11 @@ export default function ActivityDetailScreen(): React.JSX.Element {
 
   useEffect(() => {
     if (!query.data && query.isError && isUnavailableError(query.error)) {
-      showToast({ message: 'This plan is no longer available.' });
+      showToast({
+        message: isPrivateAccessDeniedError(query.error)
+          ? 'This activity is private. Only invited members can open it.'
+          : 'This plan is no longer available.',
+      });
     }
   }, [query.data, query.error, query.isError, showToast]);
 
@@ -1159,6 +1289,7 @@ export default function ActivityDetailScreen(): React.JSX.Element {
   }
 
   if (!query.data) {
+    const privateDenied = isPrivateAccessDeniedError(query.error);
     const unavailable = isUnavailableError(query.error);
     return (
       <View
@@ -1166,13 +1297,21 @@ export default function ActivityDetailScreen(): React.JSX.Element {
         testID="screen-SCR-ACT-01"
       >
         <EmptyState
-          title={unavailable ? 'This plan is unavailable' : 'Couldn’t load this plan'}
-          message={
-            unavailable
-              ? 'It may have ended or is no longer available.'
-              : 'Check your connection and try loading the details again.'
+          title={
+            privateDenied
+              ? 'Private activity'
+              : unavailable
+                ? 'This plan is unavailable'
+                : 'Couldn’t load this plan'
           }
-          iconName={unavailable ? 'explore' : 'wifi_off'}
+          message={
+            privateDenied
+              ? 'Only invited members and participants can access this private plan.'
+              : unavailable
+                ? 'It may have ended or is no longer available.'
+                : 'Check your connection and try loading the details again.'
+          }
+          iconName={privateDenied ? 'lock' : unavailable ? 'explore' : 'wifi_off'}
           primaryActionLabel={unavailable ? 'Explore Pune plans' : 'Try again'}
           onPrimaryAction={
             unavailable ? () => router.replace('/(tabs)/explore') : () => void query.refetch()
@@ -1271,4 +1410,16 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   footerActions: { gap: 6 },
+  footerButtonRow: { flexDirection: 'row', gap: 10 },
+  flexOneBtn: { flex: 1 },
+  inviteCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 14,
+  },
+  inviteCopy: {
+    flex: 1,
+    gap: 8,
+  },
 });

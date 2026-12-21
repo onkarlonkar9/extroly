@@ -4,7 +4,7 @@ import type { ApiPage } from '../../../shared/api/types';
 
 export interface ConversationMessageSummary {
   id: string;
-  kind: 'TEXT' | 'SYSTEM';
+  kind: 'TEXT' | 'SYSTEM' | 'ANNOUNCEMENT';
   systemEventType: string | null;
   body: string | null;
   attachmentAssetId?: string | null;
@@ -39,12 +39,22 @@ export interface ConversationSummary {
     startTime: string | null;
     venueName: string | null;
     status: string;
+    description?: string | null;
+    visibility?: string | null;
+    hostUserId?: string | null;
+    joinedCount?: number;
+    maxParticipants?: number;
   } | null;
   communityMeta?: {
     communityId: string;
     slug: string;
     name: string;
     coverUrl: string | null;
+    description?: string | null;
+    visibility?: string | null;
+    memberCount?: number;
+    maxMembers?: number | null;
+    isOpenForJoining?: boolean;
   } | null;
   peerUser: {
     userId: string;
@@ -122,6 +132,10 @@ export const messagingApi = {
       body,
       clientMessageId,
       ...(attachmentAssetId ? { attachmentAssetId } : {}),
+    }),
+  sendAnnouncement: (conversationId: string, body: string) =>
+    apiClient.post<ChatMessageResponse>(`/conversations/${conversationId}/announcements`, {
+      body,
     }),
   markRead: (conversationId: string, lastReadMessageId: string) =>
     apiClient.post<{ unreadCount: 0; lastReadAt: string }>(

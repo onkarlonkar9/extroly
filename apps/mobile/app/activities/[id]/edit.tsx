@@ -14,6 +14,12 @@ import { CapacityStepper } from '../../../src/features/activities/components/Cap
 import { DateTimePickerControl } from '../../../src/features/activities/components/DateTimePickerControl';
 import { VenuePinPickerModal } from '../../../src/features/activities/components/VenuePinPickerModal';
 import {
+  dayStart,
+  formatCompactScheduleDate,
+  formatScheduleTime,
+  resolveScheduleUpdate,
+} from '../../../src/features/activities/utils/scheduleSelection';
+import {
   useActivityDetailQuery,
   useCancelActivityMutation,
   useUpdateActivityMutation,
@@ -56,6 +62,7 @@ interface EditForm {
 
 const VISIBILITY_LABELS: Record<ActivityVisibility, string> = {
   PUBLIC: 'Public in Pune',
+  PRIVATE: 'Private · Invite-only',
   CONNECTIONS: 'Connections only',
   COMMUNITY_ONLY: 'Community only',
   UNLISTED: 'Unlisted link',
@@ -86,16 +93,11 @@ function createEditForm(activity: ActivityDetail): EditForm {
 }
 
 function formatDate(date: Date): string {
-  return date.toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatCompactScheduleDate(date);
 }
 
 function formatTime(date: Date): string {
-  return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  return formatScheduleTime(date);
 }
 
 function errorMessage(error: unknown): string {
@@ -254,25 +256,13 @@ export default function EditActivityScreen(): React.JSX.Element {
   };
 
   const onSelectDateTime = (next: Date) => {
-    if (pickerMode === 'date') {
-      const nextStart = new Date(start);
-      nextStart.setFullYear(next.getFullYear(), next.getMonth(), next.getDate());
-      const duration = end.getTime() - start.getTime();
-      setField('startTime', nextStart.toISOString());
-      if (duration === 2 * 60 * 60 * 1000)
-        setField('endTime', new Date(nextStart.getTime() + duration).toISOString());
-    } else if (pickerMode === 'start') {
-      const nextStart = new Date(start);
-      nextStart.setHours(next.getHours(), next.getMinutes(), 0, 0);
-      const duration = end.getTime() - start.getTime();
-      setField('startTime', nextStart.toISOString());
-      if (duration === 2 * 60 * 60 * 1000)
-        setField('endTime', new Date(nextStart.getTime() + duration).toISOString());
-    } else if (pickerMode === 'end') {
-      const nextEnd = new Date(end);
-      nextEnd.setHours(next.getHours(), next.getMinutes(), 0, 0);
-      setField('endTime', nextEnd.toISOString());
-    }
+    if (!pickerMode) return;
+    const resolved = resolveScheduleUpdate(pickerMode, start, end, next);
+    setForm((current) =>
+      current
+        ? { ...current, startTime: resolved.startTime, endTime: resolved.endTime }
+        : current,
+    );
     setPickerMode(null);
   };
 
@@ -652,7 +642,7 @@ export default function EditActivityScreen(): React.JSX.Element {
         visible={pickerMode !== null}
         mode={pickerMode === 'date' ? 'date' : 'time'}
         initialDate={pickerMode === 'end' ? end : start}
-        minimumDate={pickerMode === 'date' ? new Date(new Date().setHours(0, 0, 0, 0)) : undefined}
+        minimumDate={pickerMode === 'date' ? dayStart(new Date()) : undefined}
         maximumDate={pickerMode === 'date' ? maxDate : undefined}
         onCancel={() => setPickerMode(null)}
         onSelect={onSelectDateTime}

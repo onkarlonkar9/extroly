@@ -20,11 +20,16 @@ export interface MapPin {
   venueLat: number;
   venueLng: number;
   startTime: string;
+  joinRule?: 'OPEN' | 'APPROVAL_REQUIRED' | string;
+  isPaidExperience?: boolean;
+  costType?: string;
+  costAmountInr?: number | null;
   costLabel: string;
   joinedCount: number;
   maxParticipants: number;
   spotsLeft: number;
   status: 'PUBLISHED' | 'FULL';
+  viewerStatus?: 'HOST' | 'JOINED' | 'PENDING' | 'NONE';
   pinBadge: string;
   isUrgent: boolean;
 }
@@ -34,6 +39,7 @@ export interface MapServerCluster {
   centerLat: number;
   centerLng: number;
   count: number;
+  categoryMix?: string[];
   expansionBounds: { west: number; south: number; east: number; north: number };
 }
 
@@ -64,14 +70,24 @@ export interface MapPreview {
   venueName: string;
   neighborhoodName: string;
   startTime: string;
+  joinRule?: 'OPEN' | 'APPROVAL_REQUIRED' | string;
+  isPaidExperience?: boolean;
+  costAmountInr?: number | null;
   costLabel: string;
   joinedCount: number;
   maxParticipants: number;
+  spotsLeft?: number;
   hostFirstName: string;
   roundedDistanceKm: number | null;
   coverUrl: string;
   viewerStatus: 'HOST' | 'JOINED' | 'PENDING' | 'NONE';
   isSaved: boolean;
+  conversationId?: string | null;
+  participantPreviews?: Array<{
+    userId: string;
+    displayName: string;
+    photoUrl: string | null;
+  }>;
 }
 
 // Extended preview for Snapchat-style card
@@ -79,6 +95,7 @@ export interface ActivityPreview {
   id: string;
   title: string;
   categorySlug: string;
+  categoryName: string;
   categoryColor: string;
   categoryIcon: string;
   venueName: string;
@@ -86,10 +103,19 @@ export interface ActivityPreview {
   startTime: string;
   participantCount: number;
   maxParticipants: number;
+  spotsLeft: number;
   costLabel: string;
+  isPaidExperience: boolean;
+  costAmountInr: number | null;
   joinMode: 'OPEN' | 'APPROVAL_REQUIRED';
   isUrgent: boolean;
-  participantPreviews?: Array<{
+  hostFirstName: string;
+  roundedDistanceKm: number | null;
+  coverUrl: string;
+  viewerStatus: 'HOST' | 'JOINED' | 'PENDING' | 'NONE';
+  isSaved: boolean;
+  conversationId: string | null;
+  participantPreviews: Array<{
     userId: string;
     displayName: string;
     photoUrl: string | null;
@@ -131,13 +157,19 @@ export const mapApi = {
       signal,
     }),
   preview: async (activityId: string, signal?: AbortSignal): Promise<ActivityPreview> => {
-    const result = await apiClient.get<MapPreview>(`/discovery/map/${activityId}/preview`, { signal });
-    
-    // Transform to ActivityPreview format
+    const result = await apiClient.get<MapPreview>(`/discovery/map/${activityId}/preview`, {
+      signal,
+    });
+    const spotsLeft =
+      typeof result.spotsLeft === 'number'
+        ? result.spotsLeft
+        : Math.max(0, result.maxParticipants - result.joinedCount);
+
     return {
       id: result.id,
       title: result.title,
       categorySlug: result.category.slug,
+      categoryName: result.category.name,
       categoryColor: getMapCategoryColor(result.category.slug),
       categoryIcon: result.category.iconName,
       venueName: result.venueName,
@@ -145,10 +177,19 @@ export const mapApi = {
       startTime: result.startTime,
       participantCount: result.joinedCount,
       maxParticipants: result.maxParticipants,
+      spotsLeft,
       costLabel: result.costLabel,
-      joinMode: 'OPEN', // Default, would come from backend
-      isUrgent: (result.maxParticipants - result.joinedCount) <= 2,
-      participantPreviews: [], // Would come from backend
+      isPaidExperience: Boolean(result.isPaidExperience),
+      costAmountInr: result.costAmountInr ?? null,
+      joinMode: result.joinRule === 'APPROVAL_REQUIRED' ? 'APPROVAL_REQUIRED' : 'OPEN',
+      isUrgent: spotsLeft <= 2,
+      hostFirstName: result.hostFirstName,
+      roundedDistanceKm: result.roundedDistanceKm,
+      coverUrl: result.coverUrl,
+      viewerStatus: result.viewerStatus,
+      isSaved: result.isSaved,
+      conversationId: result.conversationId ?? null,
+      participantPreviews: result.participantPreviews ?? [],
     };
   },
 };

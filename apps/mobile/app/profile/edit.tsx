@@ -857,6 +857,7 @@ export default function EditProfileScreen(): React.JSX.Element {
         sourceWidth={cropCandidate?.width}
         sourceHeight={cropCandidate?.height}
         defaultAspect="1:1"
+        circularPreview
         onCancel={() => setCropCandidate(null)}
         onConfirm={async (cropped) => {
           setCropCandidate(null);

@@ -9,6 +9,12 @@ import {
   useCommunityMembersQuery,
   useToggleCommunityMembershipMutation,
 } from '../../src/features/communities/hooks/useCommunities';
+import {
+  useMyCommunityInvitesQuery,
+  useRemoveCommunityMemberMutation,
+  useRespondCommunityInviteMutation,
+} from '../../src/features/communities/hooks/useCommunityManagement';
+import { CommunityAddMembersSheet } from '../../src/features/communities/components/CommunityAddMembersSheet';
 import type { CommunityMemberDto } from '../../src/features/communities/api/communitiesApi';
 import {
   useAddPostCommentMutation,
@@ -160,6 +166,7 @@ export default function CommunityDetailScreen(): React.JSX.Element {
   const [activePostId, setActivePostId] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
   const [managedMember, setManagedMember] = useState<CommunityMemberDto | null>(null);
+  const [addMembersVisible, setAddMembersVisible] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
 
   const membershipMutation = useToggleCommunityMembershipMutation();
@@ -176,6 +183,9 @@ export default function CommunityDetailScreen(): React.JSX.Element {
   const joinRequestsQuery = useCommunityJoinRequestsQuery(communityId, requestsReviewVisible);
   const reviewJoinReqMutation = useReviewCommunityJoinRequestMutation(communityId);
   const updateRoleMutation = useUpdateCommunityMemberRoleMutation(communityId);
+  const removeMemberMutation = useRemoveCommunityMemberMutation(communityId);
+  const myInvitesQuery = useMyCommunityInvitesQuery(Boolean(detailQuery.data?.hasPendingInvite));
+  const respondInviteMutation = useRespondCommunityInviteMutation();
 
   const detail = detailQuery.data;
   const community = useMemo<CommunitySummary | undefined>(
@@ -631,21 +641,44 @@ export default function CommunityDetailScreen(): React.JSX.Element {
         >
           <View style={styles.detailContent}>
             <View style={styles.communityHeading}>
-              <View
-                style={[
-                  styles.categoryBadge,
-                  { borderRadius: radii.full, backgroundColor: colors.secondaryContainer },
-                ]}
-              >
-                <AppIcon name="groups" size={15} color={colors.onSecondaryContainer} />
-                <Text
+              <View style={styles.inlinePills}>
+                <View
                   style={[
-                    getTextStyle('label-sm', fontsLoaded),
-                    { color: colors.onSecondaryContainer },
+                    styles.categoryBadge,
+                    { borderRadius: radii.full, backgroundColor: colors.secondaryContainer },
                   ]}
                 >
-                  {detail.category.name}
-                </Text>
+                  <AppIcon name="groups" size={15} color={colors.onSecondaryContainer} />
+                  <Text
+                    style={[
+                      getTextStyle('label-sm', fontsLoaded),
+                      { color: colors.onSecondaryContainer },
+                    ]}
+                  >
+                    {detail.category.name}
+                  </Text>
+                </View>
+                <PillBadge
+                  label={
+                    detail.visibility === 'CLOSE_FRIENDS'
+                      ? 'Close Friends'
+                      : detail.visibility === 'PRIVATE'
+                        ? 'Private'
+                        : 'Public'
+                  }
+                  tone={detail.visibility === 'PUBLIC' || !detail.visibility ? 'primary' : 'neutral'}
+                  iconName={
+                    detail.visibility === 'CLOSE_FRIENDS'
+                      ? 'favorite'
+                      : detail.visibility === 'PRIVATE'
+                        ? 'lock'
+                        : 'public'
+                  }
+                />
+                {detail.isFull ? <PillBadge label="Group Full" tone="warning" /> : null}
+                {detail.isOpenForJoining === false ? (
+                  <PillBadge label="Membership closed" tone="neutral" />
+                ) : null}
               </View>
               <Text
                 accessibilityRole="header"
@@ -656,7 +689,11 @@ export default function CommunityDetailScreen(): React.JSX.Element {
               <Text
                 style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
               >
-                {`${detail.neighborhood?.name ?? 'Pune'} · ${detail.memberCount} members`}
+                {`${detail.neighborhood?.name ?? 'Pune'} · ${
+                  detail.maxMembers
+                    ? `${detail.memberCount}/${detail.maxMembers} members`
+                    : `${detail.memberCount} members`
+                }`}
               </Text>
               {detail.description ? (
                 <Text
@@ -715,6 +752,48 @@ export default function CommunityDetailScreen(): React.JSX.Element {
             </Pressable>
 
             <View style={styles.primaryActions}>
+              {detail.hasPendingInvite && !detail.isJoined ? (
+                <View
+                  style={[
+                    styles.adminCard,
+                    { borderRadius: radii.xl, backgroundColor: colors.secondaryContainer },
+                  ]}
+                >
+                  <AppIcon name="mail" size={18} color={colors.onSecondaryContainer} />
+                  <View style={styles.adminCopy}>
+                    <Text
+                      style={[
+                        getTextStyle('label-md', fontsLoaded),
+                        { color: colors.onSecondaryContainer },
+                      ]}
+                    >
+                      You were invited to join this circle
+                    </Text>
+                  </View>
+                  {(() => {
+                    const matchedInvite = (myInvitesQuery.data ?? []).find(
+                      (inv) => inv.communityId === communityId,
+                    );
+                    if (!matchedInvite) return null;
+                    return (
+                      <Button
+                        label="Accept"
+                        compact
+                        loading={respondInviteMutation.isPending}
+                        onPress={() =>
+                          void respondInviteMutation
+                            .mutateAsync({
+                              inviteId: matchedInvite.id,
+                              input: { decision: 'ACCEPTED' },
+                            })
+                            .then(() => showToast({ message: `Welcome to ${detail.name}!` }))
+                            .catch(() => showToast({ message: 'Could not accept invitation.' }))
+                        }
+                      />
+                    );
+                  })()}
+                </View>
+              ) : null}
               <Button
                 label={
                   membershipMutation.isPending &&
@@ -722,22 +801,39 @@ export default function CommunityDetailScreen(): React.JSX.Element {
                     ? 'Updating membership'
                     : detail.isJoined
                       ? 'Joined · Alerts On'
-                      : detail.joinPolicy === 'OPEN'
-                        ? 'Join community'
-                        : pendingRequestState
-                          ? 'Join request pending'
-                          : 'Request to join'
+                      : detail.isFull
+                        ? 'Group Full'
+                        : detail.isOpenForJoining === false
+                          ? 'Membership closed'
+                          : detail.joinPolicy === 'OPEN' &&
+                              detail.visibility !== 'PRIVATE' &&
+                              detail.visibility !== 'CLOSE_FRIENDS'
+                            ? 'Join community'
+                            : pendingRequestState
+                              ? 'Join request pending'
+                              : 'Request to join'
                 }
-                variant={detail.isJoined || pendingRequestState ? 'secondary' : 'primary'}
+                variant={
+                  detail.isJoined || pendingRequestState || detail.isFull || detail.isOpenForJoining === false
+                    ? 'secondary'
+                    : 'primary'
+                }
                 fullWidth
                 loading={
                   membershipMutation.isPending &&
                   membershipMutation.variables?.community.id === community.id
                 }
-                disabled={pendingRequestState}
+                disabled={
+                  !detail.isJoined &&
+                  (pendingRequestState || Boolean(detail.isFull) || detail.isOpenForJoining === false)
+                }
                 onPress={() => {
                   if (detail.isJoined) setLeaveVisible(true);
-                  else if (detail.joinPolicy === 'OPEN') {
+                  else if (
+                    detail.joinPolicy === 'OPEN' &&
+                    detail.visibility !== 'PRIVATE' &&
+                    detail.visibility !== 'CLOSE_FRIENDS'
+                  ) {
                     membershipMutation.mutate({ community, targetJoined: true });
                   } else {
                     setRequestSheetVisible(true);
@@ -757,6 +853,15 @@ export default function CommunityDetailScreen(): React.JSX.Element {
                     style={styles.flexBtn}
                     testID="community-open-chat"
                   />
+                  {isAdminViewer ? (
+                    <Button
+                      label="Add"
+                      iconName="person_add"
+                      variant="secondary"
+                      onPress={() => setAddMembersVisible(true)}
+                      testID="community-add-members-btn"
+                    />
+                  ) : null}
                   <Button
                     label="Invite"
                     iconName="share"
@@ -1018,8 +1123,35 @@ export default function CommunityDetailScreen(): React.JSX.Element {
               }}
             />
           ))}
+          {managedMember && !managedMember.isViewer ? (
+            <Button
+              label="Remove from community"
+              variant="tertiary"
+              iconName="person_remove"
+              loading={removeMemberMutation.isPending}
+              onPress={() => {
+                if (!managedMember) return;
+                void removeMemberMutation
+                  .mutateAsync(managedMember.userId)
+                  .then(() => {
+                    showToast({ message: `${managedMember.displayName} removed from community.` });
+                    setManagedMember(null);
+                  })
+                  .catch(() => showToast({ message: 'Could not remove member right now.' }));
+              }}
+              testID="community-remove-member-btn"
+            />
+          ) : null}
         </View>
       </BottomSheet>
+
+      <CommunityAddMembersSheet
+        visible={addMembersVisible}
+        communityId={communityId}
+        communityName={detail.name}
+        isFull={Boolean(detail.isFull)}
+        onClose={() => setAddMembersVisible(false)}
+      />
 
       <BottomSheet
         visible={menuVisible}
@@ -1035,13 +1167,27 @@ export default function CommunityDetailScreen(): React.JSX.Element {
                 accessibilityRole="button"
                 onPress={() => {
                   setMenuVisible(false);
+                  setAddMembersVisible(true);
+                }}
+                style={styles.menuRow}
+              >
+                <AppIcon name="person_add" size={20} color={colors.onSurface} />
+                <Text style={[getTextStyle('label-lg', fontsLoaded), { color: colors.onSurface }]}>
+                  Add members
+                </Text>
+              </Pressable>
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuVisible(false);
                   router.push(`/communities/edit?id=${communityId}` as Href);
                 }}
                 style={styles.menuRow}
               >
                 <AppIcon name="settings" size={20} color={colors.onSurface} />
                 <Text style={[getTextStyle('label-lg', fontsLoaded), { color: colors.onSurface }]}>
-                  Edit community & cover
+                  Edit community, capacity & settings
                 </Text>
               </Pressable>
               <Pressable
@@ -1133,6 +1279,12 @@ const styles = StyleSheet.create({
     gap: 18,
   },
   communityHeading: { gap: 8 },
+  inlinePills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
   categoryBadge: {
     minHeight: 28,
     alignSelf: 'flex-start',

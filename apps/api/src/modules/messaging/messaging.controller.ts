@@ -10,7 +10,11 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { UuidSchema } from '@extroly/contracts';
+import {
+  CreateGroupAnnouncementSchema,
+  type CreateGroupAnnouncementInput,
+  UuidSchema,
+} from '@extroly/contracts';
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ConversationMemberGuard } from './guards/conversation-member.guard';
@@ -93,6 +97,17 @@ export class MessagingController {
       input.clientMessageId,
       input.attachmentAssetId,
     );
+  }
+
+  @Post(':id/announcements')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ConversationMemberGuard)
+  sendAnnouncement(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) conversationId: string,
+    @Body({ schema: CreateGroupAnnouncementSchema }) input: CreateGroupAnnouncementInput,
+  ) {
+    return this.messaging.persistAnnouncement(conversationId, viewer.id, input.body);
   }
 
   @Post(':id/read')

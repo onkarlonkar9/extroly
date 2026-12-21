@@ -25,6 +25,7 @@ export function useSpontaneousFeedQuery(filters?: { neighborhoodId?: string; moo
     queryKey: ['spontaneous', 'live', filters],
     queryFn: () => phase23Api.listSpontaneous(filters),
     staleTime: 15_000,
+    refetchInterval: 30_000,
   });
 }
 

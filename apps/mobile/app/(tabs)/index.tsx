@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type ScrollViewInstance,
 } from 'react-native';
@@ -39,14 +40,8 @@ import {
 } from '../../src/shared/components';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 import type { ActivityCategorySummary } from '../../src/shared/models/activity';
+import { CANONICAL_CATEGORIES } from '../../src/shared/models/categories';
 import { selectIsOffline, useNetworkStore } from '../../src/shared/store/networkStore';
-
-const CATEGORY_PRESETS = [
-  { slug: 'wellness', label: 'Wellness', icon: 'self_improvement' as const, tone: 'primary' as const },
-  { slug: 'cafes', label: 'Cafes', icon: 'local_cafe' as const, tone: 'warning' as const },
-  { slug: 'sports', label: 'Sports', icon: 'sports_tennis' as const, tone: 'secondary' as const },
-  { slug: 'outdoors', label: 'Outdoors', icon: 'forest' as const, tone: 'success' as const },
-] as const;
 
 function getGreeting(): string {
   const hour = Number(
@@ -63,13 +58,15 @@ function getGreeting(): string {
 
 function categoryForSlug(
   categories: ActivityCategorySummary[],
-  slug: (typeof CATEGORY_PRESETS)[number]['slug'],
+  slug: string,
 ): ActivityCategorySummary | undefined {
   return categories.find((category) => category.slug === slug);
 }
 
 export default function HomeTabScreen(): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const horizontalCardWidth = Math.min(340, Math.max(276, windowWidth - 52));
   const router = useRouter();
   const queryClient = useQueryClient();
   const communityMembershipMutation = useToggleCommunityMembershipMutation();
@@ -134,8 +131,9 @@ export default function HomeTabScreen(): React.JSX.Element {
 
   const sortedCategories = useMemo(
     () =>
-      CATEGORY_PRESETS.map((preset) => ({
+      CANONICAL_CATEGORIES.map((preset) => ({
         ...preset,
+        label: preset.shortLabel,
         category: categoryForSlug(categories, preset.slug),
       })),
     [categories],
@@ -186,7 +184,7 @@ export default function HomeTabScreen(): React.JSX.Element {
           onPress={() => openActivity(activity.id)}
           onToggleSave={() => savedMutation.toggle(activity)}
           isSaving={savedMutation.isSaving(activity.id)}
-          style={horizontal ? styles.horizontalActivityCard : undefined}
+          style={horizontal ? [styles.horizontalActivityCard, { width: horizontalCardWidth }] : undefined}
           testID={`${testID}-${activity.id}`}
         />
       ));
@@ -242,7 +240,7 @@ export default function HomeTabScreen(): React.JSX.Element {
                   { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
                 ]}
               >
-                <ExtrolyBrandMark size={18} accessibilityLabel="Extroly" />
+                <ExtrolyBrandMark size={16} accessibilityLabel="Extroly" />
                 <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
                   EXTROLY
                 </Text>
@@ -259,14 +257,19 @@ export default function HomeTabScreen(): React.JSX.Element {
                 ]}
                 testID="home-neighborhood-open"
               >
-                <AppIcon name="location_on" size={16} color={colors.primary} />
+                <AppIcon name="location_on" size={15} color={colors.primary} />
                 <Text
                   numberOfLines={1}
-                  style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}
+                  ellipsizeMode="tail"
+                  style={[
+                    getTextStyle('label-md', fontsLoaded),
+                    styles.locationLabel,
+                    { color: colors.onSurface },
+                  ]}
                 >
                   {neighborhoodName}
                 </Text>
-                <AppIcon name="expand_more" size={16} color={colors.onSurfaceVariant} />
+                <AppIcon name="expand_more" size={15} color={colors.onSurfaceVariant} />
               </Pressable>
             </View>
           }
@@ -326,7 +329,10 @@ export default function HomeTabScreen(): React.JSX.Element {
               <View style={styles.greeting}>
                 <Text
                   accessibilityRole="header"
-                  style={[getTextStyle('headline-lg', fontsLoaded), { color: colors.onPrimary }]}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.84}
+                  style={[getTextStyle('headline-md', fontsLoaded), { color: colors.onPrimary }]}
                 >
                   {profileFirstName ? `${getGreeting()}, ${profileFirstName}` : 'Hello Pune,'}
                 </Text>
@@ -383,7 +389,14 @@ export default function HomeTabScreen(): React.JSX.Element {
               />
             </View>
 
-            <View style={styles.categoryGrid} testID="home-category-grid">
+            <ScrollView
+              horizontal
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              style={styles.categoryScroll}
+              contentContainerStyle={styles.categoryGrid}
+              testID="home-category-grid"
+            >
               {sortedCategories.map((item) => {
                 const iconColor =
                   item.tone === 'warning'
@@ -413,18 +426,20 @@ export default function HomeTabScreen(): React.JSX.Element {
                         },
                       ]}
                     >
-                      <AppIcon name={item.icon} size={24} color={iconColor} />
+                      <AppIcon name={item.iconName} size={24} color={iconColor} />
                     </View>
                     <Text
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
                       style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurface }]}
                     >
-                      {item.category?.name ?? item.label}
+                      {item.label}
                     </Text>
                   </Pressable>
                 );
               })}
-            </View>
+            </ScrollView>
 
             <View style={styles.quickAccessRow} testID="home-quick-access">
               <Pressable
@@ -442,8 +457,17 @@ export default function HomeTabScreen(): React.JSX.Element {
                 ]}
                 testID="home-spontaneous-pill"
               >
-                <AppIcon name="bolt" size={16} color={colors.onPrimary} />
-                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onPrimary }]}>
+                <AppIcon name="bolt" size={15} color={colors.onPrimary} />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                  style={[
+                    getTextStyle('label-md', fontsLoaded),
+                    styles.quickPillLabel,
+                    { color: colors.onPrimary },
+                  ]}
+                >
                   I'm Free right now
                 </Text>
               </Pressable>
@@ -464,8 +488,17 @@ export default function HomeTabScreen(): React.JSX.Element {
                 ]}
                 testID="home-people-pill"
               >
-                <AppIcon name="group" size={16} color={colors.primary} />
-                <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+                <AppIcon name="group" size={15} color={colors.primary} />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                  style={[
+                    getTextStyle('label-md', fontsLoaded),
+                    styles.quickPillLabel,
+                    { color: colors.onSurface },
+                  ]}
+                >
                   Meet neighbors
                 </Text>
               </Pressable>
@@ -622,33 +655,45 @@ const styles = StyleSheet.create({
     paddingBottom: 104,
   },
   heroLeftPills: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  brandPill: {
-    height: 36,
-    paddingHorizontal: 10,
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  locationPill: {
-    maxWidth: 168,
+  brandPill: {
     height: 36,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
+  },
+  locationPill: {
+    flexShrink: 1,
+    maxWidth: 146,
+    minWidth: 0,
+    height: 36,
+    paddingHorizontal: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  locationLabel: {
+    flexShrink: 1,
+    minWidth: 0,
   },
   heroRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    flexShrink: 0,
   },
   notificationButton: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   notificationDot: {
     position: 'absolute',
@@ -691,26 +736,27 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-    paddingHorizontal: 20,
-    gap: 24,
+    paddingHorizontal: 16,
+    gap: 20,
   },
   searchSection: {
-    gap: 12,
+    gap: 10,
+  },
+  categoryScroll: {
+    marginHorizontal: -16,
   },
   categoryGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
+    paddingHorizontal: 16,
+    gap: 10,
   },
   categoryItem: {
-    flex: 1,
-    minWidth: 0,
+    width: 66,
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   categoryIcon: {
-    width: 56,
-    height: 56,
+    width: 54,
+    height: 54,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -718,15 +764,21 @@ const styles = StyleSheet.create({
   quickAccessRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
+    gap: 8,
   },
   quickPill: {
+    flex: 1,
+    minWidth: 0,
     minHeight: 40,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: 5,
+  },
+  quickPillLabel: {
+    flexShrink: 1,
   },
   section: {
     gap: 12,
@@ -737,10 +789,10 @@ const styles = StyleSheet.create({
   horizontalCards: {
     gap: 12,
     paddingVertical: 2,
-    paddingRight: 20,
+    paddingRight: 16,
   },
   horizontalActivityCard: {
-    width: 310,
+    maxWidth: '100%',
   },
   retryBanner: {
     minHeight: 52,

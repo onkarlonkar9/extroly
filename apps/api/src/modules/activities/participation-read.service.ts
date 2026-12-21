@@ -54,8 +54,47 @@ interface ActivityDetailRow extends Record<string, unknown> {
   viewerRequestStatus: string | null;
   viewerRequestIntroNote: string | null;
   viewerRequestCreatedAt: Date | string | null;
+  viewerInvitationId: string | null;
+  viewerInvitationStatus: string | null;
+  viewerInvitationMessage: string | null;
+  viewerInvitationInviterName: string | null;
+  viewerIsConnection: boolean;
+  viewerInCommunity: boolean;
+  viewerHasLinkAccess: boolean;
   conversationId: string | null;
   isSaved: boolean;
+}
+
+const privateDenied = () =>
+  new DomainException(
+    ERROR_CODES.PRIVATE_ACTIVITY_ACCESS_DENIED,
+    'This activity is private. Only invited members can view its details.',
+  );
+
+function canViewerAccessRestrictedActivity(row: {
+  visibility: string;
+  hostUserId: string;
+  viewerParticipantStatus: string | null;
+  viewerRequestStatus: string | null;
+  viewerInvitationStatus: string | null;
+  viewerHasLinkAccess: boolean;
+  viewerIsConnection: boolean;
+  viewerInCommunity: boolean;
+  communityId: string | null;
+}, viewerId: string): boolean {
+  if (row.visibility === 'PUBLIC' || row.visibility === 'UNLISTED') return true;
+  if (row.hostUserId === viewerId) return true;
+  if (row.viewerParticipantStatus === 'CONFIRMED' || row.viewerParticipantStatus === 'WAITLISTED') {
+    return true;
+  }
+  if (row.viewerInvitationStatus === 'PENDING' || row.viewerInvitationStatus === 'ACCEPTED') {
+    return true;
+  }
+  if (row.viewerHasLinkAccess) return true;
+  if (row.viewerRequestStatus === 'PENDING') return true;
+  if (row.visibility === 'CONNECTIONS') return Boolean(row.viewerIsConnection);
+  if (row.visibility === 'COMMUNITY_ONLY') return Boolean(row.communityId && row.viewerInCommunity);
+  return false;
 }
 
 interface ParticipantRow extends Record<string, unknown> {
@@ -143,6 +182,26 @@ export class ParticipationReadService {
         viewer_request.status AS "viewerRequestStatus",
         viewer_request.intro_note AS "viewerRequestIntroNote",
         viewer_request.created_at AS "viewerRequestCreatedAt",
+        viewer_invite.id AS "viewerInvitationId",
+        viewer_invite.status AS "viewerInvitationStatus",
+        viewer_invite.message AS "viewerInvitationMessage",
+        viewer_inviter_profile.display_name AS "viewerInvitationInviterName",
+        EXISTS (
+          SELECT 1 FROM user_connections AS uc
+          WHERE uc.user_a_id = LEAST(${viewerId}::uuid, a.host_user_id)
+            AND uc.user_b_id = GREATEST(${viewerId}::uuid, a.host_user_id)
+        ) AS "viewerIsConnection",
+        CASE WHEN a.community_id IS NULL THEN FALSE ELSE EXISTS (
+          SELECT 1 FROM community_members AS cm
+          WHERE cm.community_id = a.community_id AND cm.user_id = ${viewerId}::uuid
+        ) END AS "viewerInCommunity",
+        EXISTS (
+          SELECT 1 FROM friend_invite_redemptions AS fir
+          INNER JOIN friend_invites AS fi ON fi.id = fir.invite_id
+          WHERE fi.target_activity_id = a.id
+            AND fi.revoked_at IS NULL
+            AND fir.redeemed_by_user_id = ${viewerId}::uuid
+        ) AS "viewerHasLinkAccess",
         CASE WHEN a.host_user_id = ${viewerId}::uuid OR viewer_participant.status = 'CONFIRMED'
           THEN activity_conversation.id ELSE NULL END AS "conversationId",
         EXISTS (
@@ -175,6 +234,14 @@ export class ParticipationReadService {
         ORDER BY request.created_at DESC
         LIMIT 1
       ) AS viewer_request ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT inv.id, inv.status, inv.message, inv.inviter_user_id
+        FROM activity_invitations AS inv
+        WHERE inv.activity_id = a.id AND inv.invitee_user_id = ${viewerId}::uuid
+        ORDER BY inv.created_at DESC
+        LIMIT 1
+      ) AS viewer_invite ON TRUE
+      LEFT JOIN user_profiles AS viewer_inviter_profile ON viewer_inviter_profile.user_id = viewer_invite.inviter_user_id
       LEFT JOIN conversations AS activity_conversation ON activity_conversation.activity_id = a.id
         AND activity_conversation.type = 'ACTIVITY_GROUP'
       WHERE a.id = ${activityId}::uuid
@@ -189,6 +256,9 @@ export class ParticipationReadService {
       LIMIT 1`);
     const row = result.rows[0];
     if (!row) throw unavailableActivity();
+    if (!canViewerAccessRestrictedActivity(row, viewerId)) {
+      throw privateDenied();
+    }
 
     const isHost = row.hostUserId === viewerId;
     const isConfirmed = isHost || row.viewerParticipantStatus === 'CONFIRMED';
@@ -207,6 +277,7 @@ export class ParticipationReadService {
       guidelines: row.guidelines,
       status: row.status,
       visibility: row.visibility,
+      isPrivate: row.visibility !== 'PUBLIC',
       joinRule: row.joinRule,
       skillLevel: row.skillLevel,
       costType: row.costType,
@@ -266,14 +337,65 @@ export class ParticipationReadService {
             createdAt: row.viewerRequestCreatedAt ? iso(row.viewerRequestCreatedAt) : null,
           }
         : null,
+      viewerInvitation: row.viewerInvitationId
+        ? {
+            id: row.viewerInvitationId,
+            status: row.viewerInvitationStatus,
+            message: row.viewerInvitationMessage,
+            inviterName: row.viewerInvitationInviterName,
+          }
+        : null,
       conversationId: isConfirmed ? row.conversationId : null,
       isSaved: row.isSaved,
     };
   }
 
   async getParticipants(viewerId: string, activityId: string) {
-    const activityResult = await this.database.db.execute<{ hostUserId: string }>(sql`
-      SELECT a.host_user_id AS "hostUserId"
+    const activityResult = await this.database.db.execute<{
+      hostUserId: string;
+      visibility: string;
+      communityId: string | null;
+      viewerParticipantStatus: string | null;
+      viewerRequestStatus: string | null;
+      viewerInvitationStatus: string | null;
+      viewerIsConnection: boolean;
+      viewerInCommunity: boolean;
+      viewerHasLinkAccess: boolean;
+    }>(sql`
+      SELECT
+        a.host_user_id AS "hostUserId",
+        a.visibility AS "visibility",
+        a.community_id AS "communityId",
+        (
+          SELECT p.status FROM activity_participants p
+          WHERE p.activity_id = a.id AND p.user_id = ${viewerId}::uuid LIMIT 1
+        ) AS "viewerParticipantStatus",
+        (
+          SELECT r.status FROM activity_join_requests r
+          WHERE r.activity_id = a.id AND r.requester_user_id = ${viewerId}::uuid AND r.status = 'PENDING'
+          LIMIT 1
+        ) AS "viewerRequestStatus",
+        (
+          SELECT i.status FROM activity_invitations i
+          WHERE i.activity_id = a.id AND i.invitee_user_id = ${viewerId}::uuid
+          ORDER BY i.created_at DESC LIMIT 1
+        ) AS "viewerInvitationStatus",
+        EXISTS (
+          SELECT 1 FROM user_connections uc
+          WHERE uc.user_a_id = LEAST(${viewerId}::uuid, a.host_user_id)
+            AND uc.user_b_id = GREATEST(${viewerId}::uuid, a.host_user_id)
+        ) AS "viewerIsConnection",
+        CASE WHEN a.community_id IS NULL THEN FALSE ELSE EXISTS (
+          SELECT 1 FROM community_members cm
+          WHERE cm.community_id = a.community_id AND cm.user_id = ${viewerId}::uuid
+        ) END AS "viewerInCommunity",
+        EXISTS (
+          SELECT 1 FROM friend_invite_redemptions fir
+          INNER JOIN friend_invites fi ON fi.id = fir.invite_id
+          WHERE fi.target_activity_id = a.id
+            AND fi.revoked_at IS NULL
+            AND fir.redeemed_by_user_id = ${viewerId}::uuid
+        ) AS "viewerHasLinkAccess"
       FROM activities AS a
       INNER JOIN users AS host ON host.id = a.host_user_id
         AND host.status = 'ACTIVE' AND host.deleted_at IS NULL
@@ -287,6 +409,9 @@ export class ParticipationReadService {
       LIMIT 1`);
     const activity = activityResult.rows[0];
     if (!activity) throw unavailableActivity();
+    if (!canViewerAccessRestrictedActivity(activity, viewerId)) {
+      throw privateDenied();
+    }
 
     const participantsResult = await this.database.db.execute<ParticipantRow>(sql`
       SELECT

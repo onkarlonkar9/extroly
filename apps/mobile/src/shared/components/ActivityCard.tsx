@@ -240,7 +240,7 @@ export function ActivityCard({
           pressed && styles.pressed,
         ]}
       >
-        <ActivityArtwork activity={activity} size={isMapCard ? 72 : 64} />
+        <ActivityArtwork activity={activity} size={isMapCard ? 72 : 58} />
         <View style={styles.copy}>
           {isExploreCard ? (
             <View style={styles.exploreBadgeRow}>
@@ -299,7 +299,7 @@ export function ActivityCard({
           ) : null}
 
           <Text
-            numberOfLines={variant === 'OrganizerDashboardCard' ? 2 : 1}
+            numberOfLines={2}
             style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}
           >
             {activity.title}
@@ -414,8 +414,8 @@ const styles = StyleSheet.create({
   },
   cardBody: {
     minHeight: 88,
-    padding: 12,
-    gap: 12,
+    padding: 10,
+    gap: 10,
     flexDirection: 'row',
     alignItems: 'center',
   },

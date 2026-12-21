@@ -8,10 +8,12 @@ import {
   Image,
   ScrollView,
 } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
 import type { MapSpontaneousUser } from '../../map/api/mapApi';
 import { getTextStyle, useTheme } from '../../../shared/theme';
 import { AppIcon, Button } from '../../../shared/components';
-import { useConnectSpontaneous } from '../hooks/useSpontaneousMutations';
+import { useToastStore } from '../../../shared/store/toastStore';
+import { useConnectSpontaneousMutation } from '../../social/hooks/usePhase23';
 
 const MOOD_EMOJI: Record<string, string> = {
   coffee: '☕',
@@ -59,8 +61,10 @@ export function SpontaneousUserSheet({
   visible,
   onClose,
 }: SpontaneousUserSheetProps): React.JSX.Element {
+  const router = useRouter();
+  const showToast = useToastStore((state) => state.showToast);
   const { colors, elevation, fontsLoaded, radii } = useTheme();
-  const connectMutation = useConnectSpontaneous();
+  const connectMutation = useConnectSpontaneousMutation();
 
   if (!user) {
     return <></>;
@@ -72,11 +76,11 @@ export function SpontaneousUserSheet({
 
   const handleConnect = async () => {
     try {
-      await connectMutation.mutateAsync(user.id);
-      // Navigation happens in the mutation's onSuccess
+      const result = await connectMutation.mutateAsync(user.id);
       onClose();
-    } catch (error) {
-      console.error('Failed to connect:', error);
+      router.push(`/chat/${result.conversationId}` as Href);
+    } catch {
+      showToast({ message: 'Could not start a chat right now. Try again.' });
     }
   };
 

@@ -14,9 +14,11 @@ interface InviteRow {
   code: string;
   inviteType: FriendInviteDto['inviteType'];
   targetActivityId: string | null;
+  accessMode?: 'DIRECT_JOIN' | 'APPROVAL_REQUIRED';
   maxUses: number;
   usedCount: number;
   expiresAt: Date | string | null;
+  revokedAt?: Date | string | null;
   createdAt: Date | string;
 }
 
@@ -107,9 +109,11 @@ export class InvitesService {
               fi.code,
               fi.invite_type AS "inviteType",
               fi.target_activity_id AS "targetActivityId",
+              fi.access_mode AS "accessMode",
               fi.max_uses AS "maxUses",
               fi.used_count AS "usedCount",
               fi.expires_at AS "expiresAt",
+              fi.revoked_at AS "revokedAt",
               fi.created_at AS "createdAt",
               fi.inviter_user_id AS "inviterUserId",
               p.display_name AS "inviterName",
@@ -119,7 +123,7 @@ export class InvitesService {
        INNER JOIN user_profiles p ON p.user_id = fi.inviter_user_id
        LEFT JOIN media_assets ma ON ma.id = p.avatar_asset_id AND ma.status = 'ACTIVE'
        LEFT JOIN activities a ON a.id = fi.target_activity_id
-       WHERE UPPER(fi.code) = UPPER($1)
+       WHERE UPPER(fi.code) = UPPER($1) AND fi.revoked_at IS NULL
        LIMIT 1`,
       [code],
     );
@@ -129,6 +133,7 @@ export class InvitesService {
     }
     return {
       ...mapInvite(row),
+      accessMode: row.accessMode ?? 'APPROVAL_REQUIRED',
       inviter: {
         userId: row.inviterUserId,
         displayName: row.inviterName,
@@ -138,7 +143,15 @@ export class InvitesService {
     };
   }
 
-  async redeem(viewerId: string, code: string): Promise<{ connectedUserId: string; activityId: string | null }> {
+  async redeem(
+    viewerId: string,
+    code: string,
+  ): Promise<{
+    connectedUserId: string;
+    activityId: string | null;
+    accessMode?: 'DIRECT_JOIN' | 'APPROVAL_REQUIRED';
+    joined?: boolean;
+  }> {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
@@ -146,11 +159,13 @@ export class InvitesService {
         id: string;
         inviter_user_id: string;
         target_activity_id: string | null;
+        access_mode: 'DIRECT_JOIN' | 'APPROVAL_REQUIRED';
         max_uses: number;
         used_count: number;
         expires_at: Date | null;
+        revoked_at: Date | null;
       }>(
-        `SELECT id, inviter_user_id, target_activity_id, max_uses, used_count, expires_at
+        `SELECT id, inviter_user_id, target_activity_id, access_mode, max_uses, used_count, expires_at, revoked_at
          FROM friend_invites
          WHERE UPPER(code) = UPPER($1)
          FOR UPDATE`,
@@ -164,6 +179,7 @@ export class InvitesService {
         throw new DomainException(ERROR_CODES.CONFLICT, 'You cannot redeem your own invite.');
       }
       if (
+        invite.revoked_at !== null ||
         (invite.expires_at && invite.expires_at <= new Date()) ||
         invite.used_count >= invite.max_uses
       ) {
@@ -203,10 +219,85 @@ export class InvitesService {
         [userA, userB, invite.target_activity_id],
       );
 
+      let joined = false;
+      if (invite.target_activity_id) {
+        await client.query(
+          `INSERT INTO activity_invitations (activity_id, inviter_user_id, invitee_user_id, status, responded_at)
+           VALUES ($1, $2, $3, 'ACCEPTED', NOW())
+           ON CONFLICT (activity_id, inviter_user_id, invitee_user_id) DO UPDATE
+           SET status = 'ACCEPTED', responded_at = NOW()`,
+          [invite.target_activity_id, invite.inviter_user_id, viewerId],
+        );
+
+        if (invite.access_mode === 'DIRECT_JOIN') {
+          const actRes = await client.query<{
+            id: string;
+            status: string;
+            joined_count: number;
+            max_participants: number;
+            start_time: Date;
+          }>(
+            `SELECT id, status, joined_count, max_participants, start_time
+             FROM activities WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+            [invite.target_activity_id],
+          );
+          const act = actRes.rows[0];
+          const userVerified = await client.query<{ ok: boolean }>(
+            `SELECT (email_verified_at IS NOT NULL) AS ok FROM users WHERE id = $1 AND status = 'ACTIVE' AND deleted_at IS NULL`,
+            [viewerId],
+          );
+          const existingPart = await client.query<{ status: string }>(
+            `SELECT status FROM activity_participants WHERE activity_id = $1 AND user_id = $2 LIMIT 1`,
+            [invite.target_activity_id, viewerId],
+          );
+          const prevStatus = existingPart.rows[0]?.status;
+          if (
+            act &&
+            userVerified.rows[0]?.ok &&
+            prevStatus !== 'CONFIRMED' &&
+            prevStatus !== 'REMOVED' &&
+            act.status === 'PUBLISHED' &&
+            Number(act.joined_count) < Number(act.max_participants) &&
+            new Date(act.start_time).getTime() > Date.now()
+          ) {
+            await client.query(
+              `INSERT INTO activity_participants (activity_id, user_id, role, status)
+               VALUES ($1, $2, 'PARTICIPANT', 'CONFIRMED')
+               ON CONFLICT (activity_id, user_id) DO UPDATE
+               SET status = 'CONFIRMED', joined_at = NOW(), left_at = NULL`,
+              [invite.target_activity_id, viewerId],
+            );
+            await client.query(
+              `UPDATE activities
+               SET joined_count = joined_count + 1,
+                   status = CASE WHEN joined_count + 1 >= max_participants THEN 'FULL' ELSE 'PUBLISHED' END
+               WHERE id = $1`,
+              [invite.target_activity_id],
+            );
+            const convRes = await client.query<{ id: string }>(
+              `SELECT id FROM conversations WHERE activity_id = $1 AND type = 'ACTIVITY_GROUP' LIMIT 1`,
+              [invite.target_activity_id],
+            );
+            if (convRes.rows[0]?.id) {
+              await client.query(
+                `INSERT INTO conversation_members (conversation_id, user_id, role, membership_status)
+                 VALUES ($1, $2, 'MEMBER', 'ACTIVE')
+                 ON CONFLICT (conversation_id, user_id) DO UPDATE
+                 SET membership_status = 'ACTIVE', joined_at = NOW(), left_at = NULL`,
+                [convRes.rows[0].id, viewerId],
+              );
+            }
+            joined = true;
+          }
+        }
+      }
+
       await client.query('COMMIT');
       return {
         connectedUserId: invite.inviter_user_id,
         activityId: invite.target_activity_id,
+        accessMode: invite.access_mode,
+        joined,
       };
     } catch (error) {
       await client.query('ROLLBACK');

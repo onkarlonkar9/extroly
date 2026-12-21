@@ -1,11 +1,21 @@
 import React, { useState } from 'react';
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { resolveCategoryCoverIllustration } from '../assets/illustrations';
 import { getTextStyle, useTheme } from '../theme';
 import type { CommunitySummary } from '../models/activity';
+import { AppIcon } from './AppIcon';
 import { Button } from './Button';
 import { EditorialIllustration } from './EditorialIllustration';
+import { PillBadge } from './PillBadge';
 
 export interface CommunityCardProps {
   community: CommunitySummary;
@@ -16,6 +26,17 @@ export interface CommunityCardProps {
   testID?: string;
 }
 
+function resolvePrivacyMeta(visibility?: CommunitySummary['visibility']) {
+  switch (visibility) {
+    case 'CLOSE_FRIENDS':
+      return { label: 'Close Friends', icon: 'favorite' as const, tone: 'secondary' as const };
+    case 'PRIVATE':
+      return { label: 'Private', icon: 'lock' as const, tone: 'neutral' as const };
+    default:
+      return { label: 'Public', icon: 'public' as const, tone: 'primary' as const };
+  }
+}
+
 export function CommunityCard({
   community,
   onPress,
@@ -24,16 +45,51 @@ export function CommunityCard({
   style,
   testID,
 }: CommunityCardProps): React.JSX.Element {
+  const { width: windowWidth } = useWindowDimensions();
   const { colors, fontsLoaded, radii } = useTheme();
   const [imageFailed, setImageFailed] = useState(false);
   const remoteCover = /^https?:\/\//i.test(community.coverUrl) && !imageFailed;
   const illustration = resolveCategoryCoverIllustration(community.categorySlug);
+  const privacy = resolvePrivacyMeta(community.visibility);
+  const capacityLabel = community.maxMembers
+    ? `${community.memberCount}/${community.maxMembers} members`
+    : `${community.memberCount} members`;
+  const isPendingRequest = community.viewerRequestStatus === 'PENDING';
+  const isFull = Boolean(community.isFull);
+  const isClosed = community.isOpenForJoining === false;
+  const defaultCardWidth = Math.min(Math.max(windowWidth - 48, 272), 344);
+
+  let actionLabel = 'Join';
+  let actionDisabled = false;
+  let actionHandler: (() => void) | undefined = onJoinPress;
+  if (community.isJoined) {
+    actionLabel = 'Open Group';
+    actionHandler = onPress;
+  } else if (isFull) {
+    actionLabel = 'Group Full';
+    actionDisabled = true;
+  } else if (isClosed) {
+    actionLabel = 'Closed';
+    actionDisabled = true;
+  } else if (isPendingRequest) {
+    actionLabel = 'Requested';
+    actionDisabled = true;
+  } else if (
+    community.joinPolicy === 'APPROVAL_REQUIRED' ||
+    community.visibility === 'PRIVATE' ||
+    community.visibility === 'CLOSE_FRIENDS'
+  ) {
+    actionLabel = 'Request';
+  }
+
+  const showFooterAction = Boolean(onJoinPress || community.isJoined);
 
   return (
     <View
       style={[
         styles.card,
         {
+          width: defaultCardWidth,
           borderRadius: 20,
           backgroundColor: colors.surfaceContainerLowest,
           borderColor: colors.outlineVariant,
@@ -45,89 +101,148 @@ export function CommunityCard({
       <Pressable
         accessible
         accessibilityRole="button"
-        accessibilityLabel={`${community.name}, ${community.memberCount} members, ${community.categoryName}${community.neighborhoodName ? `, near ${community.neighborhoodName}` : ''}`}
+        accessibilityLabel={`${community.name}, ${privacy.label}, ${capacityLabel}, ${community.categoryName}${community.hostName ? `, hosted by ${community.hostName}` : ''}`}
         onPress={onPress}
-        style={({ pressed }) => [styles.body, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.topSection, pressed && styles.pressed]}
       >
-        {remoteCover ? (
-          <Image
-            source={{ uri: community.coverUrl }}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            onError={() => setImageFailed(true)}
-            style={[styles.cover, { borderRadius: radii.lg }]}
-            accessibilityLabel={`${community.categoryName} community cover`}
-          />
-        ) : (
-          <EditorialIllustration name={illustration.key} width={56} height={56} borderRadius={16} />
-        )}
-        <View style={styles.copy}>
-          <Text
-            numberOfLines={1}
-            style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}
-          >
-            {community.name}
-          </Text>
-          <Text
-            numberOfLines={1}
-            style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
-          >
-            {`${community.memberCount} members · ${community.categoryName}`}
-          </Text>
-          {community.neighborhoodName ? (
+        <View style={styles.headerRow}>
+          {remoteCover ? (
+            <Image
+              source={{ uri: community.coverUrl }}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              onError={() => setImageFailed(true)}
+              style={[styles.cover, { borderRadius: radii.full }]}
+              accessibilityLabel={`${community.categoryName} community cover`}
+            />
+          ) : (
+            <EditorialIllustration name={illustration.key} width={52} height={52} borderRadius={26} />
+          )}
+
+          <View style={styles.titleBlock}>
+            <Text
+              numberOfLines={1}
+              style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}
+            >
+              {community.name}
+            </Text>
+
+            <View style={styles.countLine}>
+              <AppIcon name="groups" size={14} color={colors.onSurfaceVariant} />
+              <Text
+                numberOfLines={1}
+                style={[
+                  getTextStyle('label-sm', fontsLoaded),
+                  styles.shrinkText,
+                  { color: colors.onSurfaceVariant },
+                ]}
+              >
+                {capacityLabel}
+                {community.hostName ? ` · Host: ${community.hostName}` : ''}
+              </Text>
+            </View>
+
             <Text
               numberOfLines={1}
               style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
             >
-              {community.neighborhoodName}
+              {community.neighborhoodName
+                ? `${community.neighborhoodName} · ${community.categoryName}`
+                : community.categoryName}
             </Text>
-          ) : null}
+          </View>
         </View>
+
+        {community.description ? (
+          <Text
+            numberOfLines={2}
+            style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+          >
+            {community.description}
+          </Text>
+        ) : null}
       </Pressable>
-      {onJoinPress ? (
-        <Button
-          label={community.isJoined ? 'Joined' : 'Join'}
-          accessibilityLabel={
-            community.isJoined ? `Leave ${community.name}` : `Join ${community.name}`
-          }
-          accessibilityHint={community.isJoined ? 'Tap to leave this community.' : undefined}
-          compact
-          variant={community.isJoined ? 'secondary' : 'primary'}
-          disabled={!onJoinPress}
-          loading={isJoining}
-          onPress={onJoinPress}
-          testID={testID ? `${testID}-join` : 'community-card-join'}
-        />
-      ) : null}
+
+      <View style={styles.footerRow}>
+        <View style={styles.metaBadges}>
+          <PillBadge label={privacy.label} tone={privacy.tone} iconName={privacy.icon} />
+          {isFull ? <PillBadge label="Group Full" tone="warning" iconName="group" /> : null}
+        </View>
+
+        {showFooterAction ? (
+          <Button
+            label={actionLabel}
+            accessibilityLabel={
+              community.isJoined
+                ? `Open ${community.name}`
+                : isFull
+                  ? `${community.name} is full`
+                  : `${actionLabel} ${community.name}`
+            }
+            compact
+            variant={community.isJoined || actionDisabled ? 'secondary' : 'primary'}
+            disabled={actionDisabled || !actionHandler}
+            loading={isJoining}
+            onPress={actionHandler}
+            style={styles.actionBtn}
+            testID={testID ? `${testID}-join` : 'community-card-join'}
+          />
+        ) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    minHeight: 84,
-    width: 300,
     borderWidth: 1,
-    padding: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
+    padding: 14,
     gap: 10,
   },
-  body: {
-    flex: 1,
-    minWidth: 0,
+  topSection: {
+    gap: 8,
+  },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
   cover: {
-    width: 56,
-    height: 56,
+    width: 52,
+    height: 52,
+    flexShrink: 0,
   },
-  copy: {
+  titleBlock: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: 3,
+  },
+  countLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 0,
+  },
+  shrinkText: {
+    flexShrink: 1,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingTop: 2,
+  },
+  metaBadges: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  actionBtn: {
+    flexShrink: 0,
   },
   pressed: {
     opacity: 0.82,

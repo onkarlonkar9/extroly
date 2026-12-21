@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PUNE_ZONES, type PuneZone } from '@extroly/contracts';
@@ -25,6 +25,7 @@ export default function PeopleSearchScreen(): React.JSX.Element {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, fontsLoaded, radii } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
   const [searchText, setSearchText] = useState('');
   const [committedQuery, setCommittedQuery] = useState('');
   const [mode, setMode] = useState<PeopleTab>('directory');
@@ -81,9 +82,9 @@ export default function PeopleSearchScreen(): React.JSX.Element {
         <View style={styles.filtersRow}>
           <SegmentedTabPills
             items={[
-              { key: 'directory', label: 'All Pune' },
-              { key: 'suggested', label: 'Suggested' },
-              { key: 'nearby', label: 'Nearby' },
+              { key: 'directory', label: 'All Pune', iconName: 'public' },
+              { key: 'suggested', label: 'Suggested', iconName: 'auto_awesome' },
+              { key: 'nearby', label: 'Nearby', iconName: 'near_me' },
             ]}
             selectedKey={mode}
             onSelect={(next) => setMode(next)}
@@ -95,19 +96,31 @@ export default function PeopleSearchScreen(): React.JSX.Element {
             {zone ? (
               <FilterChip
                 label={`${zone.charAt(0) + zone.slice(1).toLowerCase()} Pune`}
+                iconName="location_on"
                 selected
                 onPress={() => setZone(undefined)}
               />
             ) : null}
             {verifiedOnly ? (
-              <FilterChip label="Verified" selected onPress={() => setVerifiedOnly(false)} />
+              <FilterChip
+                label="Verified"
+                iconName="verified"
+                selected
+                onPress={() => setVerifiedOnly(false)}
+              />
             ) : null}
             {mutualOnly ? (
-              <FilterChip label="Mutual plans" selected onPress={() => setMutualOnly(false)} />
+              <FilterChip
+                label="Mutual plans"
+                iconName="groups"
+                selected
+                onPress={() => setMutualOnly(false)}
+              />
             ) : null}
             {minSharedInterests ? (
               <FilterChip
                 label={`${minSharedInterests}+ shared interests`}
+                iconName="interests"
                 selected
                 onPress={() => setMinSharedInterests(undefined)}
               />
@@ -204,16 +217,24 @@ export default function PeopleSearchScreen(): React.JSX.Element {
         title="Filter Pune Neighbors"
         testID="people-filters-sheet"
       >
-        <View style={styles.sheetStack}>
+        <ScrollView
+          style={{ maxHeight: Math.max(240, Math.round(windowHeight * 0.58)), flexShrink: 1 }}
+          contentContainerStyle={styles.sheetStack}
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.filterGroup}>
-            <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
-              Pune Zone
-            </Text>
+            <View style={styles.filterHeader}>
+              <AppIcon name="location_on" size={16} color={colors.primary} />
+              <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
+                Pune Zone
+              </Text>
+            </View>
             <View style={styles.chipsWrap}>
               {PUNE_ZONES.map((z) => (
                 <FilterChip
                   key={z}
                   label={z.charAt(0) + z.slice(1).toLowerCase()}
+                  iconName="near_me"
                   selected={zone === z}
                   onPress={() => setZone((prev) => (prev === z ? undefined : z))}
                 />
@@ -222,14 +243,18 @@ export default function PeopleSearchScreen(): React.JSX.Element {
           </View>
 
           <View style={styles.filterGroup}>
-            <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
-              Shared interests
-            </Text>
+            <View style={styles.filterHeader}>
+              <AppIcon name="interests" size={16} color={colors.primary} />
+              <Text style={[getTextStyle('title-sm', fontsLoaded), { color: colors.onSurface }]}>
+                Shared interests
+              </Text>
+            </View>
             <View style={styles.chipsWrap}>
               {[1, 2, 3].map((min) => (
                 <FilterChip
                   key={min}
                   label={`${min}+ shared`}
+                  iconName="auto_awesome"
                   selected={minSharedInterests === min}
                   onPress={() =>
                     setMinSharedInterests((prev) => (prev === min ? undefined : min))
@@ -240,37 +265,45 @@ export default function PeopleSearchScreen(): React.JSX.Element {
           </View>
 
           <View style={styles.switchRow}>
-            <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurface }]}>
-              Verified identity or host only
-            </Text>
+            <View style={styles.switchLabelRow}>
+              <AppIcon name="verified" size={18} color={colors.primary} />
+              <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurface }]}>
+                Verified identity or host only
+              </Text>
+            </View>
             <Switch value={verifiedOnly} onValueChange={setVerifiedOnly} />
           </View>
 
           <View style={styles.switchRow}>
-            <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurface }]}>
-              Mutual plans attended together
-            </Text>
+            <View style={styles.switchLabelRow}>
+              <AppIcon name="groups" size={18} color={colors.primary} />
+              <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurface }]}>
+                Mutual plans attended together
+              </Text>
+            </View>
             <Switch value={mutualOnly} onValueChange={setMutualOnly} />
           </View>
+        </ScrollView>
 
-          <View style={styles.sheetActions}>
-            <Button
-              label="Reset"
-              variant="secondary"
-              onPress={() => {
-                setZone(undefined);
-                setVerifiedOnly(false);
-                setMutualOnly(false);
-                setMinSharedInterests(undefined);
-              }}
-              style={styles.flexBtn}
-            />
-            <Button
-              label="Apply filters"
-              onPress={() => setFiltersVisible(false)}
-              style={styles.flexBtn}
-            />
-          </View>
+        <View style={styles.sheetActions}>
+          <Button
+            label="Reset"
+            iconName="restart_alt"
+            variant="secondary"
+            onPress={() => {
+              setZone(undefined);
+              setVerifiedOnly(false);
+              setMutualOnly(false);
+              setMinSharedInterests(undefined);
+            }}
+            style={styles.flexBtn}
+          />
+          <Button
+            label="Apply filters"
+            iconName="check"
+            onPress={() => setFiltersVisible(false)}
+            style={styles.flexBtn}
+          />
         </View>
       </BottomSheet>
     </View>
@@ -296,13 +329,16 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1 },
   sheetStack: { gap: 16, paddingBottom: 12 },
   filterGroup: { gap: 8 },
+  filterHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 44,
+    gap: 10,
   },
+  switchLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   sheetActions: { flexDirection: 'row', gap: 10 },
   flexBtn: { flex: 1 },
 });

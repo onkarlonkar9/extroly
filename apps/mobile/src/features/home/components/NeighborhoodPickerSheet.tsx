@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { DiscoveryRadiusKm } from '@extroly/contracts';
 import type { NeighborhoodDto } from '../../auth/api/authApi';
 import { useNeighborhoodsQuery } from '../../auth/hooks/useAuthMutations';
@@ -30,12 +30,14 @@ export function NeighborhoodPickerSheet({
   onApplied,
 }: NeighborhoodPickerSheetProps): React.JSX.Element {
   const { colors, fontsLoaded } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
   const neighborhoodsQuery = useNeighborhoodsQuery();
   const updateProfile = useUpdateOwnProfileMutation();
   const isOffline = useNetworkStore(selectIsOffline);
   const [search, setSearch] = useState('');
   const [selectedNeighborhoodId, setSelectedNeighborhoodId] = useState(neighborhoodId ?? '');
   const [selectedRadius, setSelectedRadius] = useState<DiscoveryRadiusKm>(radiusKm);
+  const listMaxHeight = Math.max(180, Math.round(windowHeight * 0.42));
 
   useEffect(() => {
     if (visible) {
@@ -74,6 +76,7 @@ export function NeighborhoodPickerSheet({
     <FilterChip
       key={item.id}
       label={item.name}
+      iconName="location_on"
       selected={selectedNeighborhoodId === item.id}
       onPress={() => setSelectedNeighborhoodId(item.id)}
       testID={`home-neighborhood-${item.id}`}
@@ -105,6 +108,7 @@ export function NeighborhoodPickerSheet({
             <FilterChip
               key={radius}
               label={`${radius} km`}
+              iconName={radius <= 5 ? 'near_me' : 'location_on'}
               selected={selectedRadius === radius}
               onPress={() => setSelectedRadius(radius)}
               testID={`home-radius-${radius}`}
@@ -114,7 +118,7 @@ export function NeighborhoodPickerSheet({
       </View>
 
       <ScrollView
-        style={styles.neighborhoodList}
+        style={[styles.neighborhoodList, { maxHeight: listMaxHeight }]}
         contentContainerStyle={styles.neighborhoodContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -153,6 +157,7 @@ export function NeighborhoodPickerSheet({
       ) : null}
       <Button
         label="Apply"
+        iconName="check"
         fullWidth
         loading={updateProfile.isPending}
         disabled={!selectedNeighborhoodId || isOffline}
@@ -173,7 +178,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   neighborhoodList: {
-    maxHeight: 300,
+    flexShrink: 1,
   },
   neighborhoodContent: {
     gap: 16,

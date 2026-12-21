@@ -104,6 +104,7 @@ export function PillBadge({
       <Text
         allowFontScaling
         maxFontSizeMultiplier={1.35}
+        numberOfLines={1}
         style={[getTextStyle('label-md', fontsLoaded), styles.text, { color: palette.text }]}
       >
         {label}
@@ -117,11 +118,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
+    flexShrink: 0,
     gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   text: {
-    flexShrink: 1,
+    flexShrink: 0,
   },
 });

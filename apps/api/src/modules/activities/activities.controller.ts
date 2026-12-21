@@ -12,10 +12,19 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { UuidSchema } from '@extroly/contracts';
+import {
+  AddActivityMembersSchema,
+  type AddActivityMembersInput,
+  CreateActivityInviteLinkSchema,
+  type CreateActivityInviteLinkInput,
+  RespondInvitationSchema,
+  type RespondInvitationInput,
+  UuidSchema,
+} from '@extroly/contracts';
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ActivitiesService } from './activities.service';
+import { ActivityInvitationsService } from './activity-invitations.service';
 import { ActivitiesMeQuerySchema, type ActivitiesMeQuery } from './dto/activities-me-query.dto';
 import { JoinActivitySchema, type JoinActivityInput } from './dto/join-activity.dto';
 import { LeaveActivitySchema, type LeaveActivityInput } from './dto/leave-activity.dto';
@@ -40,6 +49,7 @@ export class ActivitiesController {
     private readonly participationRead: ParticipationReadService,
     private readonly participation: ParticipationService,
     private readonly feedback: FeedbackService,
+    private readonly invitations: ActivityInvitationsService,
   ) {}
 
   @Post()
@@ -64,6 +74,21 @@ export class ActivitiesController {
   @Get('communities/hostable')
   getHostableCommunities(@CurrentUser() viewer: AuthenticatedUser) {
     return this.activities.getHostableCommunities(viewer.id);
+  }
+
+  @Get('invitations/mine')
+  listMyInvitations(@CurrentUser() viewer: AuthenticatedUser) {
+    return this.invitations.listMyInvitations(viewer.id);
+  }
+
+  @Post('invitations/:invitationId/respond')
+  @HttpCode(HttpStatus.OK)
+  respondToInvitation(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Param('invitationId', { schema: UuidSchema }) invitationId: string,
+    @Body({ schema: RespondInvitationSchema }) input: RespondInvitationInput,
+  ) {
+    return this.invitations.respondToInvitation(viewer.id, invitationId, input);
   }
 
   @Patch(':id')
@@ -194,5 +219,45 @@ export class ActivitiesController {
     @Body({ schema: ActivityFeedbackSchema }) input: ActivityFeedbackInput,
   ) {
     return this.feedback.submit(viewer.id, id, input);
+  }
+
+  @Get(':id/invitations')
+  @UseGuards(HostOwnershipGuard)
+  getInvitations(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) id: string,
+  ) {
+    return this.invitations.getActivityInvitationsAndLinks(viewer.id, id);
+  }
+
+  @Post(':id/invitations')
+  @UseGuards(HostOwnershipGuard)
+  addOrInviteMembers(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) id: string,
+    @Body({ schema: AddActivityMembersSchema }) input: AddActivityMembersInput,
+  ) {
+    return this.invitations.addOrInviteMembers(viewer.id, id, input);
+  }
+
+  @Post(':id/invite-links')
+  @UseGuards(HostOwnershipGuard)
+  createInviteLink(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) id: string,
+    @Body({ schema: CreateActivityInviteLinkSchema }) input: CreateActivityInviteLinkInput,
+  ) {
+    return this.invitations.createInviteLink(viewer.id, id, input);
+  }
+
+  @Delete(':id/invite-links/:inviteId')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(HostOwnershipGuard)
+  revokeInviteLink(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) id: string,
+    @Param('inviteId', { schema: UuidSchema }) inviteId: string,
+  ) {
+    return this.invitations.revokeInviteLink(viewer.id, id, inviteId);
   }
 }

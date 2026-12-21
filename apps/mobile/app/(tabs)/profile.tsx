@@ -7,6 +7,7 @@ import {
   ActivityCard,
   ExtrolyBrandMark,
   IconButton,
+  ImageCropModal,
   OfflineStatusBanner,
   SegmentedTabPills,
   StateWrapper,
@@ -25,7 +26,6 @@ import {
 import { useOwnProfileQuery } from '../../src/features/profile/hooks/useProfileQueries';
 import { useProfilePhotoUpload } from '../../src/features/profile/hooks/useProfilePhotoUpload';
 import { useMyActivitiesQuery } from '../../src/features/activities/hooks/useActivityDetail';
-import { GoLiveButton, GoLiveModal, ActiveAvailabilityBanner, useMySpontaneous } from '../../src/features/spontaneous';
 
 type ActivityTab = 'upcoming' | 'created' | 'past';
 
@@ -101,11 +101,10 @@ export default function ProfileTabScreen(): React.JSX.Element {
     isUploading: photoUploading,
     photoUri: uploadedPhotoUri,
     error: photoError,
+    cropModalProps,
   } = useProfilePhotoUpload();
   const [activityTab, setActivityTab] = useState<ActivityTab>('upcoming');
   const activitiesQuery = useMyActivitiesQuery(activityTab);
-  const [goLiveModalVisible, setGoLiveModalVisible] = useState(false);
-  const mySpontaneous = useMySpontaneous();
 
   if (!profileQuery.data && profileQuery.isLoading) {
     return (
@@ -292,13 +291,6 @@ export default function ProfileTabScreen(): React.JSX.Element {
               onPress={() => router.push('/profile/edit' as Href)}
               testID="profile-edit-button"
             />
-
-            {/* Spontaneous Availability Section */}
-            {mySpontaneous.data ? (
-              <ActiveAvailabilityBanner availability={mySpontaneous.data} />
-            ) : (
-              <GoLiveButton onPress={() => setGoLiveModalVisible(true)} variant="card" />
-            )}
 
             {profile.profileCompletionPct < 100 ? (
               <CompletionProgressCard
@@ -520,9 +512,7 @@ export default function ProfileTabScreen(): React.JSX.Element {
           </View>
         </View>
       </ScrollView>
-      
-      {/* Go Live Modal */}
-      <GoLiveModal visible={goLiveModalVisible} onClose={() => setGoLiveModalVisible(false)} />
+      <ImageCropModal {...cropModalProps} />
     </View>
   );
 }

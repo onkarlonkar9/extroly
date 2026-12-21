@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ActivitiesController } from './activities.controller';
 import { ActivityPhase2Controller } from './activity-phase2.controller';
 import { ActivitiesService } from './activities.service';
+import { ActivityInvitationsService } from './activity-invitations.service';
 import { ActivityLifecycleService } from './activity-lifecycle.service';
 import { CheckInWaitlistService } from './checkin-waitlist.service';
 import { FeedbackService } from './feedback.service';
@@ -17,6 +18,7 @@ import { MediaModule } from '../media/media.module';
   controllers: [ActivitiesController, ActivityPhase2Controller],
   providers: [
     ActivitiesService,
+    ActivityInvitationsService,
     ActivityLifecycleService,
     CheckInWaitlistService,
     FeedbackService,

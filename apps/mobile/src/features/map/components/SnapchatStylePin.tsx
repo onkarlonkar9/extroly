@@ -1,40 +1,30 @@
 /**
- * Snapchat-style activity pin marker
- * Circular, category-colored with icon, time badge, and urgency indicators
+ * Snapchat-style activity & cluster pin markers.
+ * Uses canonical DB category colors/icons, confirmed viewer badges, and multi-category cluster rings.
  */
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { AppIcon, type AppIconName } from '../../../shared/components';
 import { APP_ICON_NAMES } from '../../../shared/components/iconGlyphs';
 import { useTheme } from '../../../shared/theme';
-import { getMapCategoryColor } from '../mapboxStyle';
+import { getMapCategoryColor, resolveMapCategory } from '../mapboxStyle';
 
 export interface SnapchatStylePinProps {
   categorySlug: string;
-  categoryColor: string;
-  categoryIcon: string;
-  timeLabel: string; // "2h", "Today", "Tomorrow", "In 30m"
-  isUrgent: boolean; // Filling fast / starts soon
+  categoryColor?: string;
+  categoryIcon?: string;
+  timeLabel: string;
+  isUrgent: boolean;
   spotsLeft: number;
   totalSpots: number;
+  selected?: boolean;
+  viewerStatus?: 'HOST' | 'JOINED' | 'PENDING' | 'NONE';
 }
 
-const CATEGORY_ICONS: Record<string, AppIconName> = {
-  sports: 'sports_soccer',
-  'food-dining': 'restaurant',
-  'arts-crafts': 'palette',
-  'outdoor-adventure': 'landscape',
-  'social-games': 'casino',
-  'learning-skills': 'menu_book',
-  wellness: 'self_improvement',
-  community: 'groups',
-  'nightlife-events': 'celebration',
-};
-
-function resolvePinIcon(categorySlug: string, categoryIcon: string): AppIconName {
-  const mapped = CATEGORY_ICONS[categorySlug];
-  if (mapped) return mapped;
-  if ((APP_ICON_NAMES as readonly string[]).includes(categoryIcon)) {
+function resolvePinIcon(categorySlug: string, categoryIcon?: string): AppIconName {
+  const canonical = resolveMapCategory(categorySlug);
+  if (canonical.icon !== 'place') return canonical.icon;
+  if (categoryIcon && (APP_ICON_NAMES as readonly string[]).includes(categoryIcon)) {
     return categoryIcon as AppIconName;
   }
   return 'place';
@@ -47,45 +37,68 @@ export function SnapchatStylePin({
   timeLabel,
   isUrgent,
   spotsLeft,
-}: SnapchatStylePinProps) {
+  selected = false,
+  viewerStatus = 'NONE',
+}: SnapchatStylePinProps): React.JSX.Element {
   const { colors } = useTheme();
-  const pinColor = getMapCategoryColor(categorySlug) || categoryColor || colors.primaryContainer;
+  const canonical = resolveMapCategory(categorySlug);
+  const pinColor = canonical.label !== 'Plan' ? canonical.color : categoryColor || colors.primaryContainer;
   const icon = resolvePinIcon(categorySlug, categoryIcon);
   const showSpotsWarning = spotsLeft <= 2 && spotsLeft > 0;
+  const isConfirmed = viewerStatus === 'HOST' || viewerStatus === 'JOINED';
 
   return (
-    <View style={styles.container}>
-      {/* Main pin circle */}
+    <View style={[styles.container, selected && styles.selectedScale]}>
+      {selected ? (
+        <View
+          style={[
+            styles.selectedHalo,
+            { backgroundColor: colors.primaryContainer, borderColor: colors.primary },
+          ]}
+        />
+      ) : null}
+
       <View
         style={[
           styles.pinCircle,
           {
             backgroundColor: pinColor,
-            borderColor: colors.onPrimary,
+            borderColor: selected ? colors.primary : colors.onPrimary,
+            borderWidth: selected ? 3 : 2.5,
             shadowColor: colors.shadow,
           },
         ]}
       >
-        {/* Urgency dot (top-right) */}
-        {isUrgent && (
+        {isConfirmed ? (
+          <View
+            style={[
+              styles.confirmedBadge,
+              { backgroundColor: colors.tertiary, borderColor: colors.onPrimary },
+            ]}
+          >
+            <AppIcon name="check" size={10} color={colors.onTertiary} />
+          </View>
+        ) : isUrgent ? (
           <View
             style={[
               styles.urgentDot,
               { backgroundColor: colors.error, borderColor: colors.onPrimary },
             ]}
           />
-        )}
+        ) : null}
 
-        {/* Category icon */}
-        <AppIcon name={icon} size={24} color={colors.onPrimary} />
+        <AppIcon name={icon} size={22} color={colors.onPrimary} />
 
-        {/* Time badge (bottom-center) */}
-        <View style={[styles.timeBadge, { backgroundColor: colors.scrimHero }]}>
+        <View
+          style={[
+            styles.timeBadge,
+            { backgroundColor: selected ? colors.primary : colors.scrimHero },
+          ]}
+        >
           <Text style={[styles.timeBadgeText, { color: colors.onPrimary }]}>{timeLabel}</Text>
         </View>
 
-        {/* Low spots warning (top-left) */}
-        {showSpotsWarning && (
+        {showSpotsWarning ? (
           <View
             style={[
               styles.spotsBadge,
@@ -94,11 +107,15 @@ export function SnapchatStylePin({
           >
             <Text style={[styles.spotsBadgeText, { color: colors.onPrimary }]}>{spotsLeft}</Text>
           </View>
-        )}
+        ) : null}
       </View>
 
-      {/* Shadow pin stem (optional for depth) */}
-      <View style={[styles.pinStem, { backgroundColor: colors.outlineVariant }]} />
+      <View
+        style={[
+          styles.pinStem,
+          { backgroundColor: selected ? colors.primary : colors.outlineVariant },
+        ]}
+      />
     </View>
   );
 }
@@ -108,20 +125,37 @@ export function SnapchatStyleClusterPin({
   categoryMix,
 }: {
   count: number;
-  categoryMix: string[]; // Up to 3 category slugs for gradient
-}) {
+  categoryMix: string[];
+}): React.JSX.Element {
   const { colors } = useTheme();
-  const size = count >= 10 ? 64 : 56;
-  const categoryColors = categoryMix.slice(0, 3).map((slug) => getMapCategoryColor(slug));
-  const avgColor = categoryColors[0] ?? colors.primaryContainer;
+  const size = count >= 15 ? 64 : count >= 6 ? 58 : 52;
+  const ringColors = categoryMix
+    .slice(0, 3)
+    .map((slug) => getMapCategoryColor(slug))
+    .filter(Boolean);
+  const primaryRingColor = ringColors[0] ?? colors.primaryContainer;
 
   return (
-    <View style={[styles.clusterContainer, { width: size, height: size, borderRadius: size / 2 }]}>
+    <View style={[styles.clusterOuter, { width: size + 14, height: size + 14 }]}>
       <View
         style={[
-          styles.clusterCircle,
+          styles.clusterHalo,
           {
-            backgroundColor: avgColor,
+            width: size + 14,
+            height: size + 14,
+            borderRadius: (size + 14) / 2,
+            backgroundColor: primaryRingColor,
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.clusterContainer,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: primaryRingColor,
             borderColor: colors.onPrimary,
             shadowColor: colors.shadow,
           },
@@ -130,6 +164,19 @@ export function SnapchatStyleClusterPin({
         <Text style={[styles.clusterCount, { color: colors.onPrimary }]}>
           {count >= 100 ? '99+' : count}
         </Text>
+        {ringColors.length > 1 ? (
+          <View style={styles.mixDotsRow}>
+            {ringColors.map((dotColor, index) => (
+              <View
+                key={`${dotColor}-${index}`}
+                style={[
+                  styles.mixDot,
+                  { backgroundColor: dotColor, borderColor: colors.onPrimary },
+                ]}
+              />
+            ))}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -138,15 +185,29 @@ export function SnapchatStyleClusterPin({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 6,
+    paddingHorizontal: 6,
+  },
+  selectedScale: {
+    transform: [{ scale: 1.1 }],
+  },
+  selectedHalo: {
+    position: 'absolute',
+    top: 0,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    opacity: 0.28,
+    borderWidth: 2,
   },
   pinCircle: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.22,
     shadowOffset: { width: 0, height: 3 },
     shadowRadius: 6,
     elevation: 6,
@@ -155,10 +216,21 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -3,
     right: -3,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
     borderWidth: 2,
+  },
+  confirmedBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   timeBadge: {
     position: 'absolute',
@@ -187,32 +259,44 @@ const styles = StyleSheet.create({
   },
   spotsBadgeText: {
     fontSize: 11,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   pinStem: {
     width: 2,
     height: 8,
-    marginTop: -2,
+    marginTop: 2,
+  },
+  clusterOuter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clusterHalo: {
+    position: 'absolute',
+    opacity: 0.24,
   },
   clusterContainer: {
+    borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  clusterCircle: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 999,
-    borderWidth: 2.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.24,
     shadowOffset: { width: 0, height: 3 },
     shadowRadius: 8,
     elevation: 8,
   },
   clusterCount: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    letterSpacing: 0.5,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  mixDotsRow: {
+    flexDirection: 'row',
+    gap: 3,
+    marginTop: 1,
+  },
+  mixDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    borderWidth: 1,
   },
 });

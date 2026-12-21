@@ -1,5 +1,6 @@
 import type {
   ActivityInvitationStatus,
+  ActivityInviteAccessMode,
   ActivityVisibility,
   AnnouncementAudience,
   BookingStatus,
@@ -7,6 +8,8 @@ import type {
   ClientPlatform,
   CommunityInviteStatus,
   CommunityJoinRequestStatus,
+  CommunityMemberRole,
+  CommunityVisibility,
   ExperienceSessionStatus,
   InviteType,
   KudosBadge,
@@ -344,15 +347,61 @@ export interface ActivityInvitationDto {
   activityId: string;
   inviterUserId: string;
   inviteeUserId: string;
+  inviterName?: string;
+  inviterAvatarUrl?: string | null;
+  inviteeName?: string;
+  inviteeAvatarUrl?: string | null;
+  activityTitle?: string;
+  activityVenueName?: string;
+  activityStartTime?: string;
+  activityVisibility?: ActivityVisibility;
+  activityCategoryName?: string;
+  activityCoverUrl?: string | null;
+  activityJoinedCount?: number;
+  activityMaxParticipants?: number;
   message: string | null;
   status: ActivityInvitationStatus;
   respondedAt: string | null;
   createdAt: string;
 }
 
+export interface ActivityInviteLinkDto {
+  id: string;
+  code: string;
+  targetActivityId: string;
+  accessMode: ActivityInviteAccessMode;
+  shareUrl: string;
+  qrPayload: string;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string | null;
+  isRevoked: boolean;
+  createdAt: string;
+}
+
+export interface ActivityGroupSummaryDto {
+  activityId: string;
+  conversationId: string;
+  title: string;
+  coverUrl: string;
+  startTime: string;
+  venueName: string;
+  visibility: ActivityVisibility;
+  status: string;
+  joinedCount: number;
+  maxParticipants: number;
+  hostName: string;
+  hostAvatarUrl: string | null;
+  viewerRole: 'HOST' | 'PARTICIPANT';
+  unreadCount: number;
+  lastMessagePreview: string | null;
+  lastMessageAt: string | null;
+}
+
 export interface CommunityJoinRequestDto {
   id: string;
   communityId: string;
+  communityName?: string;
   userId: string;
   displayName?: string;
   avatarUrl?: string | null;
@@ -365,7 +414,16 @@ export interface CommunityJoinRequestDto {
 export interface CommunityInviteDto {
   id: string;
   communityId: string;
+  communityName?: string;
+  communityDescription?: string;
+  communityVisibility?: CommunityVisibility;
+  communityCoverUrl?: string | null;
+  communityMemberCount?: number;
+  communityMaxMembers?: number | null;
+  hostName?: string | null;
   inviterUserId: string;
+  inviterName?: string | null;
+  inviterAvatarUrl?: string | null;
   inviteeUserId: string | null;
   code: string;
   status: CommunityInviteStatus;
@@ -390,6 +448,17 @@ export interface SharedMediaItemDto {
   senderId: string | null;
   senderName: string | null;
   createdAt: string;
+}
+
+export interface UpgradedCommunityCardFields {
+  visibility: CommunityVisibility;
+  maxMembers: number | null;
+  isOpenForJoining: boolean;
+  isFull: boolean;
+  creatorUserId?: string;
+  hostName: string | null;
+  viewerRole: CommunityMemberRole | null;
+  viewerRequestStatus: CommunityJoinRequestStatus | null;
 }
 
 export interface ExperienceSessionDto {

@@ -142,13 +142,14 @@ function membershipErrorMessage(error: unknown, targetJoined: boolean): string {
   return targetJoined ? TOAST_MESSAGES.COMMUNITY_JOIN_ERROR : TOAST_MESSAGES.COMMUNITY_LEAVE_ERROR;
 }
 
-export function useCommunitiesQuery(params: CommunityListParams) {
+export function useCommunitiesQuery(params: CommunityListParams, enabled = true) {
   return useInfiniteQuery({
     queryKey: communityQueryKeys.directory(params),
     queryFn: ({ pageParam, signal }) => communitiesApi.list(params, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) =>
       lastPage.hasMore && lastPage.cursor ? lastPage.cursor : undefined,
+    enabled,
     staleTime: 30_000,
     meta: { persist: true },
   });

@@ -77,7 +77,7 @@ const ALL_CATEGORIES: readonly CategoryTileSpec[] = [
     slug: 'tech-social',
     label: 'Tech & Social',
     subtitle: 'Co-working sessions & indie builders',
-    iconName: 'laptop_mac',
+    iconName: 'bolt',
     illustration: 'cover_tech_social',
   },
 ];
@@ -304,7 +304,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   tileCard: {
-    width: '48%',
+    width: '47.5%',
+    minWidth: 140,
     flexGrow: 1,
     padding: 12,
     borderWidth: 1,

@@ -23,7 +23,11 @@ interface MapCategoryChipsProps {
   categories: MapCategoryChip[];
   selectedCategories: string[];
   onToggleCategory: (slug: string | null) => void;
-  topInset?: number;
+  topOffset?: number;
+  onOpenSearch?: () => void;
+  hasSearchQuery?: boolean;
+  onOpenFilters?: () => void;
+  activeFilterCount?: number;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -32,16 +36,18 @@ export function MapCategoryChips({
   categories,
   selectedCategories,
   onToggleCategory,
-  topInset = 0,
+  topOffset = 10,
+  onOpenSearch,
+  hasSearchQuery = false,
+  onOpenFilters,
+  activeFilterCount = 0,
 }: MapCategoryChipsProps) {
   const { colors, fontsLoaded } = useTheme();
 
   const hasSelection = selectedCategories.length > 0;
 
   return (
-    <View style={[styles.container, { 
-      top: topInset + 70,
-    }]}>
+    <View style={[styles.container, { top: topOffset }]} pointerEvents="box-none">
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -49,6 +55,60 @@ export function MapCategoryChips({
         contentContainerStyle={styles.scrollContent}
       >
         <View style={styles.chipsContainer}>
+          {onOpenSearch ? (
+            <Pressable
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel="Search plans on map"
+              onPress={onOpenSearch}
+              style={[
+                styles.actionPill,
+                {
+                  backgroundColor: hasSearchQuery ? colors.primaryContainer : colors.surface,
+                  borderColor: hasSearchQuery ? colors.primary : colors.outlineVariant,
+                  shadowColor: colors.shadow,
+                },
+              ]}
+              testID="explore-map-search"
+            >
+              <AppIcon
+                name="search"
+                size={18}
+                color={hasSearchQuery ? colors.primary : colors.onSurfaceVariant}
+              />
+            </Pressable>
+          ) : null}
+
+          {onOpenFilters ? (
+            <Pressable
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel={`Filter map plans${activeFilterCount > 0 ? `, ${activeFilterCount} active` : ''}`}
+              onPress={onOpenFilters}
+              style={[
+                styles.actionPill,
+                activeFilterCount > 0 && styles.actionPillWithCount,
+                {
+                  backgroundColor: activeFilterCount > 0 ? colors.primaryContainer : colors.surface,
+                  borderColor: activeFilterCount > 0 ? colors.primary : colors.outlineVariant,
+                  shadowColor: colors.shadow,
+                },
+              ]}
+              testID="explore-map-open-filters"
+            >
+              <AppIcon
+                name="tune"
+                size={18}
+                color={activeFilterCount > 0 ? colors.primary : colors.onSurfaceVariant}
+              />
+              {activeFilterCount > 0 ? (
+                <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.primary }]}>
+                  {activeFilterCount}
+                </Text>
+              ) : null}
+            </Pressable>
+          ) : null}
+
           {/* "All" chip */}
           <CategoryChipItem
             label="All"
@@ -164,17 +224,37 @@ const styles = StyleSheet.create({
   },
   chipsContainer: {
     flexDirection: 'row',
-    paddingLeft: 16,
-    paddingRight: 100, // Extra padding at end so last chip is fully visible
+    alignItems: 'center',
+    paddingLeft: 14,
+    paddingRight: 28,
   },
-  chip: {
+  actionPill: {
+    height: 36,
+    minWidth: 36,
+    paddingHorizontal: 9,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    marginRight: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 24,
+    justifyContent: 'center',
+    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  actionPillWithCount: {
+    gap: 4,
+    paddingHorizontal: 11,
+  },
+  chip: {
+    height: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 11,
+    borderRadius: 18,
     borderWidth: 1.5,
-    marginRight: 12,
+    marginRight: 6,
     shadowOpacity: 0.08,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 6,

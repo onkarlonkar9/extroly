@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import { AppIcon } from '../../../shared/components/AppIcon';
 import { Avatar } from '../../../shared/components/Avatar';
 import { IconButton } from '../../../shared/components/IconButton';
 import { getTextStyle, useTheme } from '../../../shared/theme';
@@ -60,6 +61,43 @@ export function MessageBubble({
       >
         <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
           Message from blocked user hidden
+        </Text>
+      </View>
+    );
+  }
+
+  if (message.kind === 'ANNOUNCEMENT') {
+    const announcer = message.sender?.displayName ?? 'Host';
+    return (
+      <View
+        style={[
+          styles.announcementCard,
+          {
+            backgroundColor: colors.secondaryContainer,
+            borderColor: colors.secondary,
+            borderRadius: radii.xl,
+          },
+        ]}
+        testID={`announcement-message-${message.id}`}
+      >
+        <View style={styles.announcementHeader}>
+          <AppIcon name="campaign" size={18} color={colors.onSecondaryContainer} />
+          <Text
+            style={[
+              getTextStyle('label-md', fontsLoaded),
+              { color: colors.onSecondaryContainer, flex: 1 },
+            ]}
+          >
+            Announcement · {announcer}
+          </Text>
+          <Text
+            style={[getTextStyle('mono-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+          >
+            {formatTime(message.createdAt ?? '')}
+          </Text>
+        </View>
+        <Text style={[getTextStyle('body-md', fontsLoaded), { color: colors.onSurface }]}>
+          {message.body ?? ''}
         </Text>
       </View>
     );
@@ -218,6 +256,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     textAlign: 'center',
+  },
+  announcementCard: {
+    borderWidth: 1,
+    padding: 12,
+    gap: 6,
+    marginVertical: 2,
+  },
+  announcementHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   hiddenRow: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 8 },
   messageRow: { width: '100%', flexDirection: 'row', alignItems: 'flex-end', gap: 8 },

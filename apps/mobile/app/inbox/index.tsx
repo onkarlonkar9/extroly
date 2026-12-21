@@ -55,10 +55,10 @@ export default function MessagesInboxScreen(): React.JSX.Element {
   const allCount = conversationsQuery.data?.pages.flatMap((page) => page.items).length ?? 0;
   const hasMore = conversationsQuery.hasNextPage;
   const filters = [
-    { key: 'all', label: `All (${allCount}${hasMore ? '+' : ''})` },
-    { key: 'activity_group', label: 'Plan Groups' },
-    { key: 'community', label: 'Communities' },
-    { key: 'direct', label: 'Direct' },
+    { key: 'all', label: `All (${allCount}${hasMore ? '+' : ''})`, iconName: 'apps' as const },
+    { key: 'activity_group', label: 'Plans', iconName: 'groups' as const },
+    { key: 'community', label: 'Groups', iconName: 'diversity_3' as const },
+    { key: 'direct', label: 'Direct', iconName: 'chat_bubble_outline' as const },
   ] as const;
 
   useEffect(() => {

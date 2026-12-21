@@ -247,6 +247,56 @@ export class NotificationEventListener {
     });
   }
 
+  @OnEvent('activity.invited', { suppressErrors: true })
+  async onActivityInvited(event: {
+    activityId: string;
+    activityTitle: string;
+    hostUserId: string;
+    inviteeUserId: string;
+  }): Promise<void> {
+    await this.safely('activity.invited', async () => {
+      await this.notifications.createAndDispatch(
+        {
+          recipientUserId: event.inviteeUserId,
+          actorUserId: event.hostUserId,
+          category: 'REQUESTS',
+          type: 'ACTIVITY_INVITATION',
+          title: 'Private plan invitation',
+          body: `You’re invited to ${event.activityTitle}.`,
+          targetType: 'ACTIVITY',
+          targetId: event.activityId,
+          deepLinkPath: `/activities/${event.activityId}`,
+        },
+        { category: 'JOIN_UPDATE' },
+      );
+    });
+  }
+
+  @OnEvent('activity.participant_added', { suppressErrors: true })
+  async onParticipantAdded(event: {
+    activityId: string;
+    activityTitle: string;
+    hostUserId: string;
+    userId: string;
+  }): Promise<void> {
+    await this.safely('activity.participant_added', async () => {
+      await this.notifications.createAndDispatch(
+        {
+          recipientUserId: event.userId,
+          actorUserId: event.hostUserId,
+          category: 'ACTIVITIES',
+          type: 'PARTICIPANT_ADDED',
+          title: 'Added to plan group',
+          body: `The host added you to ${event.activityTitle}.`,
+          targetType: 'ACTIVITY',
+          targetId: event.activityId,
+          deepLinkPath: `/activities/${event.activityId}`,
+        },
+        { category: 'JOIN_UPDATE' },
+      );
+    });
+  }
+
   @OnEvent('activity.published', { suppressErrors: true })
   async onActivityPublished(event: ActivityPublishedEvent): Promise<void> {
     if (!event.communityId) return;

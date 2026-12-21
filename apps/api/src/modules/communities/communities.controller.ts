@@ -20,10 +20,14 @@ import {
   type CommunityPageQuery,
 } from './dto/communities-query.dto';
 import { CommunitiesService } from './communities.service';
+import { CommunitySocialService } from './community-social.service';
 
 @Controller('communities')
 export class CommunitiesController {
-  constructor(private readonly communities: CommunitiesService) {}
+  constructor(
+    private readonly communities: CommunitiesService,
+    private readonly social: CommunitySocialService,
+  ) {}
 
   @Get()
   list(
@@ -31,6 +35,21 @@ export class CommunitiesController {
     @Query({ schema: CommunitiesQuerySchema }) query: CommunitiesQuery,
   ) {
     return this.communities.listCommunities(viewer.id, query);
+  }
+
+  @Get('activity-groups')
+  listActivityGroups(@CurrentUser() viewer: AuthenticatedUser) {
+    return this.communities.listActivityGroups(viewer.id);
+  }
+
+  @Get('invitations/mine')
+  listMyInvites(@CurrentUser() viewer: AuthenticatedUser) {
+    return this.social.listMyInvites(viewer.id);
+  }
+
+  @Get('requests/mine')
+  listViewerRequests(@CurrentUser() viewer: AuthenticatedUser) {
+    return this.social.listViewerRequestsSummary(viewer.id);
   }
 
   @Get(':id')

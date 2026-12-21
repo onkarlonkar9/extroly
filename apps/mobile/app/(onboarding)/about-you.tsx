@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import { Avatar, Button, TextInputField } from '../../src/shared/components';
+import { Avatar, Button, ImageCropModal, TextInputField } from '../../src/shared/components';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 import { OnboardingStepShell } from '../../src/features/profile/components/OnboardingStepShell';
 import { useOnboardingDraftHydration } from '../../src/features/profile/hooks/useOnboardingDraftHydration';
@@ -23,6 +23,7 @@ export default function OnboardingAboutYouScreen(): React.JSX.Element {
     isUploading: photoBusy,
     photoUri,
     error: photoError,
+    cropModalProps,
   } = useProfilePhotoUpload();
   const cleanName = displayName.trim();
   const validName = cleanName.length >= 2 && cleanName.length <= 40;
@@ -128,6 +129,7 @@ export default function OnboardingAboutYouScreen(): React.JSX.Element {
         helperText="Keep it friendly and skip personal contact details."
         testID="onboarding-bio"
       />
+      <ImageCropModal {...cropModalProps} />
     </OnboardingStepShell>
   );
 }

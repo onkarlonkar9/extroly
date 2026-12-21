@@ -111,6 +111,7 @@ export function activityFeedCtes(viewerId: string, location: ActivityLocationQue
         a.end_time AS "endTime",
         a.status AS "status",
         a.join_rule AS "joinRule",
+        a.is_paid_experience AS "isPaidExperience",
         a.cost_type AS "costType",
         a.cost_amount_inr AS "costAmountInr",
         a.cost_note AS "costNote",
@@ -189,6 +190,7 @@ export function activityFeedCtes(viewerId: string, location: ActivityLocationQue
       WHERE a.deleted_at IS NULL
         AND a.moderation_paused = FALSE
         AND a.status IN ('PUBLISHED', 'FULL')
+        AND a.visibility = 'PUBLIC'
         AND a.start_time > NOW() - INTERVAL '30 minutes'
         AND vbh.host_id IS NULL
         AND vra.activity_id IS NULL

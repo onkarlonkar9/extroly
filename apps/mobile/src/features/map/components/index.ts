@@ -20,3 +20,4 @@ export { MapPreviewCard } from './MapPreviewCard';
 export { MapEmptyOverlay } from './MapEmptyOverlay';
 export { ClusterListSheet } from './ClusterListSheet';
 export { SpontaneousMarker } from './SpontaneousMarker';
+export { VenueLocationMap } from './VenueLocationMap';

@@ -26,7 +26,14 @@ interface SeedCommunityRow extends Record<string, unknown> {
   neighborhoodName: string | null;
   coverUrl: string;
   memberCount: number;
+  maxMembers: number | null;
+  visibility: string;
+  joinPolicy: string;
+  isOpenForJoining: boolean;
+  isFull: boolean;
+  hostName: string | null;
   isJoined: boolean;
+  viewerRequestStatus: string | null;
 }
 
 @Injectable()
@@ -121,17 +128,30 @@ export class HomeFeedService {
         neighborhood.name AS "neighborhoodName",
         COALESCE(cover_asset.public_url, category.default_cover_key) AS "coverUrl",
         community.member_count AS "memberCount",
+        community.max_members AS "maxMembers",
+        community.visibility AS "visibility",
+        community.join_policy AS "joinPolicy",
+        community.is_open_for_joining AS "isOpenForJoining",
+        (community.max_members IS NOT NULL AND community.member_count >= community.max_members) AS "isFull",
+        host_profile.display_name AS "hostName",
         EXISTS (
           SELECT 1 FROM community_members AS membership
           WHERE membership.community_id = community.id AND membership.user_id = ${viewerId}::uuid
-        ) AS "isJoined"
+        ) AS "isJoined",
+        (
+          SELECT req.status FROM community_join_requests AS req
+          WHERE req.community_id = community.id AND req.user_id = ${viewerId}::uuid
+          LIMIT 1
+        ) AS "viewerRequestStatus"
       FROM communities AS community
       INNER JOIN activity_categories AS category ON category.id = community.category_id
         AND category.is_active = TRUE
+      LEFT JOIN user_profiles AS host_profile ON host_profile.user_id = community.creator_user_id
       LEFT JOIN neighborhoods AS neighborhood ON neighborhood.id = community.neighborhood_id
       LEFT JOIN media_assets AS cover_asset ON cover_asset.id = community.cover_asset_id
         AND cover_asset.status = 'ACTIVE'
       WHERE community.is_seed_curated = TRUE
+        AND community.visibility = 'PUBLIC'
         AND community.status = 'ACTIVE'
         AND community.deleted_at IS NULL
         AND NOT EXISTS (

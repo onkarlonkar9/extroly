@@ -29,6 +29,7 @@ const SAFE_DEEP_LINK_PATHS = [
   /^\/people\/search\/?$/,
   /^\/safety\/?$/,
   /^\/spontaneous\/?$/,
+  /^\/spontaneous\/quick-plan\/?$/,
   /^\/invites\/?$/,
   new RegExp(`^/invites/${SAFE_ID}$`),
   /^\/experiences\/?$/,

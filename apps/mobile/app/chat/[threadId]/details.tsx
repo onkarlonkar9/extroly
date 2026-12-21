@@ -27,7 +27,16 @@ import {
   useConversationSummaryQuery,
   useMuteConversationMutation,
 } from '../../../src/features/messaging/hooks/useChatMessages';
+import { useRemoveActivityParticipantMutation } from '../../../src/features/activities/hooks/useActivityDetail';
+import { useRemoveCommunityMemberMutation } from '../../../src/features/communities/hooks/useCommunityManagement';
+import { ActivityInvitesSheet } from '../../../src/features/activities/components/ActivityInvitesSheet';
+import { CommunityAddMembersSheet } from '../../../src/features/communities/components/CommunityAddMembersSheet';
+import {
+  RemoveParticipantDialog,
+  type ParticipantRemovalReason,
+} from '../../../src/features/activities/components/RemoveParticipantDialog';
 import { MuteDurationSheet } from '../../../src/features/messaging/components/MuteDurationSheet';
+import { useAuthStore } from '../../../src/features/auth/store/authStore';
 import { useToastStore } from '../../../src/shared/store/toastStore';
 import { getTextStyle, useTheme } from '../../../src/shared/theme';
 
@@ -50,11 +59,18 @@ export default function ChatDetailsScreen(): React.JSX.Element {
   const showToast = useToastStore((state) => state.showToast);
   const params = useLocalSearchParams<{ threadId?: string | string[] }>();
   const conversationId = firstParam(params.threadId);
+  const currentUserId = useAuthStore((state) => state.userMeta?.id ?? '');
   const [tab, setTab] = useState<DetailsTab>('overview');
   const [mediaTab, setMediaTab] = useState<MediaSubTab>('photos');
   const [memberSearch, setMemberSearch] = useState('');
   const [muteVisible, setMuteVisible] = useState(false);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
+  const [activityInviteVisible, setActivityInviteVisible] = useState(false);
+  const [communityAddVisible, setCommunityAddVisible] = useState(false);
+  const [removeActivityTarget, setRemoveActivityTarget] = useState<{
+    userId: string;
+    name: string;
+  } | null>(null);
 
   const summaryQuery = useConversationSummaryQuery(conversationId);
   const membersQuery = useConversationMembersQuery(conversationId);
@@ -62,7 +78,19 @@ export default function ChatDetailsScreen(): React.JSX.Element {
   const muteMutation = useMuteConversationMutation(conversationId);
 
   const summary = summaryQuery.data;
+  const activityId = summary?.activityMeta?.activityId ?? '';
+  const communityId = summary?.communityMeta?.communityId ?? '';
+  const removeActivityMemberMutation = useRemoveActivityParticipantMutation(activityId);
+  const removeCommunityMemberMutation = useRemoveCommunityMemberMutation(communityId);
   const members = membersQuery.data?.items ?? [];
+  const viewerMember = members.find((m) => m.userId === currentUserId);
+  const isActivityHost = Boolean(
+    summary?.type === 'ACTIVITY_GROUP' &&
+      (viewerMember?.role === 'HOST' || summary?.activityMeta?.hostUserId === currentUserId),
+  );
+  const isCommunityAdmin = Boolean(
+    summary?.type === 'COMMUNITY' && viewerMember?.role === 'HOST',
+  );
   const photos = mediaQuery.data?.photos ?? [];
   const links = mediaQuery.data?.links ?? [];
 
@@ -128,8 +156,25 @@ export default function ChatDetailsScreen(): React.JSX.Element {
                     style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
                   >
                     {summary.activityMeta.venueName}
+                    {summary.activityMeta.joinedCount !== undefined &&
+                    summary.activityMeta.maxParticipants !== undefined
+                      ? ` · ${summary.activityMeta.joinedCount}/${summary.activityMeta.maxParticipants} going`
+                      : ''}
                   </Text>
                 </View>
+              ) : null}
+              {summary.activityMeta?.description ? (
+                <Text
+                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                >
+                  {summary.activityMeta.description}
+                </Text>
+              ) : summary.communityMeta?.description ? (
+                <Text
+                  style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
+                >
+                  {summary.communityMeta.description}
+                </Text>
               ) : null}
               <Text
                 style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}
@@ -265,6 +310,25 @@ export default function ChatDetailsScreen(): React.JSX.Element {
               onChangeText={setMemberSearch}
               placeholder="Search members..."
             />
+            {isActivityHost ? (
+              <Button
+                label="Add or invite members"
+                iconName="person_add"
+                variant="secondary"
+                compact
+                onPress={() => setActivityInviteVisible(true)}
+                testID="chat-details-add-activity-members"
+              />
+            ) : isCommunityAdmin ? (
+              <Button
+                label="Add community members"
+                iconName="person_add"
+                variant="secondary"
+                compact
+                onPress={() => setCommunityAddVisible(true)}
+                testID="chat-details-add-community-members"
+              />
+            ) : null}
             {membersQuery.isPending ? (
               <SkeletonLoader variant="listRow" count={5} />
             ) : filteredMembers.length === 0 ? (
@@ -303,7 +367,37 @@ export default function ChatDetailsScreen(): React.JSX.Element {
                       {roleLabel(member.role)}
                     </Text>
                   </View>
-                  <AppIcon name="chevron_right" size={18} color={colors.onSurfaceVariant} />
+                  {isActivityHost && member.userId !== currentUserId ? (
+                    <IconButton
+                      iconName="person_remove"
+                      accessibilityLabel={`Remove ${member.displayName}`}
+                      size="compact"
+                      surface="neutral"
+                      onPress={() =>
+                        setRemoveActivityTarget({ userId: member.userId, name: member.displayName })
+                      }
+                      testID={`chat-details-remove-${member.userId}`}
+                    />
+                  ) : isCommunityAdmin && member.userId !== currentUserId ? (
+                    <IconButton
+                      iconName="person_remove"
+                      accessibilityLabel={`Remove ${member.displayName}`}
+                      size="compact"
+                      surface="neutral"
+                      onPress={() =>
+                        void removeCommunityMemberMutation
+                          .mutateAsync(member.userId)
+                          .then(() => {
+                            showToast({ message: `${member.displayName} removed from group.` });
+                            void membersQuery.refetch();
+                          })
+                          .catch(() => showToast({ message: 'Could not remove this member.' }))
+                      }
+                      testID={`chat-details-remove-${member.userId}`}
+                    />
+                  ) : (
+                    <AppIcon name="chevron_right" size={18} color={colors.onSurfaceVariant} />
+                  )}
                 </Pressable>
               ))
             )}
@@ -434,6 +528,59 @@ export default function ChatDetailsScreen(): React.JSX.Element {
           ) : null}
         </View>
       </Modal>
+
+      {isActivityHost && activityId ? (
+        <>
+          <ActivityInvitesSheet
+            visible={activityInviteVisible}
+            activityId={activityId}
+            activityTitle={title}
+            existingMemberIds={members.map((m) => m.userId)}
+            onClose={() => {
+              setActivityInviteVisible(false);
+              void membersQuery.refetch();
+            }}
+          />
+          <RemoveParticipantDialog
+            visible={removeActivityTarget !== null}
+            participantName={removeActivityTarget?.name ?? 'this participant'}
+            loading={removeActivityMemberMutation.isPending}
+            onClose={() => setRemoveActivityTarget(null)}
+            onConfirm={async (reason: ParticipantRemovalReason) => {
+              if (!removeActivityTarget) return;
+              try {
+                await removeActivityMemberMutation.mutateAsync({
+                  userId: removeActivityTarget.userId,
+                  reason,
+                });
+                showToast({ message: `${removeActivityTarget.name} removed from activity.` });
+                setRemoveActivityTarget(null);
+                void membersQuery.refetch();
+              } catch {
+                showToast({ message: 'Could not remove participant right now.' });
+              }
+            }}
+          />
+        </>
+      ) : null}
+
+      {isCommunityAdmin && communityId ? (
+        <CommunityAddMembersSheet
+          visible={communityAddVisible}
+          communityId={communityId}
+          communityName={title}
+          isFull={
+            Boolean(
+              summary?.communityMeta?.maxMembers &&
+                (summary?.communityMeta?.memberCount ?? 0) >= summary.communityMeta.maxMembers,
+            )
+          }
+          onClose={() => {
+            setCommunityAddVisible(false);
+            void membersQuery.refetch();
+          }}
+        />
+      ) : null}
     </View>
   );
 }

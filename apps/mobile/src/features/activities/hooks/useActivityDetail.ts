@@ -60,6 +60,7 @@ function invalidateActivitySurfaces(
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ['home', 'feed'] }),
     queryClient.invalidateQueries({ queryKey: ['explore'] }),
+    queryClient.invalidateQueries({ queryKey: ['discovery'] }),
     queryClient.invalidateQueries({ queryKey: ['saved'] }),
     queryClient.invalidateQueries({ queryKey: activityQueryKeys.detail(activityId) }),
     queryClient.invalidateQueries({ queryKey: activityQueryKeys.participants(activityId) }),

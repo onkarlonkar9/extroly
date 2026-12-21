@@ -9,6 +9,7 @@ export interface FilterChipProps {
   onPress?: () => void;
   tone?: 'primary' | 'secondary';
   iconName?: AppIconName;
+  compact?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -24,6 +25,7 @@ export function FilterChip({
   onPress,
   tone = 'primary',
   iconName,
+  compact = false,
   disabled = false,
   style,
   testID,
@@ -66,13 +68,14 @@ export function FilterChip({
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
-      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+      hitSlop={compact ? { top: 7, bottom: 7, left: 6, right: 6 } : { top: 6, bottom: 6, left: 6, right: 6 }}
       onPress={disabled ? undefined : onPress}
       testID={testID}
       style={({ pressed }) => {
         const palette = resolveStyle(pressed && !disabled);
         return [
           styles.chip,
+          compact && styles.chipCompact,
           {
             borderRadius: radii.full,
             backgroundColor: palette.bg,
@@ -87,11 +90,18 @@ export function FilterChip({
         return (
           <>
             {iconName ? (
-              <AppIcon name={iconName} size={15} filled={selected} color={palette.text} />
+              <AppIcon
+                name={iconName}
+                size={compact ? 14 : 15}
+                filled={selected}
+                color={palette.text}
+              />
             ) : null}
             <Text
               allowFontScaling
               maxFontSizeMultiplier={1.35}
+              numberOfLines={1}
+              ellipsizeMode="tail"
               style={[getTextStyle('label-md', fontsLoaded), styles.label, { color: palette.text }]}
             >
               {label}
@@ -111,9 +121,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderWidth: 1,
+  },
+  chipCompact: {
+    minHeight: 34,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   label: {
     flexShrink: 1,

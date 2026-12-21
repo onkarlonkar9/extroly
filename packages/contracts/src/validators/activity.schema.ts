@@ -300,6 +300,8 @@ export const UpdateActivitySchema = z
     vibeTags: z.array(z.enum(ACTIVITY_VIBE_TAGS)).max(ACTIVITY_VIBE_TAGS.length).optional(),
     coverAssetId: UuidSchema.nullable().optional(),
     communityId: UuidSchema.nullable().optional(),
+    visibility: z.enum(ACTIVITY_VISIBILITIES).optional(),
+    waitlistEnabled: z.boolean().optional(),
     confirmNotifyParticipants: z.boolean().optional(),
   })
   .strict()

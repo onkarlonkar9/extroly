@@ -3,11 +3,21 @@ import { apiClient } from '../../../shared/api/client';
 import type { ApiPage } from '../../../shared/api/types';
 import type { ActivitySummary, CommunitySummary } from '../../../shared/models/activity';
 
+export type CommunityDiscoveryScope =
+  | 'my'
+  | 'public'
+  | 'private'
+  | 'close_friends'
+  | 'activity_groups'
+  | 'invitations'
+  | 'pending_requests';
+
 export interface CommunityListParams {
   q?: string;
   categorySlug?: string;
   neighborhoodId?: string;
   mine: boolean;
+  scope?: CommunityDiscoveryScope;
   limit?: number;
 }
 
@@ -32,6 +42,7 @@ export interface CommunityDetailDto extends CommunitySummary {
   viewerRole: CommunityMemberRole | null;
   viewerRequestStatus?: string | null;
   pendingRequestsCount?: number;
+  hasPendingInvite?: boolean;
   notifyNewActivities: boolean | null;
   adminSummary: {
     count: number;

@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import {
+  ACTIVITY_INVITE_ACCESS_MODES,
   ACTIVITY_VISIBILITIES,
   ANNOUNCEMENT_AUDIENCES,
   CLIENT_PLATFORMS,
   COMMUNITY_MEMBER_ROLES,
+  COMMUNITY_STATUSES,
+  COMMUNITY_VISIBILITIES,
   INVITE_TYPES,
   KUDOS_BADGES,
   PAYMENT_METHODS,
@@ -83,10 +86,20 @@ export type CreateCommunityCommentInput = z.infer<typeof CreateCommunityCommentS
 export const CreateCommunitySchema = z.object({
   name: sanitizedTextSchema({ min: 3, max: 80, label: 'Community name' }),
   description: sanitizedTextSchema({ min: 10, max: 600, multiline: true, label: 'Description' }),
-  rulesText: sanitizedTextSchema({ min: 10, max: 1000, multiline: true, label: 'Community rules' }),
+  rulesText: sanitizedTextSchema({
+    min: 10,
+    max: 1000,
+    multiline: true,
+    label: 'Community rules',
+  }).default('Meet at public Pune venues. Treat every member with respect.'),
   categoryId: UuidSchema,
   neighborhoodId: UuidSchema.nullable().optional(),
   joinPolicy: z.enum(['OPEN', 'APPROVAL_REQUIRED']).default('OPEN'),
+  visibility: z.enum(COMMUNITY_VISIBILITIES).default('PUBLIC'),
+  maxMembers: z.number().int().min(2).max(500).nullable().optional(),
+  coverAssetId: UuidSchema.nullable().optional(),
+  memberUserIds: z.array(UuidSchema).max(50).optional(),
+  adminUserIds: z.array(UuidSchema).max(10).optional(),
 });
 export type CreateCommunityInput = z.infer<typeof CreateCommunitySchema>;
 
@@ -260,6 +273,12 @@ export const UpdateCommunitySchema = z.object({
     label: 'Community rules',
   }).optional(),
   joinPolicy: z.enum(['OPEN', 'APPROVAL_REQUIRED']).optional(),
+  visibility: z.enum(COMMUNITY_VISIBILITIES).optional(),
+  maxMembers: z.number().int().min(2).max(500).nullable().optional(),
+  isOpenForJoining: z.boolean().optional(),
+  status: z.enum(COMMUNITY_STATUSES).optional(),
+  categoryId: UuidSchema.optional(),
+  neighborhoodId: UuidSchema.nullable().optional(),
   coverAssetId: UuidSchema.nullable().optional(),
 });
 export type UpdateCommunityInput = z.infer<typeof UpdateCommunitySchema>;
@@ -269,6 +288,41 @@ export const UpdateCommunityMemberRoleSchema = z.object({
   role: z.enum(COMMUNITY_MEMBER_ROLES),
 });
 export type UpdateCommunityMemberRoleInput = z.infer<typeof UpdateCommunityMemberRoleSchema>;
+
+export const AddCommunityMembersSchema = z.object({
+  userIds: z.array(UuidSchema).min(1).max(30),
+  role: z.enum(COMMUNITY_MEMBER_ROLES).default('MEMBER'),
+});
+export type AddCommunityMembersInput = z.infer<typeof AddCommunityMembersSchema>;
+
+export const TransferCommunityOwnershipSchema = z.object({
+  newAdminUserId: UuidSchema,
+});
+export type TransferCommunityOwnershipInput = z.infer<typeof TransferCommunityOwnershipSchema>;
+
+export const RespondInvitationSchema = z.object({
+  decision: z.enum(['ACCEPTED', 'DECLINED']),
+});
+export type RespondInvitationInput = z.infer<typeof RespondInvitationSchema>;
+
+export const CreateActivityInviteLinkSchema = z.object({
+  accessMode: z.enum(ACTIVITY_INVITE_ACCESS_MODES).default('APPROVAL_REQUIRED'),
+  maxUses: z.number().int().min(1).max(200).default(25),
+  expiresInHours: z.number().int().min(1).max(720).default(168),
+});
+export type CreateActivityInviteLinkInput = z.infer<typeof CreateActivityInviteLinkSchema>;
+
+export const AddActivityMembersSchema = z.object({
+  userIds: z.array(UuidSchema).min(1).max(30),
+  mode: z.enum(['ADD_DIRECTLY', 'INVITE']).default('INVITE'),
+  message: sanitizedTextSchema({ max: 240, multiline: true, label: 'Invitation note' }).optional(),
+});
+export type AddActivityMembersInput = z.infer<typeof AddActivityMembersSchema>;
+
+export const CreateGroupAnnouncementSchema = z.object({
+  body: sanitizedTextSchema({ min: 2, max: 600, multiline: true, label: 'Announcement' }),
+});
+export type CreateGroupAnnouncementInput = z.infer<typeof CreateGroupAnnouncementSchema>;
 
 export const CreateCommunityInviteSchema = z.object({
   inviteeUserId: UuidSchema.optional(),

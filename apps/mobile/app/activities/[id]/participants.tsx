@@ -16,6 +16,7 @@ import { BottomSheet } from '../../../src/shared/components/BottomSheet';
 import { AppIcon } from '../../../src/shared/components/AppIcon';
 import { IconButton } from '../../../src/shared/components/IconButton';
 import { PendingRequestCard } from '../../../src/features/activities/components/PendingRequestCard';
+import { ActivityInvitesSheet } from '../../../src/features/activities/components/ActivityInvitesSheet';
 import {
   RemoveParticipantDialog,
   type ParticipantRemovalReason,
@@ -154,6 +155,7 @@ export default function ActivityParticipantsScreen(): React.JSX.Element {
   const [actionsTarget, setActionsTarget] = useState<{ userId: string; name: string } | null>(null);
   const [blockTarget, setBlockTarget] = useState<{ userId: string; name: string } | null>(null);
   const [previewUserId, setPreviewUserId] = useState<string | null>(null);
+  const [invitesVisible, setInvitesVisible] = useState(false);
 
   const requests = isHost ? (participantsQuery.data?.pendingRequests ?? []) : [];
   const confirmed = participantsQuery.data?.confirmed ?? [];
@@ -253,6 +255,19 @@ export default function ActivityParticipantsScreen(): React.JSX.Element {
         variant="stickyBar"
         title={isHost ? 'Manage participants' : 'Who’s joining'}
         onBackPress={() => router.back()}
+        rightSlot={
+          isHost ? (
+            <Button
+              label="Invite"
+              variant="secondary"
+              compact
+              iconName="person_add"
+              disabled={offline}
+              onPress={() => setInvitesVisible(true)}
+              testID="participants-invite-btn"
+            />
+          ) : undefined
+        }
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.titleRow}>
@@ -508,6 +523,15 @@ export default function ActivityParticipantsScreen(): React.JSX.Element {
           });
         }}
       />
+      {isHost ? (
+        <ActivityInvitesSheet
+          visible={invitesVisible}
+          activityId={activityId}
+          activityTitle={activity.title}
+          existingMemberIds={confirmed.map((m) => m.userId)}
+          onClose={() => setInvitesVisible(false)}
+        />
+      ) : null}
     </View>
   );
 }

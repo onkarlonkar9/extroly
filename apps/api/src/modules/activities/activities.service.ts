@@ -372,28 +372,32 @@ export class ActivitiesService {
         if (input.status === 'PUBLISHED') {
           await client.query(
             `INSERT INTO activity_participants (activity_id, user_id, role, status)
-             VALUES ($1, $2, 'HOST', 'CONFIRMED')`,
+             VALUES ($1, $2, 'HOST', 'CONFIRMED')
+             ON CONFLICT (activity_id, user_id) DO NOTHING`,
             [activity.id, viewerId],
           );
-          const conversation = await client.query<{ id: string }>(
-            `INSERT INTO conversations (type, activity_id, status)
-             VALUES ('ACTIVITY_GROUP', $1, 'ACTIVE')
-             RETURNING id`,
-            [activity.id],
-          );
-          conversationId = conversation.rows[0]?.id ?? null;
-          if (!conversationId) {
-            throw new DomainException(
-              ERROR_CODES.INTERNAL_ERROR,
-              'Could not create the activity chat.',
-            );
-          }
-          await client.query(
-            `INSERT INTO conversation_members (conversation_id, user_id, role, membership_status)
-             VALUES ($1, $2, 'HOST', 'ACTIVE')`,
-            [conversationId, viewerId],
+        }
+        const conversation = await client.query<{ id: string }>(
+          `INSERT INTO conversations (type, activity_id, status)
+           VALUES ('ACTIVITY_GROUP', $1, 'ACTIVE')
+           ON CONFLICT (activity_id) WHERE activity_id IS NOT NULL DO UPDATE SET updated_at = NOW()
+           RETURNING id`,
+          [activity.id],
+        );
+        conversationId = conversation.rows[0]?.id ?? null;
+        if (!conversationId) {
+          throw new DomainException(
+            ERROR_CODES.INTERNAL_ERROR,
+            'Could not create the activity chat.',
           );
         }
+        await client.query(
+          `INSERT INTO conversation_members (conversation_id, user_id, role, membership_status)
+           VALUES ($1, $2, 'HOST', 'ACTIVE')
+           ON CONFLICT (conversation_id, user_id) DO UPDATE
+           SET role = 'HOST', membership_status = 'ACTIVE', left_at = NULL`,
+          [conversationId, viewerId],
+        );
 
         return {
           response: {
@@ -563,6 +567,8 @@ export class ActivitiesService {
         ['costNote', 'cost_note'],
         ['coverAssetId', 'cover_asset_id'],
         ['communityId', 'community_id'],
+        ['visibility', 'visibility'],
+        ['waitlistEnabled', 'waitlist_enabled'],
       ];
       for (const [field, column] of fields) {
         const value = input[field];

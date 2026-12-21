@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { ERROR_CODES } from '@extroly/contracts';
+import {
+  type ActivityGroupSummaryDto,
+  type CommunityVisibility,
+  ERROR_CODES,
+} from '@extroly/contracts';
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { apiPage } from '../../common/pagination/api-page';
@@ -35,6 +39,14 @@ interface CommunityDirectoryRow extends Record<string, unknown> {
   neighborhoodName: string | null;
   coverUrl: string;
   memberCount: number;
+  maxMembers: number | null;
+  visibility: CommunityVisibility;
+  joinPolicy: 'OPEN' | 'APPROVAL_REQUIRED';
+  isOpenForJoining: boolean;
+  hostName: string | null;
+  creatorUserId: string;
+  viewerRole: 'ADMIN' | 'MODERATOR' | 'MEMBER' | null;
+  viewerRequestStatus: string | null;
 }
 
 interface CommunityActivityRow extends Record<string, unknown> {
@@ -107,16 +119,20 @@ export class CommunitiesService {
   ) {}
 
   async listCommunities(viewerId: string, query: CommunitiesQuery) {
+    const effectiveScope = query.scope ?? (query.mine ? 'my' : 'public');
     const cursor = query.cursor
       ? (decodeCommunityCursor(query.cursor, 'directory') as Extract<
           CommunityCursor,
           { kind: 'directory' }
         >)
       : undefined;
+    const isCacheable = effectiveScope === 'public';
     const cacheDigest = createHash('sha256')
       .update(
         JSON.stringify({
           city: 'pune',
+          v: 2,
+          scope: effectiveScope,
           q: query.q?.trim().toLowerCase() || null,
           categorySlug: query.categorySlug ?? null,
           neighborhoodId: query.neighborhoodId ?? null,
@@ -127,39 +143,128 @@ export class CommunitiesService {
       .digest('hex');
 
     let rows: CommunityDirectoryRow[] | undefined;
-    if (!query.mine) {
+    if (isCacheable) {
       rows = await this.readDirectoryCache(cacheDigest);
     }
     if (!rows) {
-      rows = await this.queryDirectory(viewerId, query, cursor);
-      if (!query.mine) await this.writeDirectoryCache(cacheDigest, rows);
+      rows = await this.queryDirectory(viewerId, query, effectiveScope, cursor);
+      if (isCacheable) await this.writeDirectoryCache(cacheDigest, rows);
     }
 
     const hasMore = rows.length > query.limit;
     const pageRows = rows.slice(0, query.limit);
-    const joinedCommunityIds = query.mine
-      ? new Set(pageRows.map((row) => row.id))
-      : await this.findJoinedCommunityIds(
-          viewerId,
-          pageRows.map((row) => row.id),
-        );
-    const items = pageRows.map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
-      description: row.description,
-      categorySlug: row.categorySlug,
-      categoryName: row.categoryName,
-      categoryIconName: row.categoryIconName,
-      neighborhoodName: row.neighborhoodName,
-      coverUrl: row.coverUrl,
-      memberCount: Number(row.memberCount),
-      isJoined: joinedCommunityIds.has(row.id),
-    }));
+    const ids = pageRows.map((row) => row.id);
+    const [membershipMap, requestMap] =
+      ids.length > 0
+        ? await Promise.all([
+            this.findViewerRoles(viewerId, ids),
+            this.findViewerRequestStatuses(viewerId, ids),
+          ])
+        : [new Map<string, 'ADMIN' | 'MODERATOR' | 'MEMBER'>(), new Map<string, string>()];
+
+    const items = pageRows.map((row) => {
+      const memberCount = Number(row.memberCount);
+      const maxMembers = row.maxMembers !== null && row.maxMembers !== undefined ? Number(row.maxMembers) : null;
+      const viewerRole = row.viewerRole ?? membershipMap.get(row.id) ?? null;
+      const viewerRequestStatus = row.viewerRequestStatus ?? requestMap.get(row.id) ?? null;
+      return {
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        description: row.description,
+        categorySlug: row.categorySlug,
+        categoryName: row.categoryName,
+        categoryIconName: row.categoryIconName,
+        neighborhoodName: row.neighborhoodName,
+        coverUrl: row.coverUrl,
+        memberCount,
+        maxMembers,
+        visibility: row.visibility ?? 'PUBLIC',
+        joinPolicy: row.joinPolicy ?? 'OPEN',
+        isOpenForJoining: row.isOpenForJoining ?? true,
+        isFull: maxMembers !== null && memberCount >= maxMembers,
+        creatorUserId: row.creatorUserId,
+        hostName: row.hostName,
+        isJoined: viewerRole !== null,
+        viewerRole,
+        viewerRequestStatus,
+      };
+    });
     const lastRow = pageRows.at(-1);
     const nextCursor =
       hasMore && lastRow ? encodeDirectoryCursor(lastRow.id, lastRow.nameKey) : null;
     return apiPage(items, nextCursor, hasMore);
+  }
+
+  async listActivityGroups(viewerId: string): Promise<ActivityGroupSummaryDto[]> {
+    const res = await this.database.db.execute<{
+      activityId: string;
+      conversationId: string;
+      title: string;
+      coverUrl: string;
+      startTime: Date | string;
+      venueName: string;
+      visibility: ActivityGroupSummaryDto['visibility'];
+      status: string;
+      joinedCount: number;
+      maxParticipants: number;
+      hostName: string;
+      hostAvatarUrl: string | null;
+      viewerRole: 'HOST' | 'PARTICIPANT';
+      unreadCount: number;
+      lastMessagePreview: string | null;
+      lastMessageAt: Date | string | null;
+    }>(sql`
+      SELECT
+        a.id AS "activityId",
+        c.id AS "conversationId",
+        a.title,
+        COALESCE(cov.public_url, cat.default_cover_key) AS "coverUrl",
+        a.start_time AS "startTime",
+        a.venue_name AS "venueName",
+        a.visibility,
+        a.status,
+        a.joined_count AS "joinedCount",
+        a.max_participants AS "maxParticipants",
+        hp.display_name AS "hostName",
+        hav.public_url AS "hostAvatarUrl",
+        CASE WHEN a.host_user_id = ${viewerId}::uuid THEN 'HOST' ELSE 'PARTICIPANT' END AS "viewerRole",
+        cm.unread_count AS "unreadCount",
+        c.last_message_preview AS "lastMessagePreview",
+        c.last_message_at AS "lastMessageAt"
+      FROM conversations c
+      INNER JOIN conversation_members cm
+        ON cm.conversation_id = c.id
+       AND cm.user_id = ${viewerId}::uuid
+       AND cm.membership_status = 'ACTIVE'
+      INNER JOIN activities a ON a.id = c.activity_id AND a.deleted_at IS NULL
+      INNER JOIN activity_categories cat ON cat.id = a.category_id
+      LEFT JOIN media_assets cov ON cov.id = a.cover_asset_id AND cov.status = 'ACTIVE'
+      INNER JOIN user_profiles hp ON hp.user_id = a.host_user_id
+      LEFT JOIN media_assets hav ON hav.id = hp.avatar_asset_id AND hav.status = 'ACTIVE'
+      WHERE c.type = 'ACTIVITY_GROUP'
+        AND a.status IN ('DRAFT', 'PUBLISHED', 'FULL', 'IN_PROGRESS', 'COMPLETED')
+      ORDER BY COALESCE(c.last_message_at, a.start_time) DESC, a.start_time ASC
+      LIMIT 40`);
+
+    return res.rows.map((row) => ({
+      activityId: row.activityId,
+      conversationId: row.conversationId,
+      title: row.title,
+      coverUrl: row.coverUrl,
+      startTime: toIso(row.startTime),
+      venueName: row.venueName,
+      visibility: row.visibility,
+      status: row.status,
+      joinedCount: Number(row.joinedCount),
+      maxParticipants: Number(row.maxParticipants),
+      hostName: row.hostName,
+      hostAvatarUrl: row.hostAvatarUrl,
+      viewerRole: row.viewerRole,
+      unreadCount: Number(row.unreadCount ?? 0),
+      lastMessagePreview: row.lastMessagePreview,
+      lastMessageAt: row.lastMessageAt ? toIso(row.lastMessageAt) : null,
+    }));
   }
 
   async getCommunityDetail(viewerId: string, communityId: string) {
@@ -170,6 +275,12 @@ export class CommunitiesService {
       description: string;
       rulesText: string;
       joinPolicy: string;
+      visibility: CommunityVisibility;
+      maxMembers: number | null;
+      isOpenForJoining: boolean;
+      status: string;
+      creatorUserId: string;
+      hostName: string | null;
       memberCount: number;
       coverUrl: string;
       categoryId: string;
@@ -181,6 +292,7 @@ export class CommunitiesService {
       neighborhoodName: string | null;
       viewerRole: 'ADMIN' | 'MODERATOR' | 'MEMBER' | null;
       notifyNewActivities: boolean | null;
+      hasPendingInvite: boolean;
     }>(sql`
       SELECT
         community.id,
@@ -189,6 +301,12 @@ export class CommunitiesService {
         community.description,
         community.rules_text AS "rulesText",
         community.join_policy AS "joinPolicy",
+        community.visibility,
+        community.max_members AS "maxMembers",
+        community.is_open_for_joining AS "isOpenForJoining",
+        community.status,
+        community.creator_user_id AS "creatorUserId",
+        creator_profile.display_name AS "hostName",
         community.member_count AS "memberCount",
         COALESCE(cover.public_url, category.default_cover_key) AS "coverUrl",
         category.id AS "categoryId",
@@ -199,9 +317,16 @@ export class CommunitiesService {
         neighborhood.id AS "neighborhoodId",
         neighborhood.name AS "neighborhoodName",
         viewer_membership.role AS "viewerRole",
-        viewer_membership.notify_new_activities AS "notifyNewActivities"
+        viewer_membership.notify_new_activities AS "notifyNewActivities",
+        EXISTS (
+          SELECT 1 FROM community_invites inv
+          WHERE inv.community_id = community.id
+            AND inv.invitee_user_id = ${viewerId}::uuid
+            AND inv.status = 'PENDING'
+        ) AS "hasPendingInvite"
       FROM communities AS community
       INNER JOIN activity_categories AS category ON category.id = community.category_id
+      LEFT JOIN user_profiles AS creator_profile ON creator_profile.user_id = community.creator_user_id
       LEFT JOIN neighborhoods AS neighborhood ON neighborhood.id = community.neighborhood_id
       LEFT JOIN media_assets AS cover ON cover.id = community.cover_asset_id
         AND cover.status = 'ACTIVE' AND cover.purpose = 'COMMUNITY_COVER'
@@ -215,34 +340,48 @@ export class CommunitiesService {
     const community = result.rows[0];
     if (!community) throw unavailableCommunity();
 
+    if (
+      community.visibility === 'CLOSE_FRIENDS' &&
+      community.viewerRole === null &&
+      community.creatorUserId !== viewerId &&
+      !community.hasPendingInvite
+    ) {
+      throw unavailableCommunity();
+    }
+
+    const canSeePrivateContent =
+      community.visibility === 'PUBLIC' || community.viewerRole !== null;
+
     const [adminCountResult, adminsResult, viewerRequestResult, pendingRequestsResult] =
       await Promise.all([
         this.database.db.execute<{ count: number }>(sql`
           SELECT COUNT(*)::integer AS count
           FROM community_members
           WHERE community_id = ${communityId}::uuid AND role = 'ADMIN'`),
-        this.database.db.execute<{
-          userId: string;
-          displayName: string;
-          avatarUrl: string | null;
-        }>(sql`
-          SELECT member.user_id AS "userId",
-                 profile.display_name AS "displayName",
-                 avatar.public_url AS "avatarUrl"
-          FROM community_members AS member
-          INNER JOIN users AS account ON account.id = member.user_id
-            AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
-          INNER JOIN user_profiles AS profile ON profile.user_id = account.id
-          LEFT JOIN media_assets AS avatar ON avatar.id = profile.avatar_asset_id
-            AND avatar.status = 'ACTIVE' AND avatar.purpose = 'AVATAR'
-          WHERE member.community_id = ${communityId}::uuid AND member.role = 'ADMIN'
-            AND NOT EXISTS (
-              SELECT 1 FROM user_blocks AS block
-              WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = account.id)
-                 OR (block.blocker_id = account.id AND block.blocked_id = ${viewerId}::uuid)
-            )
-          ORDER BY LOWER(profile.display_name), account.id
-          LIMIT 3`),
+        canSeePrivateContent
+          ? this.database.db.execute<{
+              userId: string;
+              displayName: string;
+              avatarUrl: string | null;
+            }>(sql`
+              SELECT member.user_id AS "userId",
+                     profile.display_name AS "displayName",
+                     avatar.public_url AS "avatarUrl"
+              FROM community_members AS member
+              INNER JOIN users AS account ON account.id = member.user_id
+                AND account.status = 'ACTIVE' AND account.deleted_at IS NULL
+              INNER JOIN user_profiles AS profile ON profile.user_id = account.id
+              LEFT JOIN media_assets AS avatar ON avatar.id = profile.avatar_asset_id
+                AND avatar.status = 'ACTIVE' AND avatar.purpose = 'AVATAR'
+              WHERE member.community_id = ${communityId}::uuid AND member.role = 'ADMIN'
+                AND NOT EXISTS (
+                  SELECT 1 FROM user_blocks AS block
+                  WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = account.id)
+                     OR (block.blocker_id = account.id AND block.blocked_id = ${viewerId}::uuid)
+                )
+              ORDER BY LOWER(profile.display_name), account.id
+              LIMIT 3`)
+          : Promise.resolve({ rows: [] }),
         this.database.db.execute<{ status: string }>(sql`
           SELECT status FROM community_join_requests
           WHERE community_id = ${communityId}::uuid AND user_id = ${viewerId}::uuid
@@ -255,6 +394,12 @@ export class CommunitiesService {
           : Promise.resolve({ rows: [{ count: 0 }] }),
       ]);
 
+    const memberCount = Number(community.memberCount);
+    const maxMembers =
+      community.maxMembers !== null && community.maxMembers !== undefined
+        ? Number(community.maxMembers)
+        : null;
+
     return {
       id: community.id,
       slug: community.slug,
@@ -262,7 +407,13 @@ export class CommunitiesService {
       description: community.description,
       rulesText: community.rulesText,
       joinPolicy: community.joinPolicy,
-      memberCount: Number(community.memberCount),
+      visibility: community.visibility ?? 'PUBLIC',
+      maxMembers,
+      isOpenForJoining: community.isOpenForJoining ?? true,
+      isFull: maxMembers !== null && memberCount >= maxMembers,
+      creatorUserId: community.creatorUserId,
+      hostName: community.hostName,
+      memberCount,
       coverUrl: community.coverUrl,
       category: {
         id: community.categoryId,
@@ -278,6 +429,7 @@ export class CommunitiesService {
       isJoined: community.viewerRole !== null,
       viewerRole: community.viewerRole,
       viewerRequestStatus: viewerRequestResult.rows[0]?.status ?? null,
+      hasPendingInvite: community.hasPendingInvite,
       pendingRequestsCount: Number(pendingRequestsResult.rows[0]?.count ?? 0),
       notifyNewActivities: community.notifyNewActivities,
       adminSummary: {
@@ -288,7 +440,7 @@ export class CommunitiesService {
   }
 
   async getCommunityActivities(viewerId: string, communityId: string, query: CommunityPageQuery) {
-    await this.assertActiveCommunity(communityId);
+    await this.assertCanReadCommunityContent(viewerId, communityId);
     const cursor = query.cursor
       ? (decodeCommunityCursor(query.cursor, 'activities') as Extract<
           CommunityCursor,
@@ -359,6 +511,7 @@ export class CommunitiesService {
       ) AS viewer_request ON TRUE
       WHERE activity.community_id = ${communityId}::uuid
         AND activity.status IN ('PUBLISHED', 'FULL')
+        AND activity.visibility <> 'PRIVATE'
         AND activity.start_time >= NOW()
         AND activity.deleted_at IS NULL AND activity.moderation_paused = FALSE
         AND NOT EXISTS (
@@ -426,7 +579,7 @@ export class CommunitiesService {
   }
 
   async getCommunityMembers(viewerId: string, communityId: string, query: CommunityPageQuery) {
-    await this.assertActiveCommunity(communityId);
+    await this.assertCanReadCommunityContent(viewerId, communityId);
     const cursor = query.cursor
       ? (decodeCommunityCursor(query.cursor, 'members') as Extract<
           CommunityCursor,
@@ -496,18 +649,30 @@ export class CommunitiesService {
       const communityResult = await tx.execute<{
         id: string;
         joinPolicy: string;
+        visibility: CommunityVisibility;
+        maxMembers: number | null;
+        isOpenForJoining: boolean;
         memberCount: number;
       }>(sql`
-        SELECT id, join_policy AS "joinPolicy", member_count AS "memberCount"
+        SELECT id, join_policy AS "joinPolicy", visibility,
+               max_members AS "maxMembers",
+               is_open_for_joining AS "isOpenForJoining",
+               member_count AS "memberCount"
         FROM communities
         WHERE id = ${communityId}::uuid AND status = 'ACTIVE' AND deleted_at IS NULL
         FOR UPDATE`);
       const community = communityResult.rows[0];
       if (!community) throw unavailableCommunity();
-      if (community.joinPolicy !== 'OPEN') {
+      if (community.visibility === 'CLOSE_FRIENDS') {
+        throw new DomainException(
+          ERROR_CODES.FORBIDDEN,
+          'Close Friends groups are managed directly by the creator.',
+        );
+      }
+      if (!community.isOpenForJoining || community.joinPolicy !== 'OPEN' || community.visibility !== 'PUBLIC') {
         throw new DomainException(
           ERROR_CODES.COMMUNITY_CLOSED,
-          'This community is not open to new members.',
+          'This community requires approval or is currently closed to new members.',
         );
       }
 
@@ -519,6 +684,24 @@ export class CommunitiesService {
         throw new DomainException(
           ERROR_CODES.EMAIL_UNVERIFIED,
           'Verify your email before joining a community.',
+        );
+      }
+
+      const existingMember = await tx.execute<{ userId: string }>(sql`
+        SELECT user_id AS "userId" FROM community_members
+        WHERE community_id = ${communityId}::uuid AND user_id = ${viewerId}::uuid
+        LIMIT 1`);
+      if (existingMember.rows[0]) {
+        return { joined: true as const, memberCount: Number(community.memberCount) };
+      }
+
+      if (
+        community.maxMembers !== null &&
+        Number(community.memberCount) >= Number(community.maxMembers)
+      ) {
+        throw new DomainException(
+          ERROR_CODES.COMMUNITY_FULL,
+          'This group has reached its maximum capacity.',
         );
       }
 
@@ -535,6 +718,15 @@ export class CommunitiesService {
         .set({ memberCount: sql`${communities.memberCount} + 1` })
         .where(eq(communities.id, communityId))
         .returning({ memberCount: communities.memberCount });
+
+      await tx.execute(sql`
+        INSERT INTO conversation_members (conversation_id, user_id, role, membership_status)
+        SELECT c.id, ${viewerId}::uuid, 'MEMBER', 'ACTIVE'
+        FROM conversations c
+        WHERE c.community_id = ${communityId}::uuid AND c.type = 'COMMUNITY'
+        ON CONFLICT (conversation_id, user_id) DO UPDATE
+        SET membership_status = 'ACTIVE', left_at = NULL`);
+
       return {
         joined: true as const,
         memberCount: Number(updated?.memberCount ?? community.memberCount + 1),
@@ -580,9 +772,17 @@ export class CommunitiesService {
         .where(
           and(eq(communityMembers.communityId, communityId), eq(communityMembers.userId, viewerId)),
         );
+      await tx.execute(sql`
+        UPDATE conversation_members cm
+        SET membership_status = 'LEFT', left_at = NOW()
+        FROM conversations c
+        WHERE cm.conversation_id = c.id
+          AND c.community_id = ${communityId}::uuid
+          AND c.type = 'COMMUNITY'
+          AND cm.user_id = ${viewerId}::uuid`);
       membershipRemoved = true;
       const result = await tx.execute<{ memberCount: number }>(sql`
-        UPDATE communities SET member_count = member_count - 1
+        UPDATE communities SET member_count = GREATEST(0, member_count - 1)
         WHERE id = ${communityId}::uuid RETURNING member_count AS "memberCount"`);
       return { joined: false as const, memberCount: Number(result.rows[0]?.memberCount ?? 0) };
     });
@@ -658,9 +858,17 @@ export class CommunitiesService {
             eq(communityMembers.userId, targetUserId),
           ),
         );
+      await tx.execute(sql`
+        UPDATE conversation_members cm
+        SET membership_status = 'REMOVED', left_at = NOW()
+        FROM conversations c
+        WHERE cm.conversation_id = c.id
+          AND c.community_id = ${communityId}::uuid
+          AND c.type = 'COMMUNITY'
+          AND cm.user_id = ${targetUserId}::uuid`);
       membershipRemoved = true;
       await tx.execute(sql`
-        UPDATE communities SET member_count = member_count - 1
+        UPDATE communities SET member_count = GREATEST(0, member_count - 1)
         WHERE id = ${communityId}::uuid`);
       return { removed: true as const };
     });
@@ -682,14 +890,47 @@ export class CommunitiesService {
   private async queryDirectory(
     viewerId: string,
     query: CommunitiesQuery,
+    scope:
+      | 'my'
+      | 'public'
+      | 'private'
+      | 'close_friends'
+      | 'activity_groups'
+      | 'invitations'
+      | 'pending_requests',
     cursor: Extract<CommunityCursor, { kind: 'directory' }> | undefined,
   ): Promise<CommunityDirectoryRow[]> {
     const filters: SQL[] = [
       sql`community.status = 'ACTIVE'`,
       sql`community.deleted_at IS NULL`,
-      sql`community.is_seed_curated = TRUE`,
       sql`(neighborhood.id IS NULL OR neighborhood.city_code = 'pune')`,
     ];
+    if (scope === 'my') {
+      filters.push(sql`EXISTS (
+        SELECT 1 FROM community_members AS mine
+        WHERE mine.community_id = community.id AND mine.user_id = ${viewerId}::uuid
+      )`);
+    } else if (scope === 'private') {
+      filters.push(sql`community.visibility = 'PRIVATE'`);
+    } else if (scope === 'close_friends') {
+      filters.push(sql`community.visibility = 'CLOSE_FRIENDS'`);
+      filters.push(sql`(
+        community.creator_user_id = ${viewerId}::uuid
+        OR EXISTS (
+          SELECT 1 FROM community_members AS mine
+          WHERE mine.community_id = community.id AND mine.user_id = ${viewerId}::uuid
+        )
+        OR EXISTS (
+          SELECT 1 FROM community_invites AS inv
+          WHERE inv.community_id = community.id
+            AND inv.invitee_user_id = ${viewerId}::uuid
+            AND inv.status = 'PENDING'
+        )
+      )`);
+    } else {
+      filters.push(sql`community.visibility = 'PUBLIC'`);
+    }
+
     const q = query.q?.trim();
     if (q) {
       const pattern = `%${q}%`;
@@ -700,13 +941,6 @@ export class CommunitiesService {
     if (query.categorySlug) filters.push(sql`category.slug = ${query.categorySlug}`);
     if (query.neighborhoodId)
       filters.push(sql`community.neighborhood_id = ${query.neighborhoodId}::uuid`);
-    if (query.mine) {
-      // Mine pages are always uncached and append the viewer predicate below.
-      filters.push(sql`EXISTS (
-        SELECT 1 FROM community_members AS mine
-        WHERE mine.community_id = community.id AND mine.user_id = ${viewerId}::uuid
-      )`);
-    }
     if (cursor) {
       filters.push(
         sql`(LOWER(community.name), community.id) > (${cursor.nameKey}, ${cursor.id}::uuid)`,
@@ -720,6 +954,12 @@ export class CommunitiesService {
         community.name,
         LOWER(community.name) AS "nameKey",
         community.description,
+        community.visibility,
+        community.join_policy AS "joinPolicy",
+        community.max_members AS "maxMembers",
+        community.is_open_for_joining AS "isOpenForJoining",
+        community.creator_user_id AS "creatorUserId",
+        creator_profile.display_name AS "hostName",
         category.slug AS "categorySlug",
         category.name AS "categoryName",
         category.icon_name AS "categoryIconName",
@@ -728,6 +968,7 @@ export class CommunitiesService {
         community.member_count AS "memberCount"
       FROM communities AS community
       INNER JOIN activity_categories AS category ON category.id = community.category_id
+      LEFT JOIN user_profiles AS creator_profile ON creator_profile.user_id = community.creator_user_id
       LEFT JOIN neighborhoods AS neighborhood ON neighborhood.id = community.neighborhood_id
       LEFT JOIN media_assets AS cover ON cover.id = community.cover_asset_id
         AND cover.status = 'ACTIVE' AND cover.purpose = 'COMMUNITY_COVER'
@@ -737,23 +978,65 @@ export class CommunitiesService {
     return result.rows;
   }
 
-  private async assertActiveCommunity(communityId: string): Promise<void> {
-    const result = await this.database.db.execute<{ id: string }>(sql`
-      SELECT id FROM communities
-      WHERE id = ${communityId}::uuid AND status = 'ACTIVE' AND deleted_at IS NULL
+  private async assertCanReadCommunityContent(viewerId: string, communityId: string): Promise<void> {
+    const result = await this.database.db.execute<{
+      id: string;
+      visibility: CommunityVisibility;
+      viewerRole: string | null;
+      viewerGlobalRole: string | null;
+    }>(sql`
+      SELECT community.id,
+             community.visibility,
+             membership.role AS "viewerRole",
+             account.role AS "viewerGlobalRole"
+      FROM communities AS community
+      LEFT JOIN community_members AS membership
+        ON membership.community_id = community.id AND membership.user_id = ${viewerId}::uuid
+      LEFT JOIN users AS account ON account.id = ${viewerId}::uuid
+      WHERE community.id = ${communityId}::uuid
+        AND community.status = 'ACTIVE' AND community.deleted_at IS NULL
       LIMIT 1`);
-    if (!result.rows[0]) throw unavailableCommunity();
+    const row = result.rows[0];
+    if (!row) throw unavailableCommunity();
+    if (
+      row.visibility !== 'PUBLIC' &&
+      !row.viewerRole &&
+      row.viewerGlobalRole !== 'ADMIN' &&
+      row.viewerGlobalRole !== 'MODERATOR'
+    ) {
+      throw new DomainException(
+        ERROR_CODES.FORBIDDEN,
+        'Only members can view content in this private group.',
+      );
+    }
   }
 
-  private async findJoinedCommunityIds(viewerId: string, ids: string[]): Promise<Set<string>> {
-    if (ids.length === 0) return new Set();
+  private async findViewerRoles(
+    viewerId: string,
+    ids: string[],
+  ): Promise<Map<string, 'ADMIN' | 'MODERATOR' | 'MEMBER'>> {
+    if (ids.length === 0) return new Map();
     const memberships = await this.database.db
-      .select({ communityId: communityMembers.communityId })
+      .select({ communityId: communityMembers.communityId, role: communityMembers.role })
       .from(communityMembers)
       .where(
         and(eq(communityMembers.userId, viewerId), inArray(communityMembers.communityId, ids)),
       );
-    return new Set(memberships.map((membership) => membership.communityId));
+    return new Map(memberships.map((m) => [m.communityId, m.role]));
+  }
+
+  private async findViewerRequestStatuses(
+    viewerId: string,
+    ids: string[],
+  ): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const res = await this.database.pool.query<{ communityId: string; status: string }>(
+      `SELECT community_id AS "communityId", status
+       FROM community_join_requests
+       WHERE user_id = $1::uuid AND community_id = ANY($2::uuid[])`,
+      [viewerId, ids],
+    );
+    return new Map(res.rows.map((r) => [r.communityId, r.status]));
   }
 
   private async readDirectoryCache(digest: string): Promise<CommunityDirectoryRow[] | undefined> {

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts } from 'expo-font';
 import {
   Stack,
@@ -204,21 +205,24 @@ export default function RootLayout(): React.JSX.Element | null {
 
   if (status === 'bootstrapping') {
     return (
-      <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
-        <RootErrorBoundary>
-          <SafeAreaProvider>
-            <StatusBar style="light" />
-            <BootstrapRecoveryScreen />
-          </SafeAreaProvider>
-        </RootErrorBoundary>
-      </ThemeProvider>
+      <GestureHandlerRootView style={styles.gestureRoot}>
+        <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
+          <RootErrorBoundary>
+            <SafeAreaProvider>
+              <StatusBar style="light" />
+              <BootstrapRecoveryScreen />
+            </SafeAreaProvider>
+          </RootErrorBoundary>
+        </ThemeProvider>
+      </GestureHandlerRootView>
     );
   }
 
   return (
-    <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
-      <RootErrorBoundary>
-        <SafeAreaProvider>
+    <GestureHandlerRootView style={styles.gestureRoot}>
+      <ThemeProvider fontsLoaded={fontsLoaded && !fontError}>
+        <RootErrorBoundary>
+          <SafeAreaProvider>
           <PersistQueryClientProvider client={appQueryClient} persistOptions={queryPersistOptions}>
             <ThemeStatusBar />
             <AuthRouteGate />
@@ -307,10 +311,14 @@ export default function RootLayout(): React.JSX.Element | null {
         </SafeAreaProvider>
       </RootErrorBoundary>
     </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  gestureRoot: {
+    flex: 1,
+  },
   offlineOverlay: {
     position: 'absolute',
     left: 0,

@@ -4,62 +4,15 @@ import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useActivityDetailQuery } from '../../../src/features/activities/hooks/useActivityDetail';
+import { VenueLocationMap } from '../../../src/features/map/components/VenueLocationMap';
+import { PUNE_MAP_CENTER } from '../../../src/features/map/mapboxStyle';
 import { AppIcon } from '../../../src/shared/components/AppIcon';
 import { Button } from '../../../src/shared/components/Button';
 import { EmptyState } from '../../../src/shared/components/EmptyState';
 import { IconButton } from '../../../src/shared/components/IconButton';
 import { SkeletonLoader } from '../../../src/shared/components/SkeletonLoader';
-import { getTextStyle, useTheme } from '../../../src/shared/theme';
 import { useToastStore } from '../../../src/shared/store/toastStore';
-
-function VenuePinPreview({ neighborhood }: { neighborhood: string }): React.JSX.Element {
-  const { colors, fontsLoaded, radii } = useTheme();
-  return (
-    <View
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={`Venue pin in ${neighborhood}`}
-      style={[
-        styles.mapPreview,
-        {
-          backgroundColor: colors.surfaceContainerLow,
-          borderColor: colors.outlineVariant,
-          borderRadius: radii.xl,
-        },
-      ]}
-      testID="directions-venue-preview"
-    >
-      <View style={[styles.park, { backgroundColor: colors.secondaryContainer }]} />
-      <View
-        style={[styles.road, styles.roadOne, { backgroundColor: colors.surfaceContainerLowest }]}
-      />
-      <View
-        style={[styles.road, styles.roadTwo, { backgroundColor: colors.surfaceContainerLowest }]}
-      />
-      <View
-        style={[styles.road, styles.roadThree, { backgroundColor: colors.surfaceContainerLowest }]}
-      />
-      <View
-        style={[
-          styles.venueMarker,
-          { backgroundColor: colors.primary, borderColor: colors.surfaceContainerLowest },
-        ]}
-      >
-        <AppIcon name="location_on" size={22} color={colors.onPrimary} filled />
-      </View>
-      <View
-        style={[
-          styles.mapLabel,
-          { backgroundColor: colors.surfaceContainerLowest, borderRadius: radii.full },
-        ]}
-      >
-        <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurface }]}>
-          {neighborhood}
-        </Text>
-      </View>
-    </View>
-  );
-}
+import { getTextStyle, useTheme } from '../../../src/shared/theme';
 
 export default function ActivityDirectionsScreen(): React.JSX.Element {
   const router = useRouter();
@@ -140,6 +93,9 @@ export default function ActivityDirectionsScreen(): React.JSX.Element {
     );
   }
 
+  const venueLat = activity.latitude ?? PUNE_MAP_CENTER[1];
+  const venueLng = activity.longitude ?? PUNE_MAP_CENTER[0];
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.surfaceContainerLowest }]}>
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
@@ -160,8 +116,23 @@ export default function ActivityDirectionsScreen(): React.JSX.Element {
         </Text>
         <View style={styles.headerSpacer} />
       </View>
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 28 }]}>
-        <VenuePinPreview neighborhood={activity.neighborhood.name} />
+      <ScrollView
+        contentContainerStyle={[
+          styles.body,
+          { paddingBottom: Math.max(insets.bottom, 24) + 32 },
+        ]}
+      >
+        <VenueLocationMap
+          latitude={venueLat}
+          longitude={venueLng}
+          label={activity.neighborhood.name}
+          categorySlug={activity.category.slug}
+          categoryIcon={activity.category.iconName}
+          zoomLevel={15.2}
+          height={240}
+          interactive
+          testID="directions-venue-preview"
+        />
         <View style={styles.venueCopy}>
           <Text style={[getTextStyle('headline-md', fontsLoaded), { color: colors.onSurface }]}>
             {activity.venueName}
@@ -235,38 +206,6 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1 },
   headerSpacer: { width: 36 },
   body: { paddingHorizontal: 18, paddingTop: 12, gap: 18 },
-  mapPreview: { height: 218, borderWidth: 1, overflow: 'hidden', position: 'relative' },
-  park: {
-    position: 'absolute',
-    width: 112,
-    height: 86,
-    borderRadius: 36,
-    right: 16,
-    top: 18,
-    opacity: 0.75,
-  },
-  road: { position: 'absolute', height: 9, borderRadius: 8 },
-  roadOne: { width: '120%', left: -20, top: 84, transform: [{ rotate: '-12deg' }] },
-  roadTwo: { width: '90%', right: -30, top: 148, transform: [{ rotate: '24deg' }] },
-  roadThree: { width: '90%', left: 18, top: 42, transform: [{ rotate: '62deg' }] },
-  venueMarker: {
-    position: 'absolute',
-    left: '48%',
-    top: '42%',
-    width: 42,
-    height: 42,
-    borderWidth: 3,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mapLabel: {
-    position: 'absolute',
-    right: 12,
-    bottom: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
   venueCopy: { gap: 5 },
   gateCard: { padding: 16, gap: 10 },
   gateHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },

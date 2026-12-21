@@ -8,6 +8,10 @@ export interface ExploreMapViewProps {
   filters: ExploreFilterValues;
   isActive: boolean;
   onSwitchToList: () => void;
+  onOpenSearch?: () => void;
+  hasSearchQuery?: boolean;
+  onOpenFilters?: () => void;
+  activeFilterCount?: number;
 }
 
 // Mapbox native module requires a Development Build with expo-dev-client

@@ -17,6 +17,7 @@ import {
   TopAppHeader,
 } from '../../../src/shared/components';
 import { isApiClientError } from '../../../src/shared/api/types';
+import { resolveCategoryIconName } from '../../../src/shared/models/categories';
 import { useToastStore } from '../../../src/shared/store/toastStore';
 import { getTextStyle, useTheme } from '../../../src/shared/theme';
 
@@ -274,6 +275,7 @@ export default function HostCreateExperienceScreen(): React.JSX.Element {
               <FilterChip
                 key={cat.id}
                 label={cat.name}
+                iconName={resolveCategoryIconName(cat.slug, cat.iconName)}
                 selected={activeCategoryId === cat.id}
                 onPress={() => setCategoryId(cat.id)}
               />

@@ -32,6 +32,9 @@ jest.mock('@rnmapbox/maps', () => ({
   MapView: 'MapView',
   Camera: 'Camera',
   PointAnnotation: 'PointAnnotation',
+  ShapeSource: 'ShapeSource',
+  HeatmapLayer: 'HeatmapLayer',
+  FillExtrusionLayer: 'FillExtrusionLayer',
 }));
 
 jest.mock('expo-notifications', () => ({
@@ -46,3 +49,53 @@ jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
+
+jest.mock('react-native-worklets', () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => unknown, ...args: unknown[]) => fn(...args),
+}));
+
+jest.mock('react-native-gesture-handler', () => {
+  const ReactActual = jest.requireActual<typeof import('react')>('react');
+  const builder = () => ({
+    onUpdate: () => builder(),
+    onEnd: () => builder(),
+  });
+  return {
+    GestureHandlerRootView: ({ children }: { children: React.ReactNode }) =>
+      ReactActual.createElement(ReactActual.Fragment, null, children),
+    Gesture: { Pan: () => builder(), Pinch: () => builder(), Simultaneous: () => ({}) },
+    usePanGesture: () => ({}),
+    usePinchGesture: () => ({}),
+    useSimultaneousGestures: () => ({}),
+    GestureDetector: ({ children }: { children: React.ReactNode }) =>
+      ReactActual.createElement(ReactActual.Fragment, null, children),
+  };
+});
+
+jest.mock('react-native-reanimated', () => {
+  const { View, Text, Image } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    Extrapolation: { CLAMP: 'clamp' },
+    interpolate: (_v: number, _input: number[], output: number[]) => output[0] ?? 0,
+    FadeIn: { duration: () => ({}) },
+    FadeOut: { duration: () => ({}) },
+    default: {
+      View,
+      Text,
+      Image,
+      createAnimatedComponent: (Comp: unknown) => Comp,
+    },
+    useSharedValue: <T,>(init: T) => ({ value: init }),
+    useAnimatedStyle: () => ({}),
+    useReducedMotion: () => false,
+    withSpring: <T,>(v: T, _cfg?: unknown, cb?: (finished: boolean) => void) => {
+      cb?.(true);
+      return v;
+    },
+    withTiming: <T,>(v: T, _cfg?: unknown, cb?: (finished: boolean) => void) => {
+      cb?.(true);
+      return v;
+    },
+  };
+});

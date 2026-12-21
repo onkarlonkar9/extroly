@@ -16,6 +16,7 @@ import {
 } from '../../src/shared/components';
 import { createRequestId } from '../../src/shared/api/client';
 import { isApiClientError } from '../../src/shared/api/types';
+import { resolveCategoryIconName } from '../../src/shared/models/categories';
 import { useToastStore } from '../../src/shared/store/toastStore';
 import { getTextStyle, useTheme } from '../../src/shared/theme';
 
@@ -312,10 +313,11 @@ export default function QuickPlanScreen(): React.JSX.Element {
                 Category
               </Text>
               <View style={styles.chipsWrap}>
-                {categories.slice(0, 6).map((cat) => (
+                {categories.map((cat) => (
                   <FilterChip
                     key={cat.id}
                     label={cat.name}
+                    iconName={resolveCategoryIconName(cat.slug, cat.iconName)}
                     selected={(selectedCategory?.id ?? '') === cat.id}
                     onPress={() => setCategoryId(cat.id)}
                   />
@@ -330,14 +332,15 @@ export default function QuickPlanScreen(): React.JSX.Element {
               <View style={styles.chipsWrap}>
                 {(
                   [
-                    { key: '45m', label: 'In 45m' },
-                    { key: '90m', label: 'In 1.5h' },
-                    { key: 'tonight', label: 'Tonight 7:30 PM' },
+                    { key: '45m', label: 'In 45m', iconName: 'bolt' },
+                    { key: '90m', label: 'In 1.5h', iconName: 'schedule' },
+                    { key: 'tonight', label: 'Tonight 7:30 PM', iconName: 'nights_stay' },
                   ] as const
                 ).map((opt) => (
                   <FilterChip
                     key={opt.key}
                     label={opt.label}
+                    iconName={opt.iconName}
                     selected={timePreset === opt.key}
                     onPress={() => setTimePreset(opt.key)}
                   />

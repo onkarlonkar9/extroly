@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { EXTROLY_LAUNCH_CITY } from '@extroly/contracts';
 import { resolveAuthRedirect } from '../features/auth/routing';
 import { useAuthStore, type AuthStatus } from '../features/auth/store/authStore';
+import { CANONICAL_CATEGORIES } from '../shared/models/categories';
 import { readPublicEnv } from '../shared/config/env';
 import { RootErrorBoundary } from '../shared/components/RootErrorBoundary';
 import { useKeyboardAndSafeArea } from '../shared/hooks/useKeyboardAndSafeArea';
@@ -60,6 +61,10 @@ function stubNavigationFetch(): void {
         seedCommunities: [],
         unreadNotificationsCount: 0,
       };
+    } else if (url.includes('/communities/invitations/mine') || url.includes('/activities/invitations/mine')) {
+      data = [];
+    } else if (url.includes('/communities/requests/mine')) {
+      data = { outgoing: [], incoming: [] };
     } else if (
       url.includes('/discovery/explore') ||
       url.includes('/activities/me') ||
@@ -96,6 +101,10 @@ describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
       expect(screen.getByTestId('screen-SCR-HOME-01')).toBeTruthy();
     });
 
+    for (const category of CANONICAL_CATEGORIES) {
+      expect(screen.getByTestId(`home-category-${category.slug}`)).toBeTruthy();
+    }
+
     // Verify all 5 canonical tabs matching Stitch Groups/Communities navigation
     expect(screen.getByLabelText('Home tab')).toBeTruthy();
     expect(screen.getByLabelText('Explore tab')).toBeTruthy();
@@ -108,11 +117,19 @@ describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
     await waitFor(() => {
       expect(screen.getByTestId('screen-SCR-EXP-01')).toBeTruthy();
     });
+    expect(screen.getByTestId('explore-category-all')).toBeTruthy();
+    for (const category of CANONICAL_CATEGORIES) {
+      expect(screen.getByTestId(`explore-category-${category.slug}`)).toBeTruthy();
+    }
 
     await fireEvent.press(screen.getByLabelText('Groups tab'));
     await waitFor(() => {
       expect(screen.getByTestId('screen-SCR-COM-01')).toBeTruthy();
     });
+    expect(screen.getByTestId('communities-category-all')).toBeTruthy();
+    for (const category of CANONICAL_CATEGORIES) {
+      expect(screen.getByTestId(`communities-category-${category.slug}`)).toBeTruthy();
+    }
 
     // Intercept Tab 3 Create (+) -> must NOT render blank create-trigger view; opens modal step-1
     await fireEvent.press(screen.getByLabelText('Create plan'));

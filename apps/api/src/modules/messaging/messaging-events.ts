@@ -1,6 +1,6 @@
 export interface PersistedMessageView {
   id: string;
-  kind: 'TEXT' | 'SYSTEM';
+  kind: 'TEXT' | 'SYSTEM' | 'ANNOUNCEMENT';
   systemEventType: string | null;
   body: string | null;
   attachmentAssetId: string | null;

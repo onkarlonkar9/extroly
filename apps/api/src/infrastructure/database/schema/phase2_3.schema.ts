@@ -1,5 +1,6 @@
 import type {
   ActivityInvitationStatus,
+  ActivityInviteAccessMode,
   AnnouncementAudience,
   BookingStatus,
   CommunityInviteStatus,
@@ -90,9 +91,14 @@ export const friendInvites = pgTable('friend_invites', {
     .notNull()
     .default('QR_CODE'),
   targetActivityId: uuid('target_activity_id').references(() => activities.id),
+  accessMode: varchar('access_mode', { length: 24 })
+    .$type<ActivityInviteAccessMode>()
+    .notNull()
+    .default('APPROVAL_REQUIRED'),
   maxUses: integer('max_uses').notNull().default(25),
   usedCount: integer('used_count').notNull().default(0),
   expiresAt: timestamptz('expires_at'),
+  revokedAt: timestamptz('revoked_at'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 });
 
