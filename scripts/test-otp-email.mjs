@@ -4,8 +4,13 @@
  * Tests C-003: OTP Email Verification
  */
 
-const RESEND_API_KEY = 'REDACTED';
+const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const EMAIL_FROM = 'auth@coreopsinsights.space';
+
+if (!RESEND_API_KEY) {
+  console.error('RESEND_API_KEY environment variable is required');
+  process.exit(1);
+}
 
 // Test email - change this to your actual email
 const TEST_EMAIL = process.argv[2] || 'test@example.com';

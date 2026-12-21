@@ -188,7 +188,7 @@ Email integration not tested after setup. Unknown if Resend API key valid or ema
 7. Test invalid code error handling
 
 **If Email Fails**:
-1. Verify Resend API key valid: `REDACTED`
+1. Verify `RESEND_API_KEY` is set to a valid Resend API key (never commit it)
 2. Verify domain `coreopsinsights.space` configured in Resend
 3. Check Resend dashboard for delivery logs
 4. Add retry logic for transient failures
