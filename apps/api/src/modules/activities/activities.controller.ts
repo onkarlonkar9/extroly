@@ -27,6 +27,7 @@ import { ActivitiesService } from './activities.service';
 import { ActivityInvitationsService } from './activity-invitations.service';
 import { ActivitiesMeQuerySchema, type ActivitiesMeQuery } from './dto/activities-me-query.dto';
 import { JoinActivitySchema, type JoinActivityInput } from './dto/join-activity.dto';
+import { ParticipantsQuerySchema, type ParticipantsQuery } from './dto/participants-query.dto';
 import { LeaveActivitySchema, type LeaveActivityInput } from './dto/leave-activity.dto';
 import { HostOwnershipGuard } from './guards/host-ownership.guard';
 import { ParticipationReadService } from './participation-read.service';
@@ -130,12 +131,21 @@ export class ActivitiesController {
     return this.participationRead.getActivityDetail(viewer.id, id);
   }
 
+  @Get(':id/connection-suggestions')
+  getConnectionSuggestions(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) id: string,
+  ) {
+    return this.activities.getConnectionSuggestions(viewer.id, id);
+  }
+
   @Get(':id/participants')
   getParticipants(
     @CurrentUser() viewer: AuthenticatedUser,
     @Param('id', { schema: UuidSchema }) id: string,
+    @Query({ schema: ParticipantsQuerySchema }) query: ParticipantsQuery,
   ) {
-    return this.participationRead.getParticipants(viewer.id, id);
+    return this.participationRead.getParticipants(viewer.id, id, query);
   }
 
   @Post(':id/join')

@@ -8,10 +8,20 @@ if (process.env.MAPBOX_DOWNLOADS_TOKEN && !process.env.RNMAPBOX_MAPS_DOWNLOAD_TO
   process.env.RNMAPBOX_MAPS_DOWNLOAD_TOKEN = process.env.MAPBOX_DOWNLOADS_TOKEN;
 }
 
+const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+const googleIosClientIdMatch = googleIosClientId?.match(
+  /^(\d+)-([A-Za-z0-9_-]+)\.apps\.googleusercontent\.com$/,
+);
+const googleIosUrlScheme = googleIosClientIdMatch
+  ? `com.googleusercontent.apps.${googleIosClientIdMatch[1]}-${googleIosClientIdMatch[2]}`
+  : undefined;
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
+  main: 'expo-router/entry',
   name: 'EXTROLY',
   slug: 'extroly',
+  // Keep one app deep-link scheme; native Google sign-in uses the platform SDK.
   scheme: 'extroly',
   version: '0.1.0',
   orientation: 'portrait',
@@ -25,6 +35,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     bundleIdentifier: 'com.extroly.app',
     supportsTablet: false,
+    associatedDomains: ['applinks:extroly.in'],
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
         'EXTROLY uses your approximate location while open to detect your Pune neighborhood and show nearby activities. Your exact address is never shared.',
@@ -33,6 +44,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: 'com.extroly.app',
     softwareKeyboardLayoutMode: 'resize',
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        data: [{ scheme: 'https', host: 'extroly.in', pathPrefix: '/invite/' }],
+        category: ['BROWSABLE', 'DEFAULT'],
+      },
+    ],
     blockedPermissions: [
       'android.permission.ACCESS_BACKGROUND_LOCATION',
       'android.permission.ACTIVITY_RECOGNITION',
@@ -77,6 +96,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         motionUsagePermission: false,
       },
     ],
+    ...(googleIosUrlScheme
+      ? [['react-native-nitro-google-signin', { iosUrlScheme: googleIosUrlScheme }]]
+      : []),
+    'expo-web-browser',
   ],
   experiments: {
     typedRoutes: true,

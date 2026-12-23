@@ -213,6 +213,7 @@ export class ParticipationService {
           [activityId, viewerId],
         );
       }
+      await this.markActivityInviteJoin(client, activityId, viewerId);
 
       const activityUpdate = await client.query<{ joined_count: number }>(
         `UPDATE activities
@@ -359,6 +360,7 @@ export class ParticipationService {
       if (joinedCount === undefined) throw unavailableActivity();
 
       // Auto-promote the next waitlisted member FIFO if space opened.
+      let promotedUserId: string | null = null;
       if (joinedCount < maxParticipants) {
         const nextWaitlisted = await client.query<{ user_id: string }>(
           `SELECT user_id FROM activity_participants
@@ -367,7 +369,7 @@ export class ParticipationService {
            LIMIT 1 FOR UPDATE`,
           [activityId],
         );
-        const promotedUserId = nextWaitlisted.rows[0]?.user_id;
+        promotedUserId = nextWaitlisted.rows[0]?.user_id ?? null;
         if (promotedUserId) {
           await client.query(
             `UPDATE activity_participants
@@ -375,6 +377,7 @@ export class ParticipationService {
              WHERE activity_id = $1 AND user_id = $2`,
             [activityId, promotedUserId],
           );
+          await this.markActivityInviteJoin(client, activityId, promotedUserId);
           const promotedAct = await client.query<{ joined_count: number }>(
             `UPDATE activities
              SET joined_count = joined_count + 1,
@@ -436,6 +439,7 @@ export class ParticipationService {
         activityTitle: activity.title,
         hostUserId: activity.hostUserId,
         userId: viewerId,
+        promotedUserId,
         joinedCount,
         isLateCancel,
       };
@@ -502,6 +506,7 @@ export class ParticipationService {
              joined_at = NOW(), left_at = NULL`,
         [activityId, request.requesterUserId],
       );
+      await this.markActivityInviteJoin(client, activityId, request.requesterUserId);
       const activityUpdate = await client.query<{ joined_count: number }>(
         `UPDATE activities
          SET joined_count = joined_count + 1,
@@ -846,6 +851,33 @@ export class ParticipationService {
 
   private assertAvailable(activity: LockedActivity): void {
     if (activity.deletedAt || activity.moderationPaused) throw unavailableActivity();
+  }
+
+  private async markActivityInviteJoin(
+    client: PoolClient,
+    activityId: string,
+    userId: string,
+  ): Promise<void> {
+    await client.query(
+      `WITH eligible_redemption AS (
+         SELECT redemption.id
+         FROM friend_invite_redemptions redemption
+         INNER JOIN friend_invites invite ON invite.id = redemption.invite_id
+         WHERE invite.invite_type = 'ACTIVITY_INVITE'
+           AND invite.target_activity_id = $1
+           AND redemption.redeemed_by_user_id = $2
+           AND redemption.activity_joined_at IS NULL
+           AND redemption.created_at >= NOW() - INTERVAL '30 days'
+         ORDER BY redemption.created_at DESC, redemption.id DESC
+         LIMIT 1
+         FOR UPDATE OF redemption
+       )
+       UPDATE friend_invite_redemptions redemption
+       SET activity_joined_at = NOW()
+       FROM eligible_redemption
+       WHERE redemption.id = eligible_redemption.id`,
+      [activityId, userId],
+    );
   }
 
   private assertHost(viewerId: string, activity: LockedActivity): void {

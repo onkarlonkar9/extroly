@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
 import {
   CreateSavedCollectionSchema,
   type CreateSavedCollectionInput,
@@ -7,6 +7,7 @@ import {
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CollectionsService } from './collections.service';
+import { CollectionOwnerGuard } from './guards/collection-owner.guard';
 
 @Controller('collections')
 export class CollectionsController {
@@ -27,6 +28,7 @@ export class CollectionsController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(CollectionOwnerGuard)
   remove(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', { schema: UuidSchema }) collectionId: string,
@@ -44,6 +46,7 @@ export class CollectionsController {
 
   @Post(':id/activities/:activityId')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(CollectionOwnerGuard)
   addItem(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', { schema: UuidSchema }) collectionId: string,
@@ -54,6 +57,7 @@ export class CollectionsController {
 
   @Delete(':id/activities/:activityId')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(CollectionOwnerGuard)
   removeItem(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', { schema: UuidSchema }) collectionId: string,

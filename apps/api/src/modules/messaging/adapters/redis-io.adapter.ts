@@ -40,17 +40,18 @@ export class RedisIoAdapter extends IoAdapter {
   }
 
   async connectToRedis(): Promise<void> {
-    // Wait for Redis clients to be ready before creating adapter
-    await Promise.all([
-      this.waitUntilReady(this.pubClient),
-      this.waitUntilReady(this.subClient),
-    ]).catch((error: unknown) => {
-      // Keep the REST API available while Redis reconnects. Socket handshakes still fail
-      // closed if presence/revocation checks cannot safely initialize.
+    try {
+      await Promise.all([
+        this.waitUntilReady(this.pubClient),
+        this.waitUntilReady(this.subClient),
+      ]);
+    } catch (error: unknown) {
+      // Keep the REST API available while Redis reconnects. Do not create the Redis adapter:
+      // subscriptions queued by ioredis can reject after the readiness timeout and crash Node.
       this.adapterLogger.warn({ err: error }, 'Socket.IO Redis adapter is waiting for Redis');
-    });
+      return;
+    }
 
-    // Now create the adapter after clients are ready
     this.adapterConstructor = createAdapter(this.pubClient, this.subClient, {
       key: 'extroly:realtime',
     });
@@ -58,19 +59,16 @@ export class RedisIoAdapter extends IoAdapter {
 
   override createIOServer(port: number | undefined, options?: ServerOptions): Server {
     const adapterConstructor = this.adapterConstructor;
-    if (!adapterConstructor) {
-      throw new Error('Socket.IO Redis adapter has not connected.');
-    }
     const serverOptions = {
       ...options,
       path: options?.path ?? '/socket.io',
       serveClient: options?.serveClient ?? true,
-      adapter: adapterConstructor,
       transports: ['websocket', 'polling'],
       cors: {
         ...options?.cors,
         origin: (origin, callback) => callback(null, isCorsOriginAllowed(origin, this.config)),
       },
+      ...(adapterConstructor ? { adapter: adapterConstructor } : {}),
     } as ServerOptions;
     const server = super.createIOServer(port, serverOptions);
     return server;

@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { UuidSchema } from '@extroly/contracts';
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user';
@@ -23,6 +24,11 @@ import {
 } from './dto/connection-requests-query.dto';
 import { ConnectionsQuerySchema, type ConnectionsQuery } from './dto/connections-query.dto';
 import { ConnectionsService } from './connections.service';
+import {
+  ConnectionOwnerGuard,
+  ConnectionRequestRecipientGuard,
+  ConnectionRequestRequesterGuard,
+} from './guards/connection-ownership.guard';
 
 @Controller('connections')
 export class ConnectionsController {
@@ -46,6 +52,8 @@ export class ConnectionsController {
   }
 
   @Delete('requests/:requestId')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ConnectionRequestRequesterGuard)
   withdrawRequest(
     @CurrentUser() viewer: AuthenticatedUser,
     @Param('requestId', { schema: UuidSchema }) requestId: string,
@@ -55,6 +63,7 @@ export class ConnectionsController {
 
   @Post('requests/:requestId/accept')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ConnectionRequestRecipientGuard)
   acceptRequest(
     @CurrentUser() viewer: AuthenticatedUser,
     @Param('requestId', { schema: UuidSchema }) requestId: string,
@@ -64,6 +73,7 @@ export class ConnectionsController {
 
   @Post('requests/:requestId/decline')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ConnectionRequestRecipientGuard)
   declineRequest(
     @CurrentUser() viewer: AuthenticatedUser,
     @Param('requestId', { schema: UuidSchema }) requestId: string,
@@ -80,6 +90,8 @@ export class ConnectionsController {
   }
 
   @Delete(':connectionUserId')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ConnectionOwnerGuard)
   removeConnection(
     @CurrentUser() viewer: AuthenticatedUser,
     @Param('connectionUserId', { schema: UuidSchema }) connectionUserId: string,

@@ -537,6 +537,9 @@ describe('AuthService', () => {
         {
           email: 'oauth@example.com',
           fullName: 'OAuth User',
+          dob: '1990-01-01',
+          acceptedTerms: true,
+          safetyGuidelinesAccepted: true,
           platform: 'IOS',
         },
         null,

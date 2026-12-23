@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseStrictIsoDate } from '../utils/sanitize.js';
 import {
   ACTIVITY_INVITE_ACCESS_MODES,
   ACTIVITY_VISIBILITIES,
@@ -27,6 +28,17 @@ export const GoogleOAuthLoginSchema = z
     idToken: z.string().trim().min(10).max(4096).optional(),
     email: NormalizedEmailSchema.optional(),
     fullName: sanitizedTextSchema({ min: 2, max: 60, label: 'Full name' }).optional(),
+    dob: z
+      .string()
+      .trim()
+      .refine(
+        (value) => parseStrictIsoDate(value) !== null,
+        'Date of birth must be a valid calendar date in YYYY-MM-DD format.',
+      )
+      .optional(),
+    acceptedTerms: z.literal(true).optional(),
+    safetyGuidelinesAccepted: z.literal(true).optional(),
+    weeklyDigestOptIn: z.boolean().optional(),
     platform: z.enum(CLIENT_PLATFORMS).default('UNKNOWN'),
     deviceName: sanitizedTextSchema({ max: 80, label: 'Device name' }).optional(),
   })

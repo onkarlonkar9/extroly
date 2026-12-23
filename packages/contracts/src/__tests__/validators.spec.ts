@@ -22,9 +22,11 @@ import {
   JOIN_RULES,
   MapDiscoveryQuerySchema,
   NOTIFICATION_CATEGORIES,
-  PARTICIPANT_STATUSES,
+PARTICIPANT_STATUSES,
   PROFILE_VISIBILITIES,
+  RECURRENCE_RULES,
   REPORT_REASONS,
+  RecurrenceRuleSchema,
   REPORT_TARGET_TYPES,
   SKILL_LEVELS,
   SendMessageSchema,
@@ -295,6 +297,29 @@ describe('Residential venue keyword guard & activity bounds', () => {
     // Verify default exported instances compile and exist
     expect(CreateActivityBoundsSchema).toBeDefined();
     expect(CommunityAdminCreateActivitySchema).toBeDefined();
+  });
+
+  it('supports optional activity recurrence rules', () => {
+    expect(RECURRENCE_RULES).toEqual(['NONE', 'DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY']);
+
+    const schema = createActivityBoundsSchema({ now: () => fixedNow });
+    // Recurrence is optional on create; default is NONE when omitted.
+    expect(schema.safeParse(buildActivityPayload({})).success).toBe(true);
+
+    const weekly = schema.safeParse(buildActivityPayload({ recurrence: { rule: 'WEEKLY', count: 8 } }));
+    expect(weekly.success).toBe(true);
+    if (weekly.success)
+      expect(weekly.data.recurrence).toMatchObject({ rule: 'WEEKLY', count: 8 });
+
+    // Invalid recurrence rule is rejected.
+    expect(
+      schema.safeParse(buildActivityPayload({ recurrence: { rule: 'YEARLY' } })).success,
+    ).toBe(false);
+
+    // Recurrence count must be 2..52.
+    expect(
+      schema.safeParse(buildActivityPayload({ recurrence: { rule: 'WEEKLY', count: 1 } })).success,
+    ).toBe(false);
   });
 
   it('rejects coordinates outside Pune bounding box and invalid map envelopes', () => {

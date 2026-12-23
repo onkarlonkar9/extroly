@@ -27,7 +27,9 @@ function isAllowedHexHost(filePath: string): boolean {
     normalized.includes('/src/shared/theme/') ||
     normalized.includes('/src/features/map/mapboxStyle.ts') ||
     normalized.includes('/src/shared/assets/illustrations') ||
-    normalized.includes('/src/shared/components/ExtrolyBrandMark.tsx')
+    normalized.includes('/src/shared/components/ExtrolyBrandMark.tsx') ||
+    // Google brand mark colors are trademarked assets fixed by Google, not app design tokens.
+    normalized.endsWith('/src/features/auth/components/GoogleMark.tsx')
   );
 }
 

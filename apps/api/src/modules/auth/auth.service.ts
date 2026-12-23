@@ -37,7 +37,7 @@ import { RateLimiterService } from '../../infrastructure/redis/rate-limiter.serv
 import { RedisKeys } from '../../infrastructure/redis/redis-keys';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 import { emailDigest, hashRefreshToken, maskEmail } from './auth-helpers';
-import { type AuthAccount, AuthRepository } from './auth.repository';
+import { type AuthAccount, type OAuthSignupDetails, AuthRepository } from './auth.repository';
 import { EMAIL_SENDER, type EmailSender } from './email/email-sender';
 import { OtpService } from './otp.service';
 import { type SessionContext, TokenService } from './token.service';
@@ -288,13 +288,27 @@ export class AuthService implements OnModuleInit {
     let verifiedEmail: string;
     let subject: string;
     let displayName: string;
+    const googleAudiences = [
+      this.config.GOOGLE_OAUTH_CLIENT_ID,
+      ...(this.config.GOOGLE_OAUTH_CLIENT_IDS?.split(',') ?? []),
+    ].reduce<string[]>((clientIds, clientId) => {
+      const normalized = clientId?.trim();
+      if (normalized && !clientIds.includes(normalized)) clientIds.push(normalized);
+      return clientIds;
+    }, []);
 
-    if (input.idToken && this.config.GOOGLE_OAUTH_CLIENT_ID) {
+    if (input.idToken) {
+      if (googleAudiences.length === 0) {
+        throw new DomainException(
+          ERROR_CODES.GOOGLE_OAUTH_NOT_CONFIGURED,
+          'Google sign-in is not configured on this server.',
+        );
+      }
       try {
         const jwks = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
         const { payload } = await jwtVerify(input.idToken, jwks, {
           issuer: ['https://accounts.google.com', 'accounts.google.com'],
-          audience: this.config.GOOGLE_OAUTH_CLIENT_ID,
+          audience: googleAudiences,
         });
         if (!payload.sub || typeof payload.email !== 'string' || payload.email_verified !== true) {
           throw new DomainException(
@@ -318,7 +332,7 @@ export class AuthService implements OnModuleInit {
       }
     } else if (
       this.config.NODE_ENV !== 'production' &&
-      (this.config.GOOGLE_OAUTH_DEV_MODE === 'true' || !this.config.GOOGLE_OAUTH_CLIENT_ID) &&
+      this.config.GOOGLE_OAUTH_DEV_MODE === 'true' &&
       input.email
     ) {
       verifiedEmail = input.email.trim().toLowerCase();
@@ -327,7 +341,7 @@ export class AuthService implements OnModuleInit {
         0,
         40,
       );
-    } else if (this.config.NODE_ENV === 'production' && !this.config.GOOGLE_OAUTH_CLIENT_ID) {
+    } else if (googleAudiences.length === 0) {
       throw new DomainException(
         ERROR_CODES.GOOGLE_OAUTH_NOT_CONFIGURED,
         'Google sign-in is not configured on this server.',
@@ -341,10 +355,29 @@ export class AuthService implements OnModuleInit {
 
     const userId = await this.repository.transaction(async (tx) => {
       const oauthMatch = await this.repository.findOAuthAccount('GOOGLE', subject, tx);
-      if (oauthMatch) return oauthMatch.userId;
+      if (oauthMatch) {
+        if (
+          input.idToken &&
+          !(await this.repository.hasCompleteOAuthSignup(oauthMatch.userId, tx))
+        ) {
+          await this.repository.completeOAuthSignup(
+            tx,
+            oauthMatch.userId,
+            this.googleSignupDetails(input),
+          );
+        }
+        return oauthMatch.userId;
+      }
 
       const existing = await this.repository.findByEmail(verifiedEmail, tx);
       if (existing) {
+        if (input.idToken && !(await this.repository.hasCompleteOAuthSignup(existing.id, tx))) {
+          await this.repository.completeOAuthSignup(
+            tx,
+            existing.id,
+            this.googleSignupDetails(input),
+          );
+        }
         await this.repository.linkOAuthAccount(tx, {
           userId: existing.id,
           provider: 'GOOGLE',
@@ -361,6 +394,7 @@ export class AuthService implements OnModuleInit {
         neighborhoodId: defaultNeighborhoodId,
         provider: 'GOOGLE',
         providerSubject: subject,
+        signup: this.googleSignupDetails(input),
       });
     });
 
@@ -369,6 +403,46 @@ export class AuthService implements OnModuleInit {
       deviceName: input.deviceName ?? 'Google OAuth',
       ipPrefix,
     });
+  }
+
+  private googleSignupDetails(input: GoogleOAuthLoginInput): OAuthSignupDetails {
+    const missingFields = [
+      ...(!input.dob ? [{ field: 'dob', message: 'Select your date of birth.' }] : []),
+      ...(input.acceptedTerms !== true
+        ? [{ field: 'acceptedTerms', message: 'Accept the Terms of Service and Privacy Policy.' }]
+        : []),
+      ...(input.safetyGuidelinesAccepted !== true
+        ? [
+            {
+              field: 'safetyGuidelinesAccepted',
+              message: 'Accept the Community Safety Guidelines.',
+            },
+          ]
+        : []),
+    ];
+    if (missingFields.length > 0 || !input.dob) {
+      throw new DomainException(
+        ERROR_CODES.GOOGLE_OAUTH_SIGNUP_REQUIRED,
+        'Complete the age and consent details on the signup screen to continue with Google.',
+        missingFields,
+      );
+    }
+
+    const acceptedAt = new Date();
+    if (!ageIsAtLeast18InIst(input.dob, acceptedAt)) {
+      throw new DomainException(
+        ERROR_CODES.AGE_UNDER_18,
+        'Extroly is available to members aged 18 and above.',
+        [{ field: 'dob', message: 'Minimum age requirement is 18 years.' }],
+      );
+    }
+
+    return {
+      dob: input.dob,
+      acceptedAt,
+      safetyGuidelinesAccepted: true,
+      weeklyDigestOptIn: input.weeklyDigestOptIn ?? false,
+    };
   }
 
   async listSessions(user: AuthenticatedUser): Promise<ActiveSessionDto[]> {

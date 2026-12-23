@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import Razorpay from 'razorpay';
 import {
   type ConfirmExperienceBookingInput,
+  type BookingRefundStatus,
   type CreateExperienceBookingInput,
   type CreateExperienceSessionInput,
   ERROR_CODES,
@@ -46,7 +47,40 @@ interface BookingJoinRow {
   refundAmountInr: number | null;
   paidAt: Date | string | null;
   refundedAt: Date | string | null;
+  providerRefundStatus?: BookingRefundStatus;
   createdAt: Date | string;
+}
+
+interface RazorpayPaymentSnapshot {
+  id?: unknown;
+  order_id?: unknown;
+  amount?: unknown;
+  currency?: unknown;
+  status?: unknown;
+  captured?: unknown;
+}
+
+interface RazorpayRefundSnapshot {
+  id?: unknown;
+  payment_id?: unknown;
+  amount?: unknown;
+  currency?: unknown;
+  status?: unknown;
+  receipt?: unknown;
+}
+
+interface RazorpayPaymentsClient {
+  payments: {
+    fetch(paymentId: string): Promise<RazorpayPaymentSnapshot>;
+    fetchMultipleRefund(
+      paymentId: string,
+      options: { count: number },
+    ): Promise<{ items: RazorpayRefundSnapshot[] }>;
+    refund(
+      paymentId: string,
+      options: { amount: number; receipt: string; notes: Record<string, string> },
+    ): Promise<RazorpayRefundSnapshot>;
+  };
 }
 
 function toIso(value: Date | string | null | undefined): string | null {
@@ -76,6 +110,7 @@ function mapBooking(row: BookingJoinRow): ExperienceBookingDto {
     refundPolicy: row.refundPolicy,
     refundReason: row.refundReason,
     refundAmountInr: row.refundAmountInr,
+    providerRefundStatus: row.providerRefundStatus ?? 'NONE',
     paidAt: toIso(row.paidAt),
     refundedAt: toIso(row.refundedAt),
     createdAt: toIso(row.createdAt) ?? new Date().toISOString(),
@@ -234,6 +269,17 @@ export class BookingsService {
       const totalAmountInr = subtotalInr + platformFeeInr;
       const bookingCode = `EXB${randomBytes(3).toString('hex').toUpperCase()}`;
 
+      if (
+        totalAmountInr > 0 &&
+        this.config.NODE_ENV === 'production' &&
+        this.config.PAID_BOOKINGS_ENABLED !== 'true'
+      ) {
+        throw new DomainException(
+          ERROR_CODES.SERVICE_UNAVAILABLE,
+          'Paid bookings are not enabled for this deployment.',
+        );
+      }
+
       let orderId: string | null = null;
       const hasLiveKeys = Boolean(this.config.RAZORPAY_KEY_ID && this.config.RAZORPAY_KEY_SECRET);
       if (totalAmountInr > 0) {
@@ -319,6 +365,138 @@ export class BookingsService {
     bookingId: string,
     input: ConfirmExperienceBookingInput,
   ): Promise<ExperienceBookingDto> {
+    const result = await this.database.pool.query<{
+      id: string;
+      activity_id: string;
+      session_id: string | null;
+      user_id: string;
+      seats: number;
+      total_amount_inr: number;
+      provider_order_id: string | null;
+      status: string;
+    }>(
+      `SELECT id, activity_id, session_id, user_id, seats, total_amount_inr, provider_order_id, status
+       FROM experience_bookings
+       WHERE id = $1 AND user_id = $2`,
+      [bookingId, userId],
+    );
+    const booking = result.rows[0];
+    if (!booking) throw new DomainException(ERROR_CODES.NOT_FOUND, 'Booking not found.');
+    if (booking.status === 'CONFIRMED') return this.getBooking(userId, bookingId);
+    if (booking.status !== 'PENDING_PAYMENT') {
+      throw new DomainException(ERROR_CODES.CONFLICT, 'This booking cannot be confirmed.');
+    }
+
+    if (input.simulateFailure) {
+      if (
+        this.config.NODE_ENV === 'production' ||
+        (booking.total_amount_inr > 0 && !booking.provider_order_id?.startsWith('order_sbx_'))
+      ) {
+        throw new DomainException(
+          ERROR_CODES.BAD_REQUEST,
+          'Simulated failures are only available for development sandbox bookings.',
+        );
+      }
+      await this.database.pool.query(
+        `UPDATE experience_bookings SET status = 'FAILED', updated_at = NOW()
+         WHERE id = $1 AND user_id = $2 AND status = 'PENDING_PAYMENT'`,
+        [bookingId, userId],
+      );
+      return this.getBooking(userId, bookingId);
+    }
+
+    let paymentId: string | null = null;
+    let verifiedSignature: string | null = null;
+    const orderId = booking.provider_order_id;
+    if (booking.total_amount_inr > 0) {
+      if (!orderId) {
+        throw new DomainException(ERROR_CODES.CONFLICT, 'This booking has no payment order.');
+      }
+
+      const hasLiveKeys = Boolean(this.config.RAZORPAY_KEY_ID && this.config.RAZORPAY_KEY_SECRET);
+      if (!hasLiveKeys) {
+        if (this.config.NODE_ENV === 'production' || !orderId.startsWith('order_sbx_')) {
+          throw new DomainException(
+            ERROR_CODES.SERVICE_UNAVAILABLE,
+            'Live payment verification is not configured.',
+          );
+        }
+        paymentId = input.providerPaymentId ?? `pay_sbx_${randomBytes(6).toString('hex')}`;
+      } else {
+        paymentId = input.providerPaymentId ?? null;
+        if (!paymentId || !input.providerSignature || input.providerOrderId !== orderId) {
+          throw new DomainException(
+            ERROR_CODES.UNAUTHORIZED,
+            'Razorpay order ID, payment ID, and signature are required.',
+          );
+        }
+        const expected = createHmac('sha256', this.config.RAZORPAY_KEY_SECRET as string)
+          .update(`${orderId}|${paymentId}`)
+          .digest();
+        const provided = /^[a-f0-9]{64}$/i.test(input.providerSignature)
+          ? Buffer.from(input.providerSignature, 'hex')
+          : Buffer.alloc(0);
+        if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+          throw new DomainException(ERROR_CODES.UNAUTHORIZED, 'Invalid Razorpay payment signature.');
+        }
+        verifiedSignature = input.providerSignature;
+        await this.assertCapturedRazorpayPayment(orderId, paymentId, booking.total_amount_inr);
+      }
+    }
+
+    return this.confirmCapturedBooking(
+      userId,
+      bookingId,
+      orderId,
+      paymentId,
+      verifiedSignature,
+    );
+  }
+
+  private async assertCapturedRazorpayPayment(
+    orderId: string,
+    paymentId: string,
+    expectedAmountInr: number,
+  ): Promise<void> {
+    const keyId = this.config.RAZORPAY_KEY_ID;
+    const keySecret = this.config.RAZORPAY_KEY_SECRET;
+    if (!keyId || !keySecret) {
+      throw new DomainException(ERROR_CODES.SERVICE_UNAVAILABLE, 'Razorpay verification is unavailable.');
+    }
+
+    try {
+      const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret }) as unknown as
+        RazorpayPaymentsClient;
+      const payment = await razorpay.payments.fetch(paymentId);
+      if (
+        payment.id !== paymentId ||
+        payment.order_id !== orderId ||
+        Number(payment.amount) !== expectedAmountInr * 100 ||
+        payment.currency !== 'INR' ||
+        payment.status !== 'captured' ||
+        payment.captured !== true
+      ) {
+        throw new DomainException(
+          ERROR_CODES.UNAUTHORIZED,
+          'Razorpay payment does not match this booking or is not captured.',
+        );
+      }
+    } catch (error) {
+      if (error instanceof DomainException) throw error;
+      throw new DomainException(
+        ERROR_CODES.SERVICE_UNAVAILABLE,
+        'Could not verify payment status with Razorpay.',
+      );
+    }
+  }
+
+  private async confirmCapturedBooking(
+    userId: string,
+    bookingId: string,
+    orderId: string | null,
+    paymentId: string | null,
+    signature: string | null,
+  ): Promise<ExperienceBookingDto> {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
@@ -344,85 +522,59 @@ export class BookingsService {
         await client.query('COMMIT');
         return this.getBooking(userId, bookingId);
       }
-
-      if (input.simulateFailure) {
-        if (this.config.NODE_ENV === 'production') {
-          throw new DomainException(
-            ERROR_CODES.BAD_REQUEST,
-            'Simulated failures are disabled in production.',
-          );
-        }
-        await client.query(
-          `UPDATE experience_bookings SET status = 'FAILED', updated_at = NOW() WHERE id = $1`,
-          [bookingId],
-        );
-        await client.query('COMMIT');
-        return this.getBooking(userId, bookingId);
-      }
-
-      const secret = this.config.RAZORPAY_KEY_SECRET;
-      let paymentId = input.providerPaymentId;
-      if (booking.total_amount_inr > 0 && secret) {
-        const orderId = input.providerOrderId ?? booking.provider_order_id;
-        if (!orderId || !paymentId || !input.providerSignature) {
-          throw new DomainException(
-            ERROR_CODES.UNAUTHORIZED,
-            'Razorpay order ID, payment ID, and signature are required.',
-          );
-        }
-        const expected = createHmac('sha256', secret)
-          .update(`${orderId}|${paymentId}`)
-          .digest('hex');
-        const sigBuf = Buffer.from(input.providerSignature, 'utf8');
-        const expBuf = Buffer.from(expected, 'utf8');
-        if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
-          await client.query(
-            `UPDATE experience_bookings SET status = 'FAILED', updated_at = NOW() WHERE id = $1`,
-            [bookingId],
-          );
-          await client.query('COMMIT');
-          throw new DomainException(
-            ERROR_CODES.UNAUTHORIZED,
-            'Invalid Razorpay payment signature.',
-          );
-        }
-      } else {
-        paymentId = paymentId ?? `pay_sbx_${randomBytes(6).toString('hex')}`;
+      if (booking.status !== 'PENDING_PAYMENT' || booking.provider_order_id !== orderId) {
+        throw new DomainException(ERROR_CODES.CONFLICT, 'This payment order cannot confirm the booking.');
       }
 
       const act = await client.query<{
         id: string;
         joined_count: number;
         max_participants: number;
+        status: string;
       }>(
-        `SELECT id, joined_count, max_participants FROM activities WHERE id = $1 FOR UPDATE`,
+        `SELECT id, joined_count, max_participants, status FROM activities WHERE id = $1 FOR UPDATE`,
         [booking.activity_id],
       );
       const activity = act.rows[0];
-      if (!activity || activity.max_participants - activity.joined_count < booking.seats) {
-        await client.query(
-          `UPDATE experience_bookings SET status = 'FAILED', updated_at = NOW() WHERE id = $1`,
-          [bookingId],
-        );
-        await client.query('COMMIT');
+      if (
+        !activity ||
+        ['CANCELLED', 'COMPLETED'].includes(activity.status) ||
+        activity.max_participants - activity.joined_count < booking.seats
+      ) {
         throw new DomainException(ERROR_CODES.ACTIVITY_FULL, 'Spots filled before payment settled.');
+      }
+
+      if (booking.session_id) {
+        const sessionRes = await client.query<{
+          capacity: number;
+          booked_count: number;
+          status: string;
+        }>(
+          `SELECT capacity, booked_count, status FROM experience_sessions WHERE id = $1 FOR UPDATE`,
+          [booking.session_id],
+        );
+        const session = sessionRes.rows[0];
+        if (
+          !session ||
+          session.status !== 'SCHEDULED' ||
+          session.capacity - session.booked_count < booking.seats
+        ) {
+          throw new DomainException(ERROR_CODES.ACTIVITY_FULL, 'Spots filled before payment settled.');
+        }
       }
 
       await client.query(
         `UPDATE experience_bookings
-         SET status = 'CONFIRMED',
-             provider_payment_id = $2,
-             provider_signature = $3,
-             paid_at = NOW(),
-             updated_at = NOW()
-         WHERE id = $1`,
-        [bookingId, paymentId ?? null, input.providerSignature ?? null],
+         SET status = 'CONFIRMED', provider_payment_id = $2, provider_signature = $3,
+             paid_at = NOW(), updated_at = NOW()
+         WHERE id = $1 AND status = 'PENDING_PAYMENT'`,
+        [bookingId, paymentId, signature],
       );
 
       if (booking.session_id) {
         await client.query(
           `UPDATE experience_sessions
-           SET booked_count = LEAST(capacity, booked_count + $2),
+           SET booked_count = booked_count + $2,
                status = CASE WHEN booked_count + $2 >= capacity THEN 'FULL' ELSE status END,
                updated_at = NOW()
            WHERE id = $1`,
@@ -439,7 +591,7 @@ export class BookingsService {
       );
       await client.query(
         `UPDATE activities
-         SET joined_count = LEAST(max_participants, joined_count + $2),
+         SET joined_count = joined_count + $2,
              status = CASE WHEN joined_count + $2 >= max_participants THEN 'FULL' ELSE status END
          WHERE id = $1`,
         [booking.activity_id, booking.seats],
@@ -456,7 +608,6 @@ export class BookingsService {
           [conv.rows[0].id, userId],
         );
       }
-
       await client.query('COMMIT');
       return this.getBooking(userId, bookingId);
     } catch (error) {
@@ -467,54 +618,91 @@ export class BookingsService {
     }
   }
 
-  async handleRazorpayWebhook(payload: Record<string, unknown>, signature?: string) {
-    if (this.config.RAZORPAY_WEBHOOK_SECRET) {
-      if (!signature) {
-        throw new DomainException(ERROR_CODES.UNAUTHORIZED, 'Missing Razorpay webhook signature.');
-      }
-      const expected = createHmac('sha256', this.config.RAZORPAY_WEBHOOK_SECRET)
-        .update(JSON.stringify(payload))
-        .digest('hex');
-      const sigBuf = Buffer.from(signature, 'utf8');
-      const expBuf = Buffer.from(expected, 'utf8');
-      if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
-        throw new DomainException(ERROR_CODES.UNAUTHORIZED, 'Invalid Razorpay signature.');
-      }
+  async handleRazorpayWebhook(
+    payload: Record<string, unknown>,
+    signature: string | undefined,
+    rawBody: Buffer | undefined,
+  ) {
+    const webhookSecret = this.config.RAZORPAY_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      throw new DomainException(ERROR_CODES.SERVICE_UNAVAILABLE, 'Razorpay webhooks are not configured.');
+    }
+    if (!signature || !rawBody) {
+      throw new DomainException(ERROR_CODES.UNAUTHORIZED, 'Missing Razorpay webhook signature or raw body.');
+    }
+    const expected = createHmac('sha256', webhookSecret).update(rawBody).digest();
+    const provided = /^[a-f0-9]{64}$/i.test(signature) ? Buffer.from(signature, 'hex') : Buffer.alloc(0);
+    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+      throw new DomainException(ERROR_CODES.UNAUTHORIZED, 'Invalid Razorpay signature.');
     }
 
     const nestedPayment = (
       payload.payload as { payment?: { entity?: { order_id?: unknown; id?: unknown } } } | undefined
     )?.payment?.entity;
-    const orderId =
-      typeof nestedPayment?.order_id === 'string'
-        ? nestedPayment.order_id
-        : typeof payload.orderId === 'string'
-          ? payload.orderId
-          : undefined;
-    const paymentId =
-      typeof nestedPayment?.id === 'string'
-        ? nestedPayment.id
-        : typeof payload.paymentId === 'string'
-          ? payload.paymentId
-          : undefined;
+    const orderId = typeof nestedPayment?.order_id === 'string' ? nestedPayment.order_id : undefined;
+    const paymentId = typeof nestedPayment?.id === 'string' ? nestedPayment.id : undefined;
 
-    if (orderId && payload.event === 'payment.captured') {
-      const bookingRes = await this.database.pool.query<{ id: string; user_id: string }>(
-        `SELECT id, user_id FROM experience_bookings WHERE provider_order_id = $1 LIMIT 1`,
+    if (payload.event === 'payment.captured' && orderId && paymentId) {
+      const bookingRes = await this.database.pool.query<{
+        id: string;
+        user_id: string;
+        total_amount_inr: number;
+      }>(
+        `SELECT id, user_id, total_amount_inr
+         FROM experience_bookings WHERE provider_order_id = $1 LIMIT 1`,
         [orderId],
       );
-      const bk = bookingRes.rows[0];
-      if (bk) {
-        await this.database.pool.query(
-          `UPDATE experience_bookings
-           SET status = 'CONFIRMED',
-               provider_payment_id = COALESCE($2, provider_payment_id),
-               paid_at = COALESCE(paid_at, NOW()),
-               updated_at = NOW()
-           WHERE id = $1 AND status = 'PENDING_PAYMENT'`,
-          [bk.id, paymentId ?? null],
-        );
+      const booking = bookingRes.rows[0];
+      if (booking) {
+        await this.assertCapturedRazorpayPayment(orderId, paymentId, booking.total_amount_inr);
+        await this.confirmCapturedBooking(booking.user_id, booking.id, orderId, paymentId, null);
       }
+    }
+
+    const nestedRefund = (
+      payload.payload as {
+        refund?: {
+          entity?: {
+            id?: unknown;
+            payment_id?: unknown;
+            status?: unknown;
+            amount?: unknown;
+            currency?: unknown;
+          };
+        };
+      } | undefined
+    )?.refund?.entity;
+    const refundId = typeof nestedRefund?.id === 'string' ? nestedRefund.id : undefined;
+    const refundPaymentId =
+      typeof nestedRefund?.payment_id === 'string' ? nestedRefund.payment_id : undefined;
+    const refundAmountPaise = Number(nestedRefund?.amount);
+    if (
+      (payload.event === 'refund.processed' || payload.event === 'refund.failed') &&
+      refundId &&
+      refundPaymentId &&
+      nestedRefund?.currency === 'INR' &&
+      Number.isSafeInteger(refundAmountPaise) &&
+      refundAmountPaise > 0 &&
+      refundAmountPaise % 100 === 0
+    ) {
+      const refundStatus = payload.event === 'refund.processed' ? 'PROCESSED' : 'FAILED';
+      await this.database.pool.query(
+        `UPDATE experience_bookings
+         SET provider_refund_id = COALESCE(provider_refund_id, $1),
+             provider_refund_status = $3,
+             status = CASE
+               WHEN $3 = 'PROCESSED' THEN 'REFUNDED'
+               WHEN status = 'CONFIRMED' THEN 'REFUND_REQUESTED'
+               ELSE status
+             END,
+             refunded_at = CASE WHEN $3 = 'PROCESSED' THEN COALESCE(refunded_at, NOW()) ELSE refunded_at END,
+             updated_at = NOW()
+         WHERE provider_payment_id = $2
+           AND provider_refund_id = $1
+           AND refund_amount_inr = $4
+           AND status IN ('CONFIRMED', 'REFUND_REQUESTED')`,
+        [refundId, refundPaymentId, refundStatus, refundAmountPaise / 100],
+      );
     }
     return { received: true };
   }
@@ -541,6 +729,7 @@ export class BookingsService {
               a.refund_policy AS "refundPolicy",
               eb.refund_reason AS "refundReason",
               eb.refund_amount_inr AS "refundAmountInr",
+              eb.provider_refund_status AS "providerRefundStatus",
               eb.paid_at AS "paidAt",
               eb.refunded_at AS "refundedAt",
               eb.created_at AS "createdAt"
@@ -576,6 +765,7 @@ export class BookingsService {
               a.refund_policy AS "refundPolicy",
               eb.refund_reason AS "refundReason",
               eb.refund_amount_inr AS "refundAmountInr",
+              eb.provider_refund_status AS "providerRefundStatus",
               eb.paid_at AS "paidAt",
               eb.refunded_at AS "refundedAt",
               eb.created_at AS "createdAt"
@@ -595,6 +785,23 @@ export class BookingsService {
     bookingId: string,
     input: RequestBookingRefundInput,
   ): Promise<ExperienceBookingDto> {
+    return this.refundBooking(userId, bookingId, input.reason, false);
+  }
+
+  async requestSafetyRefund(
+    userId: string,
+    bookingId: string,
+    reason: string,
+  ): Promise<ExperienceBookingDto> {
+    return this.refundBooking(userId, bookingId, reason, true);
+  }
+
+  private async refundBooking(
+    userId: string,
+    bookingId: string,
+    reason: string,
+    forceFullRefund: boolean,
+  ): Promise<ExperienceBookingDto> {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
@@ -605,10 +812,12 @@ export class BookingsService {
         status: string;
         total_amount_inr: number;
         subtotal_inr: number;
+        provider_refund_status: BookingRefundStatus | null;
         refund_policy: string;
         start_time: Date;
       }>(
         `SELECT eb.id, eb.activity_id, eb.seats, eb.status, eb.total_amount_inr, eb.subtotal_inr,
+                eb.provider_refund_status,
                 a.refund_policy, a.start_time
          FROM experience_bookings eb
          INNER JOIN activities a ON a.id = eb.activity_id
@@ -621,40 +830,124 @@ export class BookingsService {
       if (booking.status === 'REFUNDED') {
         throw new DomainException(ERROR_CODES.BOOKING_ALREADY_REFUNDED, 'Booking already refunded.');
       }
-      if (booking.status !== 'CONFIRMED') {
+      const retryingFailedRefund =
+        booking.status === 'REFUND_REQUESTED' && booking.provider_refund_status === 'FAILED';
+      if (booking.status === 'REFUND_REQUESTED' && !retryingFailedRefund) {
+        await client.query('COMMIT');
+        return this.getBooking(userId, bookingId);
+      }
+      if (booking.status !== 'CONFIRMED' && !retryingFailedRefund) {
         throw new DomainException(ERROR_CODES.CONFLICT, 'Only confirmed bookings can be refunded.');
       }
 
-      const refundAmount =
-        booking.refund_policy === 'STRICT'
+      const refundAmount = forceFullRefund
+        ? booking.total_amount_inr
+        : booking.refund_policy === 'STRICT'
           ? Math.round(booking.subtotal_inr * 0.5)
           : booking.refund_policy === 'NONE'
             ? 0
             : booking.total_amount_inr;
 
+      let providerRefundId: string | null = null;
+      let providerRefundStatus: BookingRefundStatus = 'NONE';
+      let bookingStatus: ExperienceBookingDto['status'] = 'REFUNDED';
+      if (refundAmount > 0) {
+        const paymentRes = await client.query<{
+          payment_provider: string;
+          provider_payment_id: string | null;
+        }>(
+          `SELECT payment_provider, provider_payment_id FROM experience_bookings WHERE id = $1`,
+          [bookingId],
+        );
+        const payment = paymentRes.rows[0];
+        if (
+          !payment ||
+          payment.payment_provider !== 'RAZORPAY' ||
+          !payment.provider_payment_id ||
+          !this.config.RAZORPAY_KEY_ID ||
+          !this.config.RAZORPAY_KEY_SECRET
+        ) {
+          throw new DomainException(
+            ERROR_CODES.SERVICE_UNAVAILABLE,
+            'A provider-backed refund is not available for this payment.',
+          );
+        }
+
+        const razorpay = new Razorpay({
+          key_id: this.config.RAZORPAY_KEY_ID,
+          key_secret: this.config.RAZORPAY_KEY_SECRET,
+        }) as unknown as RazorpayPaymentsClient;
+        const receiptBase = `ext_${bookingId.replace(/-/g, '')}`;
+        const existingRefunds = await razorpay.payments.fetchMultipleRefund(payment.provider_payment_id, {
+          count: 100,
+        });
+        const matchingRefunds = existingRefunds.items
+          .filter(
+            (item) =>
+              typeof item.receipt === 'string' &&
+              (item.receipt === receiptBase || item.receipt.startsWith(`${receiptBase}_`)),
+          );
+        const attemptNumber = (item: RazorpayRefundSnapshot) =>
+          item.receipt === receiptBase
+            ? 1
+            : Number(String(item.receipt).slice(receiptBase.length + 1)) || 1;
+        const latestRefund = matchingRefunds.reduce<RazorpayRefundSnapshot | undefined>(
+          (latest, item) => (!latest || attemptNumber(item) > attemptNumber(latest) ? item : latest),
+          undefined,
+        );
+        const refund = latestRefund && latestRefund.status !== 'failed'
+          ? latestRefund
+          : await razorpay.payments.refund(payment.provider_payment_id, {
+              amount: refundAmount * 100,
+              receipt: latestRefund ? `${receiptBase}_${attemptNumber(latestRefund) + 1}` : receiptBase,
+              notes: { bookingId },
+            });
+        if (
+          refund.payment_id !== payment.provider_payment_id ||
+          Number(refund.amount) !== refundAmount * 100 ||
+          refund.currency !== 'INR' ||
+          typeof refund.id !== 'string'
+        ) {
+          throw new DomainException(ERROR_CODES.CONFLICT, 'Razorpay returned a mismatched refund.');
+        }
+        if (refund.status === 'failed') {
+          throw new DomainException(ERROR_CODES.SERVICE_UNAVAILABLE, 'Razorpay could not process this refund.');
+        }
+        if (refund.status !== 'processed' && refund.status !== 'pending') {
+          throw new DomainException(ERROR_CODES.SERVICE_UNAVAILABLE, 'Razorpay refund status is unavailable.');
+        }
+        providerRefundId = refund.id;
+        providerRefundStatus = refund.status === 'processed' ? 'PROCESSED' : 'PENDING';
+        bookingStatus = refund.status === 'processed' ? 'REFUNDED' : 'REFUND_REQUESTED';
+      }
+
       await client.query(
         `UPDATE experience_bookings
-         SET status = 'REFUNDED',
+         SET status = $4,
              refund_reason = $2,
              refund_amount_inr = $3,
-             refunded_at = NOW(),
+             provider_refund_id = $5,
+             provider_refund_status = $6,
+             refunded_at = CASE WHEN $4 = 'REFUNDED' THEN NOW() ELSE NULL END,
              updated_at = NOW()
          WHERE id = $1`,
-        [bookingId, input.reason, refundAmount],
+        [bookingId, reason, refundAmount, bookingStatus, providerRefundId, providerRefundStatus],
       );
-      await client.query(
-        `UPDATE activity_participants
-         SET status = 'LEFT', leave_reason = 'Booking refunded', left_at = NOW()
-         WHERE activity_id = $1 AND user_id = $2 AND status = 'CONFIRMED'`,
-        [booking.activity_id, userId],
-      );
-      await client.query(
-        `UPDATE activities
-         SET joined_count = GREATEST(1, joined_count - $2),
-             status = CASE WHEN status = 'FULL' THEN 'PUBLISHED' ELSE status END
-         WHERE id = $1`,
-        [booking.activity_id, booking.seats],
-      );
+      if (booking.status === 'CONFIRMED') {
+        await client.query(
+          `UPDATE activity_participants
+           SET status = 'LEFT', leave_reason = 'Booking refunded', left_at = NOW()
+           WHERE activity_id = $1 AND user_id = $2 AND status = 'CONFIRMED'`,
+          [booking.activity_id, userId],
+        );
+        await client.query(
+          `UPDATE activities
+           SET joined_count = GREATEST(0, joined_count - $2),
+               status = CASE WHEN status = 'FULL' THEN 'PUBLISHED' ELSE status END
+           WHERE id = $1`,
+          [booking.activity_id, booking.seats],
+        );
+      }
       await client.query('COMMIT');
       return this.getBooking(userId, bookingId);
     } catch (error) {
@@ -666,7 +959,7 @@ export class BookingsService {
   }
 
   async getHostDashboard(hostUserId: string): Promise<HostDashboardDto> {
-    const [statsRes, earningsRes, profileRes, accountRes, payoutsRes, bookingsRes] =
+    const [statsRes, earningsRes, profileRes, accountRes, payoutsRes, payoutTotalsRes, bookingsRes] =
       await Promise.all([
         this.database.pool.query<{
           totalHostedPlans: number;
@@ -740,6 +1033,13 @@ export class BookingsService {
            LIMIT 10`,
           [hostUserId],
         ),
+        this.database.pool.query<{ settledInr: number; claimedInr: number }>(
+          `SELECT COALESCE(SUM(net_amount_inr) FILTER (WHERE status = 'SETTLED'), 0)::int AS "settledInr",
+                  COALESCE(SUM(net_amount_inr) FILTER (WHERE status <> 'FAILED'), 0)::int AS "claimedInr"
+           FROM host_payouts
+           WHERE host_user_id = $1`,
+          [hostUserId],
+        ),
         this.database.pool.query<BookingJoinRow>(
           `SELECT eb.id,
                   eb.activity_id AS "activityId",
@@ -761,6 +1061,7 @@ export class BookingsService {
                   a.refund_policy AS "refundPolicy",
                   eb.refund_reason AS "refundReason",
                   eb.refund_amount_inr AS "refundAmountInr",
+                  eb.provider_refund_status AS "providerRefundStatus",
                   eb.paid_at AS "paidAt",
                   eb.refunded_at AS "refundedAt",
                   eb.created_at AS "createdAt"
@@ -781,12 +1082,8 @@ export class BookingsService {
     const grossEarningsInr = Number(earningsRes.rows[0]?.grossInr ?? 0);
     const platformFeesInr = Number(earningsRes.rows[0]?.feeInr ?? 0);
     const netEarningsInr = Math.max(0, grossEarningsInr - platformFeesInr);
-    const settledPayoutInr = payoutsRes.rows
-      .filter((p) => p.status === 'SETTLED')
-      .reduce((sum, p) => sum + p.netAmountInr, 0);
-    const claimedPayoutInr = payoutsRes.rows
-      .filter((p) => p.status !== 'FAILED')
-      .reduce((sum, p) => sum + p.netAmountInr, 0);
+    const settledPayoutInr = Number(payoutTotalsRes.rows[0]?.settledInr ?? 0);
+    const claimedPayoutInr = Number(payoutTotalsRes.rows[0]?.claimedInr ?? 0);
 
     const prof = profileRes.rows[0];
     return {
@@ -828,7 +1125,7 @@ export class BookingsService {
       `INSERT INTO host_payout_accounts (
          host_user_id, method, upi_id, bank_account_last4, bank_ifsc, account_holder_name, is_verified, is_default
        )
-       VALUES ($1, $2, $3, $4, $5, $6, TRUE, TRUE)
+       VALUES ($1, $2, $3, $4, $5, $6, FALSE, TRUE)
        RETURNING id,
                  method,
                  upi_id AS "upiId",
@@ -856,29 +1153,80 @@ export class BookingsService {
   }
 
   async requestPayout(hostUserId: string) {
-    const dashboard = await this.getHostDashboard(hostUserId);
-    if (!dashboard.payoutAccount) {
-      throw new DomainException(ERROR_CODES.BAD_REQUEST, 'Add a UPI or bank payout account first.');
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const host = await client.query<{ id: string }>(
+        `SELECT id FROM users WHERE id = $1 FOR UPDATE`,
+        [hostUserId],
+      );
+      if (!host.rows[0]) throw new DomainException(ERROR_CODES.NOT_FOUND, 'Host account not found.');
+
+      const accountRes = await client.query<{
+        id: string;
+        method: string;
+        is_verified: boolean;
+      }>(
+        `SELECT id, method, is_verified
+         FROM host_payout_accounts
+         WHERE host_user_id = $1 AND is_default = TRUE
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [hostUserId],
+      );
+      const account = accountRes.rows[0];
+      if (!account) {
+        throw new DomainException(ERROR_CODES.BAD_REQUEST, 'Add a payout account before requesting settlement.');
+      }
+      if (!account.is_verified) {
+        throw new DomainException(ERROR_CODES.CONFLICT, 'An admin must verify this payout account first.');
+      }
+      if (account.method !== 'UPI') {
+        throw new DomainException(
+          ERROR_CODES.BAD_REQUEST,
+          'Bank payouts are unavailable until secure full account details are supported.',
+        );
+      }
+
+      const [earningsRes, claimedRes] = await Promise.all([
+        client.query<{ gross_inr: number; fee_inr: number }>(
+          `SELECT COALESCE(SUM(eb.subtotal_inr), 0)::int AS gross_inr,
+                  COALESCE(SUM(eb.platform_fee_inr), 0)::int AS fee_inr
+           FROM experience_bookings eb
+           INNER JOIN activities a ON a.id = eb.activity_id
+           WHERE a.host_user_id = $1 AND eb.status = 'CONFIRMED'`,
+          [hostUserId],
+        ),
+        client.query<{ claimed_inr: number }>(
+          `SELECT COALESCE(SUM(net_amount_inr) FILTER (WHERE status <> 'FAILED'), 0)::int AS claimed_inr
+           FROM host_payouts WHERE host_user_id = $1`,
+          [hostUserId],
+        ),
+      ]);
+      const grossInr = Number(earningsRes.rows[0]?.gross_inr ?? 0);
+      const feeInr = Number(earningsRes.rows[0]?.fee_inr ?? 0);
+      const claimedInr = Number(claimedRes.rows[0]?.claimed_inr ?? 0);
+      const amountInr = Math.max(0, grossInr - feeInr - claimedInr);
+      if (amountInr <= 0) {
+        throw new DomainException(ERROR_CODES.CONFLICT, 'No available earnings to settle.');
+      }
+
+      const res = await client.query<{ id: string }>(
+        `INSERT INTO host_payouts (
+           host_user_id, payout_account_id, gross_amount_inr, platform_fee_inr, net_amount_inr, status, reference_utr
+         )
+         VALUES ($1, $2, $3, 0, $3, 'PENDING', NULL)
+         RETURNING id`,
+        [hostUserId, account.id, amountInr],
+      );
+      await client.query('COMMIT');
+      return { payoutId: res.rows[0]?.id, amountInr, status: 'PENDING' };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
-    if (dashboard.pendingPayoutInr <= 0) {
-      throw new DomainException(ERROR_CODES.CONFLICT, 'No available earnings to settle.');
-    }
-    const res = await this.database.pool.query<{ id: string }>(
-      `INSERT INTO host_payouts (
-         host_user_id, payout_account_id, gross_amount_inr, platform_fee_inr, net_amount_inr, status, reference_utr
-       )
-       VALUES ($1, $2, $3, $4, $5, 'PROCESSING', $6)
-       RETURNING id`,
-      [
-        hostUserId,
-        dashboard.payoutAccount.id,
-        dashboard.pendingPayoutInr,
-        0,
-        dashboard.pendingPayoutInr,
-        `UTR${randomBytes(5).toString('hex').toUpperCase()}`,
-      ],
-    );
-    return { payoutId: res.rows[0]?.id, amountInr: dashboard.pendingPayoutInr, status: 'PROCESSING' };
   }
 
   async listExperienceSessions(activityId: string): Promise<ExperienceSessionDto[]> {

@@ -45,3 +45,27 @@ export const ResolveModerationReportSchema = z.object({
     .optional(),
 });
 export type ResolveModerationReportInput = z.infer<typeof ResolveModerationReportSchema>;
+
+/** Safety check-in: opt in when joining an activity alone, confirm by deadline. */
+export const CreateSafetyCheckInSchema = z.object({
+  activityId: UuidSchema,
+  deadlineMinutes: z.coerce.number().int().min(5).max(120).default(30),
+});
+export type CreateSafetyCheckInInput = z.infer<typeof CreateSafetyCheckInSchema>;
+
+export const ConfirmSafetyCheckInSchema = z.object({
+  checkInId: UuidSchema,
+});
+export type ConfirmSafetyCheckInInput = z.infer<typeof ConfirmSafetyCheckInSchema>;
+
+export const SafetyCheckInResponseSchema = z.object({
+  id: UuidSchema,
+  userId: UuidSchema,
+  activityId: UuidSchema,
+  status: z.enum(['PENDING', 'CHECKED_IN', 'ESCALATED', 'CANCELLED']),
+  deadlineAt: z.string().datetime(),
+  checkedInAt: z.string().datetime().nullable(),
+  escalatedAt: z.string().datetime().nullable(),
+  createdAt: z.string().datetime(),
+});
+export type SafetyCheckInResponse = z.infer<typeof SafetyCheckInResponseSchema>;

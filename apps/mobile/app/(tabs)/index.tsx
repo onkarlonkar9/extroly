@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TabScreenTransition } from '../../src/shared/components/TabScreenTransition';
 import {
   Pressable,
   RefreshControl,
@@ -63,7 +65,7 @@ function categoryForSlug(
   return categories.find((category) => category.slug === slug);
 }
 
-export default function HomeTabScreen(): React.JSX.Element {
+function HomeTabScreen(): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const horizontalCardWidth = Math.min(340, Math.max(276, windowWidth - 52));
@@ -72,6 +74,7 @@ export default function HomeTabScreen(): React.JSX.Element {
   const communityMembershipMutation = useToggleCommunityMembershipMutation();
   const savedMutation = useToggleSaveMutation();
   const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const insets = useSafeAreaInsets();
   const profileQuery = useOwnProfileQuery();
   const neighborhoodsQuery = useNeighborhoodsQuery();
   const isOffline = useNetworkStore(selectIsOffline);
@@ -225,8 +228,11 @@ export default function HomeTabScreen(): React.JSX.Element {
             colors={[colors.primary]}
           />
         }
-        contentContainerStyle={styles.scrollContent}
-      >
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(96, insets.bottom + 84) },
+]}
+        >
         <TopAppHeader
           variant="illustratedHero"
           illustration="hero_home_pune"
@@ -306,7 +312,7 @@ export default function HomeTabScreen(): React.JSX.Element {
                       : 'Messages'
                   }
                   surface="neutral"
-                  onPress={() => router.push('/inbox' as Href)}
+                  onPress={() => router.navigate('/(tabs)/inbox' as Href)}
                   testID="home-inbox"
                 />
                 {unreadMessagesCount > 0 ? (
@@ -814,3 +820,11 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
 });
+
+export default function HomeTabScreenTransition(): React.JSX.Element {
+  return (
+    <TabScreenTransition>
+      <HomeTabScreen />
+    </TabScreenTransition>
+  );
+}

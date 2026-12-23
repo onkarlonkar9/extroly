@@ -619,7 +619,8 @@ export class ActivityInvitationsService {
                  used_count AS "usedCount", expires_at AS "expiresAt", created_at AS "createdAt"`,
       [hostUserId, code, activityId, input.accessMode, input.maxUses, expiresAt],
     );
-    const row = res.rows[0]!;
+    const row = res.rows[0];
+    if (!row) throw new DomainException(ERROR_CODES.INTERNAL_ERROR, 'Could not generate invite code.');
     return {
       id: row.id,
       code: row.code,
@@ -660,7 +661,8 @@ export class ActivityInvitationsService {
        RETURNING id`,
       [activityId],
     );
-    const conversationId = res.rows[0]!.id;
+    const conversationId = res.rows[0]?.id;
+    if (!conversationId) throw new DomainException(ERROR_CODES.INTERNAL_ERROR, 'Could not create conversation.');
     await client.query(
       `INSERT INTO conversation_members (conversation_id, user_id, role, membership_status)
        VALUES ($1, $2, 'HOST', 'ACTIVE')

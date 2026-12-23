@@ -30,8 +30,6 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CommunitySocialService } from './community-social.service';
 import { CommunityAdminGuard } from './guards/community-admin.guard';
 
-const InviteCodeParamSchema = z.string().trim().min(4).max(32);
-
 @Controller('communities')
 export class CommunitySocialController {
   constructor(private readonly social: CommunitySocialService) {}
@@ -204,7 +202,7 @@ export class CommunitySocialController {
   @HttpCode(HttpStatus.OK)
   redeemInviteCode(
     @CurrentUser() viewer: AuthenticatedUser,
-    @Param('code', { schema: InviteCodeParamSchema }) code: string,
+    @Param('code', { schema: z.string().trim().min(4).max(32) }) code: string,
   ) {
     return this.social.redeemInviteCode(viewer.id, code);
   }

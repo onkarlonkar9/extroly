@@ -324,13 +324,14 @@ export class ActivitiesService {
              cost_amount_inr, cost_note, vibe_tags, start_time, end_time,
              venue_name, venue_address, venue_location, meeting_point_instructions,
              is_public_venue_confirmed, max_participants, joined_count, status,
-             visibility, waitlist_enabled, is_paid_experience, refund_policy
+             visibility, waitlist_enabled, is_paid_experience, refund_policy,
+             recurrence_rule, recurrence_count, recurrence_until
            ) VALUES (
              $1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, $10, $11,
              $12, NULLIF($13, ''), $14::text[], $15, $16, $17, $18,
              ST_SetSRID(ST_MakePoint($19, $20), 4326)::geography, NULLIF($21, ''),
              TRUE, $22, 1, $23,
-             $24, $25, $26, $27
+             $24, $25, $26, $27, $28, $29, $30
            )
            RETURNING id, status, joined_count AS "joinedCount", start_time AS "startTime"`,
           [
@@ -361,6 +362,9 @@ export class ActivitiesService {
             input.waitlistEnabled ?? true,
             input.isPaidExperience ?? input.costType === 'PAID_EXPERIENCE',
             input.refundPolicy ?? 'FLEXIBLE_24H',
+            input.recurrence?.rule ?? 'NONE',
+            input.recurrence?.count ?? null,
+            input.recurrence?.until ?? null,
           ],
         );
         const activity = inserted.rows[0];
@@ -368,7 +372,6 @@ export class ActivitiesService {
           throw new DomainException(ERROR_CODES.INTERNAL_ERROR, 'Could not create the activity.');
         }
 
-        let conversationId: string | null = null;
         if (input.status === 'PUBLISHED') {
           await client.query(
             `INSERT INTO activity_participants (activity_id, user_id, role, status)
@@ -384,7 +387,7 @@ export class ActivitiesService {
            RETURNING id`,
           [activity.id],
         );
-        conversationId = conversation.rows[0]?.id ?? null;
+        const conversationId = conversation.rows[0]?.id ?? null;
         if (!conversationId) {
           throw new DomainException(
             ERROR_CODES.INTERNAL_ERROR,
@@ -573,6 +576,12 @@ export class ActivitiesService {
       for (const [field, column] of fields) {
         const value = input[field];
         if (value !== undefined) assignments.push(`${column} = ${bind(value)}`);
+      }
+      if (input.recurrence !== undefined) {
+        const rule = input.recurrence.rule ?? 'NONE';
+        assignments.push(`recurrence_rule = ${bind(rule)}`);
+        assignments.push(`recurrence_count = ${bind(input.recurrence.count ?? null)}`);
+        assignments.push(`recurrence_until = ${bind(input.recurrence.until ?? null)}`);
       }
       if (input.vibeTags !== undefined)
         assignments.push(`vibe_tags = ${bind(input.vibeTags)}::text[]`);
@@ -1305,5 +1314,40 @@ export class ActivitiesService {
     const lastRow = rows.at(-1);
     const nextCursor = hasMore && lastRow ? encodeCursor(query.tab, lastRow) : null;
     return apiPage(items, nextCursor, hasMore);
+  }
+
+  async getConnectionSuggestions(viewerId: string, activityId: string): Promise<{ userId: string; displayName: string; avatarUrl: string | null; sharedInterestCount: number }[]> {
+    const result = await this.database.db.execute<{
+      userId: string;
+      displayName: string;
+      avatarUrl: string | null;
+      sharedInterestCount: number;
+    }>(sql`
+      SELECT p.user_id AS "userId",
+             prof.display_name AS "displayName",
+             ma.public_url AS "avatarUrl",
+             (SELECT COUNT(*)::int FROM user_interests ui1
+              INNER JOIN user_interests ui2 ON ui1.interest_id = ui2.interest_id
+              WHERE ui1.user_id = ${viewerId}::uuid AND ui2.user_id = p.user_id) AS "sharedInterestCount"
+      FROM activity_participants p
+      INNER JOIN user_profiles prof ON prof.user_id = p.user_id
+      LEFT JOIN media_assets ma ON ma.id = prof.avatar_asset_id AND ma.status = 'ACTIVE'
+      WHERE p.activity_id = ${activityId}::uuid
+        AND p.status = 'CONFIRMED'
+        AND p.user_id <> ${viewerId}::uuid
+        AND NOT EXISTS (
+          SELECT 1 FROM user_connections uc
+          WHERE (uc.user_a_id = ${viewerId}::uuid AND uc.user_b_id = p.user_id)
+             OR (uc.user_a_id = p.user_id AND uc.user_b_id = ${viewerId}::uuid)
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM connection_requests cr
+          WHERE cr.status = 'PENDING'
+            AND ((cr.requester_id = ${viewerId}::uuid AND cr.recipient_id = p.user_id)
+              OR (cr.requester_id = p.user_id AND cr.recipient_id = ${viewerId}::uuid))
+        )
+      ORDER BY "sharedInterestCount" DESC, prof.display_name ASC
+      LIMIT 20`);
+    return result.rows;
   }
 }

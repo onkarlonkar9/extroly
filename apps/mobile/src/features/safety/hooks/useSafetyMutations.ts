@@ -104,3 +104,27 @@ export function useUnblockUserMutation() {
     onSuccess: () => invalidateSafetySurfaces(queryClient),
   });
 }
+
+export function useCreateSafetyCheckInMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: safetyApi.createSafetyCheckIn,
+    onSuccess: (_result, input) => {
+      queryClient.invalidateQueries({
+        queryKey: safetyQueryKeys.checkIn(input.activityId),
+      });
+    },
+  });
+}
+
+export function useConfirmSafetyCheckInMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: safetyApi.confirmSafetyCheckIn,
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({
+        queryKey: safetyQueryKeys.checkIn(result.activityId),
+      });
+    },
+  });
+}

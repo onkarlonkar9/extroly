@@ -52,8 +52,8 @@ try {
   
   try {
     data = JSON.parse(responseBody);
-  } catch (e) {
-    console.error('❌ Failed to parse response:', responseBody);
+    } catch {
+      console.error('❌ Failed to parse response:', responseBody);
     process.exit(1);
   }
 

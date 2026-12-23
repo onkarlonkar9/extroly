@@ -42,9 +42,16 @@ export default function BookingReceiptScreen(): React.JSX.Element {
       return;
     }
     try {
-      await refundMutation.mutateAsync({ reason: reason.trim() });
+      const updatedBooking = await refundMutation.mutateAsync({ reason: reason.trim() });
       setRefundSheetVisible(false);
-      showToast({ message: 'Refund processed according to policy.' });
+      showToast({
+        message:
+          updatedBooking.status === 'REFUNDED'
+            ? 'Refund processed.'
+            : updatedBooking.providerRefundStatus === 'PENDING'
+              ? 'Refund requested. Razorpay is still processing it.'
+              : 'Refund request submitted.',
+      });
     } catch {
       showToast({ message: 'Could not process refund right now.' });
     }
@@ -103,7 +110,19 @@ export default function BookingReceiptScreen(): React.JSX.Element {
               <Row label="Method" value={`${booking.paymentProvider} · ${booking.paymentMethod}`} />
               <Row label="Refund policy" value={booking.refundPolicy.replace('_', ' ')} />
               {booking.refundAmountInr !== null ? (
-                <Row label="Refunded amount" value={`₹${booking.refundAmountInr}`} />
+                <Row label="Refund amount" value={`₹${booking.refundAmountInr}`} />
+              ) : null}
+              {booking.status === 'REFUND_REQUESTED' ? (
+                <Row
+                  label="Provider refund"
+                  value={
+                    booking.providerRefundStatus === 'PENDING'
+                      ? 'Processing'
+                      : booking.providerRefundStatus === 'FAILED'
+                        ? 'Failed — retry available'
+                        : 'Needs manual reconciliation'
+                  }
+                />
               ) : null}
             </View>
 
@@ -121,6 +140,15 @@ export default function BookingReceiptScreen(): React.JSX.Element {
                   fullWidth
                   onPress={() => setRefundSheetVisible(true)}
                   testID="booking-refund-open"
+                />
+              </View>
+            ) : booking.status === 'REFUND_REQUESTED' && booking.providerRefundStatus === 'FAILED' ? (
+              <View style={styles.actions}>
+                <Button
+                  label="Retry Refund"
+                  variant="secondary"
+                  fullWidth
+                  onPress={() => setRefundSheetVisible(true)}
                 />
               </View>
             ) : booking.status === 'PENDING_PAYMENT' || booking.status === 'FAILED' ? (
@@ -152,7 +180,7 @@ export default function BookingReceiptScreen(): React.JSX.Element {
       <BottomSheet
         visible={refundSheetVisible}
         onClose={() => setRefundSheetVisible(false)}
-        title="Request Refund"
+        title={booking?.providerRefundStatus === 'FAILED' ? 'Retry Refund' : 'Request Refund'}
       >
         <View style={styles.refundForm}>
           <TextInputField

@@ -81,6 +81,9 @@ describe('Phase 2, Phase 3 & Group-16 Admin Ops E2E', () => {
       .send({
         email: 'google.pune.user@example.com',
         fullName: 'Siddharth Rao',
+        dob: '1998-04-12',
+        acceptedTerms: true,
+        safetyGuidelinesAccepted: true,
         platform: 'ANDROID',
         deviceName: 'Pixel 8 Pune',
       })

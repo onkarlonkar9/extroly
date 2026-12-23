@@ -51,7 +51,7 @@ export default function ActivityReviewScreen(): React.JSX.Element {
   const [peerBadge, setPeerBadge] = useState<KudosBadge>('WARM_WELCOME');
   const [peerNote, setPeerNote] = useState('');
 
-  const otherParticipants = (participantsQuery.data?.confirmed ?? []).filter(
+  const otherParticipants = (participantsQuery.data?.items ?? []).filter(
     (p) => p.userId !== profile.data?.id,
   );
   const activePeerId = selectedPeerId || otherParticipants[0]?.userId || '';

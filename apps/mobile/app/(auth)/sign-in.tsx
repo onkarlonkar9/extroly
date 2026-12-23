@@ -198,7 +198,6 @@ export default function SignInScreen(): React.JSX.Element {
       <GoogleOAuthButton
         mode="sign-in"
         disabled={login.isPending}
-        onError={(message) => setErrorMessage(message)}
         testID="signin-google"
       />
       <View style={styles.signupRow}>

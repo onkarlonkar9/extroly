@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Put,
+  RawBody,
 } from '@nestjs/common';
 import {
   ConfirmExperienceBookingSchema,
@@ -112,8 +113,9 @@ export class BookingsController {
   razorpayWebhook(
     @Body() payload: Record<string, unknown>,
     @Headers('x-razorpay-signature') signature?: string,
+    @RawBody() rawBody?: Buffer,
   ) {
-    return this.bookings.handleRazorpayWebhook(payload, signature);
+    return this.bookings.handleRazorpayWebhook(payload, signature, rawBody);
   }
 }
 

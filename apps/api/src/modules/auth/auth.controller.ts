@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Ip, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Ip, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   type AuthMe,
   AuthRegisterRequestSchema,
@@ -70,32 +71,42 @@ export class AuthController {
   }
 
   @Public()
+  @RateLimit({ scope: 'auth:login', limit: 5, windowSec: 900 })
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  login(
+  async login(
     @Body({ schema: LoginSchema }) body: LoginInput,
     @Ip() ip: string,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSessionResponse> {
-    return this.auth.login(body, ip, ipPrefix(ip));
+    const session = await this.auth.login(body, ip, ipPrefix(ip));
+    setAuthCookies(res, session.accessToken, session.refreshToken, session.expiresIn);
+    return session;
   }
 
   @Public()
   @RateLimit({ scope: 'auth:refresh', limit: 30, windowSec: 900 })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  refresh(
+  async refresh(
     @Body({ schema: RefreshSessionSchema }) body: RefreshSessionInput,
     @Ip() ip: string,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<TokenPairResponse> {
-    return this.auth.refresh(body.refreshToken, ipPrefix(ip));
+    const tokens = await this.auth.refresh(body.refreshToken, ipPrefix(ip));
+    setAuthCookies(res, tokens.accessToken, tokens.refreshToken, tokens.expiresIn);
+    return tokens;
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  logout(
+  async logout(
     @CurrentUser() user: AuthenticatedUser,
     @Body({ schema: LogoutSchema }) body: LogoutInput,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<{ loggedOut: true }> {
+    res.clearCookie('extroly_admin_access_token');
+    res.clearCookie('extroly_admin_refresh_token');
     return this.auth.logout(user, body);
   }
 
@@ -142,4 +153,29 @@ export class AuthController {
   ): Promise<LegalConsentDto> {
     return this.auth.recordConsent(user, body);
   }
+}
+
+/**
+ * Set httpOnly, Secure, SameSite=Strict cookies for admin/web clients.
+ * Mobile clients ignore cookies and use the JSON body (secure store).
+ */
+function setAuthCookies(
+  res: Response,
+  accessToken: string,
+  refreshToken: string,
+  expiresIn: number,
+): void {
+  const isProd = process.env.NODE_ENV === 'production';
+  const cookieOptions = {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: 'lax' as const,
+    path: '/',
+    maxAge: expiresIn * 1000,
+  };
+  res.cookie('extroly_admin_access_token', accessToken, cookieOptions);
+  res.cookie('extroly_admin_refresh_token', refreshToken, {
+    ...cookieOptions,
+    maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+  });
 }

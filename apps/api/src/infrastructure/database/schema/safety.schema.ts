@@ -21,6 +21,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { users } from './identity.schema';
+import { activities } from './activities.schema';
 
 /** Batch 05 tables. DDL source of truth: migrations/0005_notifications_safety.sql. */
 
@@ -163,3 +164,27 @@ export const adminAuditLogs = pgTable('admin_audit_logs', {
   metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 });
+
+/** Safety check-ins: users opt in when joining an activity alone; must confirm by deadline. */
+export const safetyCheckins = pgTable(
+  'safety_checkins',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    activityId: uuid('activity_id')
+      .notNull()
+      .references(() => activities.id, { onDelete: 'cascade' }),
+    status: varchar('status', { length: 16 }).notNull().default('PENDING'),
+    deadlineAt: timestamptz('deadline_at').notNull(),
+    checkedInAt: timestamptz('checked_in_at'),
+    escalatedAt: timestamptz('escalated_at'),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('idx_safety_checkins_pending')
+      .on(table.deadlineAt)
+      .where(sql`${table.status} = 'PENDING' AND ${table.escalatedAt} IS NULL`),
+  ],
+);

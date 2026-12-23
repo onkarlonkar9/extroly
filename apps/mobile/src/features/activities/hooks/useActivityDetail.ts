@@ -12,7 +12,11 @@ import { usePushPermissionPromptStore } from '../../notifications/store/pushPerm
 export const activityQueryKeys = {
   root: ['activities'] as const,
   detail: (activityId: string) => ['activities', activityId] as const,
-  participants: (activityId: string) => ['activities', activityId, 'participants'] as const,
+  participants: (
+    activityId: string,
+    limit?: number,
+    offset?: number,
+  ) => ['activities', activityId, 'participants', limit ?? 20, offset ?? 0] as const,
 };
 
 export function useActivityDetailQuery(activityId: string) {
@@ -44,12 +48,26 @@ export function useMyActivitiesQuery(tab: MyActivitiesTab) {
   });
 }
 
-export function useActivityParticipantsQuery(activityId: string, enabled: boolean) {
+export function useActivityParticipantsQuery(
+  activityId: string,
+  enabled: boolean,
+  { limit = 20, offset = 0 }: { limit?: number; offset?: number } = {},
+) {
   return useQuery({
-    queryKey: activityQueryKeys.participants(activityId),
-    queryFn: ({ signal }) => activitiesApi.participants(activityId, signal),
+    queryKey: activityQueryKeys.participants(activityId, limit, offset),
+    queryFn: ({ signal }) =>
+      activitiesApi.participants(activityId, { limit, offset }, signal),
     enabled: activityId.length > 0 && enabled,
     staleTime: 30_000,
+  });
+}
+
+export function useConnectionSuggestionsQuery(activityId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...activityQueryKeys.detail(activityId), 'connection-suggestions'],
+    queryFn: ({ signal: _signal }) => activitiesApi.connectionSuggestions(activityId),
+    enabled: activityId.length > 0 && enabled,
+    staleTime: 60_000,
   });
 }
 

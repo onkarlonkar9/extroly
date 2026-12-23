@@ -11,7 +11,7 @@ import { DatabaseService } from '../../infrastructure/database/database.service'
 
 function generateStableCode(activityId: string, userId: string): string {
   const hash = createHash('sha256').update(`${activityId}:${userId}`).digest();
-  const num = ((hash[0]! << 16) | (hash[1]! << 8) | hash[2]!) % 9000 + 1000;
+  const num = (((hash[0] ?? 0) << 16) | ((hash[1] ?? 0) << 8) | (hash[2] ?? 0)) % 9000 + 1000;
   return String(num);
 }
 

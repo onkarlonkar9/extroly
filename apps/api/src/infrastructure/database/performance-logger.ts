@@ -10,7 +10,7 @@ export class DatabasePerformanceLogger {
   /**
    * Log a database query and capture slow ones
    */
-  logQuery(sql: string, params: any[], duration: number): void {
+  logQuery(sql: string, params: unknown[], duration: number): void {
     if (duration > this.SLOW_QUERY_THRESHOLD_MS) {
       console.warn(`[SLOW QUERY] ${duration}ms: ${this.sanitizeSql(sql)}`);
 
@@ -42,7 +42,7 @@ export class DatabasePerformanceLogger {
   /**
    * Sanitize query parameters to avoid logging sensitive data
    */
-  private sanitizeParams(params: any[]): any[] {
+  private sanitizeParams(params: unknown[]): unknown[] {
     if (!Array.isArray(params)) return [];
 
     return params.map((param) => {

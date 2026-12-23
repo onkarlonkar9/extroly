@@ -18,6 +18,7 @@ import type {
   ParticipantRemovalReason,
   ParticipantRole,
   ParticipantStatus,
+  RecurrenceRule,
   RefundPolicy,
   SkillLevel,
 } from '@extroly/contracts';
@@ -142,6 +143,9 @@ export const activities = pgTable('activities', {
   waitlistEnabled: boolean('waitlist_enabled').notNull().default(true),
   isSpontaneous: boolean('is_spontaneous').notNull().default(false),
   waitlistCount: integer('waitlist_count').notNull().default(0),
+  recurrenceRule: varchar('recurrence_rule', { length: 16 }).$type<RecurrenceRule>().notNull().default('NONE'),
+  recurrenceCount: integer('recurrence_count'),
+  recurrenceUntil: timestamptz('recurrence_until'),
   isPaidExperience: boolean('is_paid_experience').notNull().default(false),
   platformFeeBps: smallint('platform_fee_bps').notNull().default(500),
   refundPolicy: varchar('refund_policy', { length: 32 })
@@ -244,3 +248,32 @@ export const activityHostCancellations = pgTable(
   },
   (table) => [index('idx_host_cancellations_recent').on(table.hostUserId, table.createdAt.desc())],
 );
+
+/** Batch 04 tables. Activity templates for quick re-creation. */
+export const activityTemplates = pgTable('activity_templates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  title: varchar('title', { length: 70 }).notNull(),
+  description: text('description').notNull(),
+  categoryId: uuid('category_id').references(() => activityCategories.id),
+  neighborhoodId: uuid('neighborhood_id').references(() => neighborhoods.id),
+  venueName: varchar('venue_name', { length: 100 }),
+  venueAddress: varchar('venue_address', { length: 200 }),
+  lat: numeric('lat', { precision: 9, scale: 6 }),
+  lng: numeric('lng', { precision: 9, scale: 6 }),
+  meetingPointInstructions: varchar('meeting_point_instructions', { length: 160 }),
+  startTimeOffsetMinutes: integer('start_time_offset_minutes'),
+  durationMinutes: integer('duration_minutes'),
+  maxParticipants: integer('max_participants'),
+  skillLevel: varchar('skill_level', { length: 20 }),
+  costType: varchar('cost_type', { length: 20 }),
+  costAmountInr: integer('cost_amount_inr'),
+  costNote: varchar('cost_note', { length: 80 }),
+  joinRule: varchar('join_rule', { length: 20 }),
+  isPublic: boolean('is_public').notNull().default(true),
+  vibeTags: text('vibe_tags').array().notNull().default([]),
+  createdAt: timestamptz('created_at').notNull().defaultNow(),
+  updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+});

@@ -254,7 +254,7 @@ export default function EditCommunityScreen(): React.JSX.Element {
         message: dangerAction === 'archive' ? 'Community archived.' : 'Community deleted.',
       });
       setDangerAction(null);
-      router.replace('/(tabs)/groups' as Href);
+      router.replace('/communities' as Href);
     } catch (error) {
       showToast({
         message: isApiClientError(error)

@@ -18,7 +18,8 @@ docker exec extroly-postgis psql -U extroly -d extroly_dev -c "CREATE DATABASE e
 ```
 
 Later sessions only need `docker start extroly-postgis extroly-redis`. These containers are
-for local development only; the project does not ship Docker or deployment config.
+for local development only. The root `render.yaml` defines the Render API service; see
+`docs/RENDER_DEPLOYMENT.md` for its production dependencies and environment setup.
 
 ## Run locally
 
@@ -34,6 +35,11 @@ curl http://localhost:3000/api/v1/health/ready   # readiness: PostgreSQL, PostGI
 The server validates every environment variable at boot (`src/config/env.config.ts`) and exits
 with code 1, listing the variable names that are missing or invalid (never their values).
 Variables already set in your shell take precedence over `.env`.
+
+Paid bookings are disabled by default with `PAID_BOOKINGS_ENABLED=false`. Keep this off until
+pending-seat reservations, late-payment reconciliation, and native checkout support are complete.
+Refunds use Razorpay and payouts require an admin-verified UPI destination plus a real transfer UTR.
+Razorpay live use also requires the key ID, key secret, and separate webhook secret.
 
 ## Commands
 
@@ -112,8 +118,10 @@ types live in `@extroly/contracts` (`auth.types.ts`).
 - **Rate limits:** `@RateLimit({ scope, limit, windowSec, by?: 'ip' | 'user', failOpen? })`
   applies a Redis sliding window and returns `429 RATE_LIMITED` with `Retry-After`. It fails
   closed (`503`) when Redis is down unless `failOpen: true`. Identifiers are hashed before
-  they become Redis keys. Behind a proxy, configure Express `trust proxy` so `req.ip` is the
-  client address.
+  they become Redis keys. `RATE_LIMIT_CLIENT_IP_SOURCE` defaults to `request`, using the
+  connection address. Render sets it to `cloudflare`, which uses a valid `CF-Connecting-IP`
+  header supplied by Render's Cloudflare edge. Keep this setting only when all public traffic
+  reaches the app through Cloudflare; do not enable Express `trust proxy: true` for this purpose.
 
 ## Conventions
 

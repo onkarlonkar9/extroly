@@ -7,6 +7,7 @@ import { PeopleDiscoveryController } from './people-discovery.controller';
 import { PeopleDiscoveryService } from './people-discovery.service';
 import { SavedController } from './saved.controller';
 import { SavedActivitiesService } from './saved-activities.service';
+import { SemanticMatchingService } from './semantic-matching.service';
 
 /** Home feed, Explore search/filters, People directory, map viewport pins, saved bookmarks. */
 @Module({
@@ -17,6 +18,8 @@ import { SavedActivitiesService } from './saved-activities.service';
     MapDiscoveryService,
     PeopleDiscoveryService,
     SavedActivitiesService,
+    SemanticMatchingService,
   ],
+  exports: [SemanticMatchingService],
 })
 export class DiscoveryModule {}

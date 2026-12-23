@@ -6,7 +6,7 @@ import { nodeProfilingIntegration } from '@sentry/profiling-node';
  * Initialize Sentry error tracking and performance monitoring
  * Only enabled in production environment
  */
-export function initSentry(app: INestApplication): void {
+export function initSentry(_app: INestApplication): void {
   const sentryDsn = process.env.SENTRY_DSN;
   const nodeEnv = process.env.NODE_ENV;
 
@@ -37,7 +37,7 @@ export function initSentry(app: INestApplication): void {
     ],
 
     // Filter out sensitive data
-    beforeSend(event, hint) {
+    beforeSend(event, _hint) {
       // Remove Authorization headers
       if (event.request?.headers) {
         delete event.request.headers.authorization;
@@ -70,7 +70,7 @@ export function initSentry(app: INestApplication): void {
 /**
  * Manually capture an exception with context
  */
-export function captureException(error: Error, context?: Record<string, any>): string {
+export function captureException(error: Error, context?: Record<string, unknown>): string {
   return Sentry.captureException(error, {
     extra: context,
   });
@@ -104,7 +104,7 @@ export function clearUser(): void {
 /**
  * Add breadcrumb (trail of events leading to error)
  */
-export function addBreadcrumb(message: string, data?: Record<string, any>): void {
+export function addBreadcrumb(message: string, data?: Record<string, unknown>): void {
   Sentry.addBreadcrumb({
     message,
     level: 'info',

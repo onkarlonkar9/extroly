@@ -9,7 +9,7 @@ export const AUTH_ROUTES = {
 
 /** Route shapes notification and external app links may resume after auth. */
 export const DEEP_LINK_ALLOWLIST =
-  /^\/(activities|chat|communities|connections|inbox|notifications|people|safety|spontaneous|invites|experiences|bookings|collections|host|verification|saved)(\/|\?|$)/;
+  /^\/(activities|chat|communities|connections|inbox|notifications|people|safety|spontaneous|invite|invites|experiences|bookings|collections|host|verification|saved)(\/|\?|$)/;
 
 const SAFE_ID = '[A-Za-z0-9_-]+';
 const SAFE_DEEP_LINK_PATHS = [
@@ -32,6 +32,7 @@ const SAFE_DEEP_LINK_PATHS = [
   /^\/spontaneous\/quick-plan\/?$/,
   /^\/invites\/?$/,
   new RegExp(`^/invites/${SAFE_ID}$`),
+  new RegExp(`^/invite/${SAFE_ID}$`),
   /^\/experiences\/?$/,
   /^\/bookings\/?$/,
   new RegExp(`^/bookings/${SAFE_ID}$`),
@@ -101,7 +102,9 @@ export function resolveAuthRedirect(input: AuthRedirectInput): AuthRedirectDecis
     case 'bootstrapping':
       return STAY;
     case 'unauthenticated':
-      return inAuthGroup ? STAY : redirectAway(AUTH_ROUTES.WELCOME, pathname);
+      return inAuthGroup || /^\/invite\/[A-Za-z0-9_-]+$/.test(pathname)
+        ? STAY
+        : redirectAway(AUTH_ROUTES.WELCOME, pathname);
     case 'needs_verification':
       return inAuthGroup && segments[1] === 'verify-otp'
         ? STAY

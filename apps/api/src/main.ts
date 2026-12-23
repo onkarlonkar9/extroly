@@ -16,7 +16,7 @@ async function bootstrap(): Promise<void> {
 
   const app = await NestFactory.create<NestExpressApplication>(
     AppModule.forRoot({ env: process.env }),
-    { bufferLogs: true },
+    { bufferLogs: true, rawBody: true },
   );
 
   // Initialize Sentry BEFORE other middleware (to catch all errors)

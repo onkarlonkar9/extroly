@@ -31,15 +31,15 @@ describe('TASK-046 Mobile Accessibility, Theme Tokens, INR Formatting & Reduced 
     jest.restoreAllMocks();
   });
 
-  it('keeps Tab 4 as Groups (matching Stitch community HTMLs) and reserves #747686 strictly for non-text outline/onDisabled tokens', () => {
+  it('keeps Tab 4 as Community and reserves #747686 strictly for non-text outline/onDisabled tokens', () => {
     expect(CANONICAL_TABS.map((tab) => tab.label)).toEqual([
       'Home',
       'Explore',
       'Create',
-      'Groups',
+      'Community',
       'Profile',
     ]);
-    expect(CANONICAL_TABS[3]?.key).toBe('groups');
+    expect(CANONICAL_TABS[3]?.key).toBe('communities');
 
     expect(lightColors.onSurfaceVariant).not.toBe('#747686');
     expect(lightColors.onSurface).not.toBe('#747686');
@@ -68,7 +68,7 @@ describe('TASK-046 Mobile Accessibility, Theme Tokens, INR Formatting & Reduced 
         />
         <Button label="Continue plan" onPress={jest.fn()} testID="audit-button" />
         <FilterChip label="Wellness" selected onPress={jest.fn()} testID="audit-chip" />
-        <BottomTabBar activeTab="index" onSelectTab={jest.fn()} groupsBadgeCount={3} />
+        <BottomTabBar activeTab="index" onSelectTab={jest.fn()} />
       </TestHost>,
     );
 
@@ -80,7 +80,7 @@ describe('TASK-046 Mobile Accessibility, Theme Tokens, INR Formatting & Reduced 
 
     const buttonLabel = screen.getByText('Continue plan');
     expect(buttonLabel.props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.35);
-    expect(screen.getByText('Groups').props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.35);
+    expect(screen.getByText('Community').props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.35);
   });
 
   it('respects OS Reduce Motion by collapsing all theme motion durations to 0ms', async () => {

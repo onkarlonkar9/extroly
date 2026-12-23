@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+} from '@expo-google-fonts/inter';
 import { useFonts } from 'expo-font';
 import {
   Stack,
@@ -174,7 +180,13 @@ function ThemeStatusBar(): React.JSX.Element {
 }
 
 export default function RootLayout(): React.JSX.Element | null {
-  const [fontsLoaded, fontError] = useFonts(EXTROLY_FONTS);
+  const [fontsLoaded, fontError] = useFonts({
+    ...EXTROLY_FONTS,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+  });
   const status = useAuthStore((state) => state.status);
   const [splashHidden, setSplashHidden] = useState(false);
   const fontsReady = fontsLoaded || Boolean(fontError);
@@ -273,6 +285,7 @@ export default function RootLayout(): React.JSX.Element | null {
               <Stack.Screen name="invites/index" options={{ headerShown: false }} />
               <Stack.Screen name="invites/rewards" options={{ headerShown: false }} />
               <Stack.Screen name="invites/[code]" options={{ headerShown: false }} />
+              <Stack.Screen name="invite/[code]" options={{ headerShown: false }} />
               <Stack.Screen name="profile/edit" options={{ headerShown: false }} />
               <Stack.Screen name="profile/my-activities" options={{ headerShown: false }} />
               <Stack.Screen name="profile/reviews" options={{ headerShown: false }} />
@@ -281,6 +294,10 @@ export default function RootLayout(): React.JSX.Element | null {
               <Stack.Screen name="safety/blocked-users" options={{ headerShown: false }} />
               <Stack.Screen name="safety/emergency" options={{ headerShown: false }} />
               <Stack.Screen name="safety/meet-safely" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="safety/check-in/[activityId]"
+                options={{ headerShown: false }}
+              />
               <Stack.Screen name="safety/moderation-status" options={{ headerShown: false }} />
               <Stack.Screen name="safety/report" options={{ headerShown: false }} />
               <Stack.Screen name="settings/index" options={{ headerShown: false }} />

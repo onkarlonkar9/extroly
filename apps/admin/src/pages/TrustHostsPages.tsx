@@ -40,6 +40,17 @@ export function HostsPage(): React.JSX.Element {
     },
   });
 
+  const verifyPayoutMutation = useMutation({
+    mutationFn: (payoutAccountId: string) => adminApi.verifyPayoutAccount(payoutAccountId),
+    onSuccess: () => {
+      setNotice('UPI destination verified. Confirm the recipient details before making a transfer.');
+      void qc.invalidateQueries({ queryKey: ['admin', 'payouts'] });
+    },
+    onError: (err) => {
+      setNotice(err instanceof Error ? err.message : 'Unable to verify payout destination.');
+    },
+  });
+
   return (
     <div>
       <PageHeader
@@ -81,7 +92,7 @@ export function HostsPage(): React.JSX.Element {
                   <th className="px-4 py-3">Destination</th>
                   <th className="px-4 py-3">Net Payout</th>
                   <th className="px-4 py-3">Status / UTR</th>
-                  <th className="px-4 py-3 text-right">Settle</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: 'var(--outline-variant)' }}>
@@ -97,7 +108,7 @@ export function HostsPage(): React.JSX.Element {
                     </td>
                     <td className="px-4 py-3 text-xs font-mono-code">
                       {p.method === 'UPI'
-                        ? p.upiId
+                        ? `${p.upiId ?? 'UPI'}${p.payoutAccountVerified ? ' · verified' : ' · unverified'}`
                         : p.bankAccountLast4
                           ? `•••• ${p.bankAccountLast4} (${p.bankIfsc})`
                           : 'Default account'}
@@ -112,21 +123,35 @@ export function HostsPage(): React.JSX.Element {
                       ) : null}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {p.status !== 'SETTLED' ? (
+                      {p.status !== 'SETTLED' && p.method === 'UPI' && p.payoutAccountId && !p.payoutAccountVerified ? (
                         <button
                           type="button"
+                          disabled={verifyPayoutMutation.isPending}
                           onClick={() => {
-                            setSettleId(p.id);
-                            setUtrInput(`UTR${Date.now()}`);
+                            if (p.payoutAccountId) verifyPayoutMutation.mutate(p.payoutAccountId);
                           }}
                           className="px-3 py-1.5 rounded-full text-xs font-semibold"
                           style={{ backgroundColor: 'var(--primary-container)', color: '#fff' }}
                         >
-                          Mark Settled
+                          Verify UPI
                         </button>
+                      ) : p.method === 'UPI' && p.payoutAccountVerified && p.status !== 'SETTLED' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSettleId(p.id);
+                            setUtrInput('');
+                          }}
+                          className="px-3 py-1.5 rounded-full text-xs font-semibold"
+                          style={{ backgroundColor: 'var(--primary-container)', color: '#fff' }}
+                        >
+                          Record Transfer
+                        </button>
+                      ) : p.method === 'BANK_ACCOUNT' ? (
+                        <span className="text-xs" style={{ color: 'var(--on-surface-variant)' }}>Bank payout unavailable</span>
                       ) : (
                         <span className="text-xs font-mono-code" style={{ color: 'var(--on-surface-variant)' }}>
-                          {formatIstDateTime(p.settledAt)}
+                          {p.status === 'SETTLED' ? formatIstDateTime(p.settledAt) : 'No verified UPI destination'}
                         </span>
                       )}
                     </td>
@@ -194,13 +219,16 @@ export function HostsPage(): React.JSX.Element {
         </div>
       </div>
 
-      <AdminModal open={Boolean(settleId)} title="Record Bank / UPI Settlement UTR" onClose={() => setSettleId(null)}>
+      <AdminModal open={Boolean(settleId)} title="Record completed UPI transfer" onClose={() => setSettleId(null)}>
         <div className="space-y-4">
+          <p className="text-sm" style={{ color: 'var(--on-surface-variant)' }}>
+            Transfer the payout to the verified UPI ID first, then enter the actual bank or UPI reference. This action only records a completed transfer.
+          </p>
           <input
             type="text"
             value={utrInput}
             onChange={(e) => setUtrInput(e.target.value)}
-            placeholder="NEFT/IMPS/UPI Reference UTR"
+            placeholder="Actual transfer reference / UTR"
             className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono-code"
             style={{ backgroundColor: 'var(--surface-low)', borderColor: 'var(--outline-variant)' }}
           />

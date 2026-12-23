@@ -27,6 +27,7 @@ export const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    RATE_LIMIT_CLIENT_IP_SOURCE: z.enum(['request', 'cloudflare']).default('request'),
     CORS_ORIGINS: z.string().trim().optional(),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
     DEFAULT_LAUNCH_CITY: z.literal(EXTROLY_LAUNCH_CITY).default(EXTROLY_LAUNCH_CITY),
@@ -53,12 +54,24 @@ export const EnvSchema = z
 
     EXPO_ACCESS_TOKEN: z.string().trim().min(1).optional(),
     GOOGLE_OAUTH_CLIENT_ID: z.string().trim().min(1).optional(),
+    GOOGLE_OAUTH_CLIENT_IDS: z.string().trim().optional(),
     GOOGLE_OAUTH_DEV_MODE: z.string().trim().optional(),
+    PAID_BOOKINGS_ENABLED: z.enum(['true', 'false']).default('false'),
     RAZORPAY_KEY_ID: z.string().trim().min(1).optional(),
     RAZORPAY_KEY_SECRET: z.string().trim().min(1).optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
   })
   .superRefine((env, ctx) => {
+    const hasRazorpayKeyId = Boolean(env.RAZORPAY_KEY_ID);
+    const hasRazorpayKeySecret = Boolean(env.RAZORPAY_KEY_SECRET);
+    if (hasRazorpayKeyId !== hasRazorpayKeySecret) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['RAZORPAY_KEY_SECRET'],
+        message: 'RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured together.',
+      });
+    }
+
     if (env.EMAIL_PROVIDER !== 'console' && !env.EMAIL_API_KEY) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -76,6 +89,14 @@ export const EnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['EMAIL_PROVIDER'],
         message: 'EMAIL_PROVIDER "console" is not allowed in production.',
+      });
+    }
+
+    if (hasRazorpayKeyId && !env.RAZORPAY_WEBHOOK_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['RAZORPAY_WEBHOOK_SECRET'],
+        message: 'RAZORPAY_WEBHOOK_SECRET is required when live payment credentials are configured.',
       });
     }
 

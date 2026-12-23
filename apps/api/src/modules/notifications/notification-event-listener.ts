@@ -3,8 +3,9 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { sql } from 'drizzle-orm';
 import { DatabaseService } from '../../infrastructure/database/database.service';
 import type {
-  ActivityJoinRequestedEvent,
   ActivityJoinedEvent,
+  ActivityJoinRequestedEvent,
+  ActivityLeftEvent,
 } from '../activities/activity-events';
 import type {
   ConnectionAcceptedEvent,
@@ -113,6 +114,27 @@ export class NotificationEventListener {
           targetType: 'ACTIVITY',
           targetId: event.activityId,
           deepLinkPath: `/activities/${event.activityId}/participants`,
+        },
+        { category: 'JOIN_UPDATE' },
+      );
+    });
+  }
+
+  @OnEvent('activity.left', { suppressErrors: true })
+  async onActivityLeft(event: ActivityLeftEvent): Promise<void> {
+    const promotedUserId = event.promotedUserId;
+    if (!promotedUserId) return;
+    await this.safely('activity.waitlist_promoted', async () => {
+      await this.notifications.createAndDispatch(
+        {
+          recipientUserId: promotedUserId,
+          category: 'ACTIVITIES',
+          type: 'WAITLIST_PROMOTED',
+          title: 'You’re off the waitlist',
+          body: `A spot opened in ${event.activityTitle}. You’re now confirmed.`,
+          targetType: 'ACTIVITY',
+          targetId: event.activityId,
+          deepLinkPath: `/activities/${event.activityId}`,
         },
         { category: 'JOIN_UPDATE' },
       );

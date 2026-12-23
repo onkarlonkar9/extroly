@@ -1,10 +1,10 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getTextStyle, TABULAR_NUMS_STYLE, useTheme } from '../theme';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { AppIcon, type AppIconName } from './AppIcon';
 
-export type CanonicalTabKey = 'index' | 'explore' | 'create-trigger' | 'groups' | 'profile';
+export type CanonicalTabKey = 'index' | 'explore' | 'create-trigger' | 'communities' | 'profile';
 
 interface CanonicalTabMeta {
   key: CanonicalTabKey;
@@ -14,12 +14,12 @@ interface CanonicalTabMeta {
   inactiveIcon?: AppIconName;
 }
 
-/** Canonical Stitch 5-tab bar: Home | Explore | Create (+) | Groups | Profile. */
+/** Canonical 5-tab bar: Home | Explore | Create (+) | Community | Profile. */
 export const CANONICAL_TABS: readonly CanonicalTabMeta[] = [
   { key: 'index', label: 'Home', accessibilityLabel: 'Home tab', icon: 'home' },
   { key: 'explore', label: 'Explore', accessibilityLabel: 'Explore tab', icon: 'explore' },
   { key: 'create-trigger', label: 'Create', accessibilityLabel: 'Create plan', icon: 'add' },
-  { key: 'groups', label: 'Groups', accessibilityLabel: 'Groups tab', icon: 'groups' },
+  { key: 'communities', label: 'Community', accessibilityLabel: 'Community tab', icon: 'groups' },
   {
     key: 'profile',
     label: 'Profile',
@@ -32,183 +32,319 @@ export const CANONICAL_TABS: readonly CanonicalTabMeta[] = [
 export interface BottomTabBarProps {
   activeTab: CanonicalTabKey;
   onSelectTab: (key: CanonicalTabKey) => void;
-  groupsBadgeCount?: number;
   testID?: string;
 }
 
+const NAVY = '#0F172A';
+const SLATE = '#64748B';
+const ROYAL = '#1D4ED8';
+const HIGHLIGHT = '#DBEAFE';
+
+const SLOT_COUNT = CANONICAL_TABS.length;
+const PILL_TOP = 5;
+const PILL_HEIGHT = 54;
+const PILL_SIDE_PADDING = 8;
+const CREATE_TOP = -14;
+
 /**
- * Pure solid opaque 5-tab Stitch bottom navigation bar with protruding `-16dp` Create (`+`) FAB.
+ * Floating 5-tab bottom navigation with a sliding highlight pill that wraps the
+ * active icon + label, a raised Create FAB whose plus rotates into a close icon,
+ * 44px+ touch targets, safe-area handling and reduced-motion support.
  */
 export function BottomTabBar({
   activeTab,
   onSelectTab,
-  groupsBadgeCount = 0,
   testID = 'bottom-tab-bar',
 }: BottomTabBarProps): React.JSX.Element {
   const insets = useSafeAreaInsets();
-  const { colors, fontsLoaded, radii, spacing } = useTheme();
-  const bottomPad = Math.max(insets.bottom, 8);
-  const badgeText =
-    groupsBadgeCount > 99 ? '99+' : groupsBadgeCount > 0 ? String(groupsBadgeCount) : null;
+  const reducedMotion = useReducedMotion();
+  const [isCreating, setIsCreating] = useState(false);
+  const [rowWidth, setRowWidth] = useState(0);
+
+  const pillX = useRef(new Animated.Value(0)).current;
+  const createProgress = useRef(new Animated.Value(0)).current;
+  const iconScales = useRef(
+    CANONICAL_TABS.map(() => new Animated.Value(1)),
+  ).current;
+
+  const activeIndex =
+    activeTab === 'create-trigger'
+      ? 2
+      : Math.max(0, CANONICAL_TABS.findIndex((t) => t.key === activeTab));
+  const slotWidth = rowWidth / SLOT_COUNT;
+  const pillWidth = Math.max(0, slotWidth - PILL_SIDE_PADDING * 2);
+
+  useEffect(() => {
+    if (!slotWidth) return;
+    const target =
+      activeTab === 'create-trigger'
+        ? 2
+        : Math.max(0, CANONICAL_TABS.findIndex((t) => t.key === activeTab));
+    if (reducedMotion) {
+      pillX.setValue(PILL_SIDE_PADDING + target * slotWidth);
+      return;
+    }
+    pillX.stopAnimation();
+    Animated.spring(pillX, {
+      toValue: PILL_SIDE_PADDING + target * slotWidth,
+      tension: 240,
+      friction: 16,
+      useNativeDriver: false,
+    }).start();
+  }, [activeIndex, pillX, reducedMotion, slotWidth]);
+
+  useEffect(() => {
+    iconScales.forEach((value, index) => {
+      const target = index === activeIndex ? 1.12 : 1;
+      if (reducedMotion) {
+        value.setValue(target);
+        return;
+      }
+      Animated.spring(value, {
+        toValue: target,
+        stiffness: 220,
+        damping: 22,
+        useNativeDriver: true,
+      }).start();
+    });
+  }, [activeIndex, iconScales, reducedMotion]);
+
+  useEffect(() => {
+    const target = isCreating ? 1 : 0;
+    if (reducedMotion) {
+      createProgress.setValue(target);
+      return;
+    }
+    Animated.timing(createProgress, {
+      toValue: target,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [createProgress, isCreating, reducedMotion]);
+
+  const rotate = createProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '45deg'],
+  });
+  const plusOpacity = createProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
+  });
+  const closeOpacity = createProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+
+  const handleCreatePress = (): void => {
+    if (isCreating) {
+      setIsCreating(false);
+      return;
+    }
+    setIsCreating(true);
+    onSelectTab('create-trigger');
+  };
 
   return (
     <View
       style={[
         styles.bar,
         {
-          backgroundColor: colors.surfaceContainerLowest,
-          borderTopColor: colors.outlineVariant,
-          height: spacing.tabBarHeight + bottomPad,
-          paddingBottom: bottomPad,
+          backgroundColor: '#FFFFFF',
+          borderColor: 'rgba(15, 23, 42, 0.06)',
+          shadowColor: NAVY,
+          shadowOpacity: 0.1,
+          paddingBottom: insets.bottom,
         },
       ]}
       testID={testID}
     >
-      {CANONICAL_TABS.map((tab) => {
-        if (tab.key === 'create-trigger') {
+      <View
+        style={[styles.row, { position: 'relative' }]}
+        onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.pill,
+            {
+              top: PILL_TOP,
+              height: PILL_HEIGHT,
+              backgroundColor: HIGHLIGHT,
+              width: pillWidth,
+              transform: [{ translateX: pillX }],
+            },
+          ]}
+        />
+        {CANONICAL_TABS.map((tab, index) => {
+          if (tab.key === 'create-trigger') {
+            return (
+              <View key={tab.key} style={styles.createCell} testID={`tab-${tab.key}`}>
+                <Pressable
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel={isCreating ? 'Close create' : tab.accessibilityLabel}
+                  accessibilityHint="Opens the activity creation flow"
+                  onPress={handleCreatePress}
+                  style={styles.createHit}
+                >
+                  <Animated.View style={[styles.createFab, styles.createFabShadow]}>
+                    <Animated.View
+                      style={[
+                        styles.fabCentered,
+                        { opacity: plusOpacity, transform: [{ rotate }] },
+                      ]}
+                    >
+                      <AppIcon name="add" size={26} color="#FFFFFF" />
+                    </Animated.View>
+                    <Animated.View style={[styles.fabCentered, { opacity: closeOpacity }]}>
+                      <AppIcon name="close" size={24} color="#FFFFFF" />
+                    </Animated.View>
+                  </Animated.View>
+                </Pressable>
+                <Text
+                  allowFontScaling
+                  maxFontSizeMultiplier={1.35}
+                  numberOfLines={1}
+                  style={[
+                    styles.label,
+                    styles.createLabel,
+                    { color: ROYAL, fontFamily: 'Inter_600SemiBold' },
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </View>
+            );
+          }
+
+          const isActive = activeTab === tab.key;
+          const iconColor = isActive ? ROYAL : SLATE;
+          const iconName = isActive ? tab.icon : (tab.inactiveIcon ?? tab.icon);
+
           return (
             <Pressable
               key={tab.key}
               accessible
-              accessibilityRole="button"
+              accessibilityRole="tab"
               accessibilityLabel={tab.accessibilityLabel}
-              onPress={() => onSelectTab('create-trigger')}
+              accessibilityState={{ selected: isActive }}
+              onPress={() => onSelectTab(tab.key)}
               style={styles.tabCell}
               testID={`tab-${tab.key}`}
             >
-              {({ pressed }) => (
-                <>
-                  <View
-                    style={[
-                      styles.createFab,
-                      {
-                        borderRadius: radii.full,
-                        backgroundColor: pressed ? colors.primary : colors.primaryContainer,
-                        borderColor: colors.surfaceContainerLowest,
-                      },
-                    ]}
-                  >
-                    <AppIcon name="add" size={24} color={colors.onPrimary} />
-                  </View>
-                  <Text
-                    allowFontScaling
-                    maxFontSizeMultiplier={1.35}
-                    style={[
-                      getTextStyle('label-sm', fontsLoaded),
-                      { color: colors.onSurfaceVariant },
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                </>
-              )}
+              <Animated.View style={[styles.iconWrapper, { transform: [{ scale: iconScales[index] }] }]}>
+                <AppIcon name={iconName} size={22} color={iconColor} />
+              </Animated.View>
+              <Text
+                allowFontScaling
+                maxFontSizeMultiplier={1.35}
+                numberOfLines={1}
+                style={[
+                  styles.label,
+                  {
+                    color: iconColor,
+                    fontFamily: isActive ? 'Inter_600SemiBold' : 'Inter_500Medium',
+                  },
+                ]}
+              >
+                {tab.label}
+              </Text>
             </Pressable>
           );
-        }
-
-        const isActive = activeTab === tab.key;
-        const iconColor = isActive ? colors.primaryContainer : colors.onSurfaceVariant;
-        const iconName = isActive ? tab.icon : (tab.inactiveIcon ?? tab.icon);
-
-        return (
-          <Pressable
-            key={tab.key}
-            accessible
-            accessibilityRole="tab"
-            accessibilityLabel={tab.accessibilityLabel}
-            accessibilityState={{ selected: isActive }}
-            onPress={() => onSelectTab(tab.key)}
-            style={styles.tabCell}
-            testID={`tab-${tab.key}`}
-          >
-            <View style={styles.iconWrapper}>
-              <AppIcon name={iconName} size={22} filled={isActive} color={iconColor} />
-              {tab.key === 'groups' && badgeText ? (
-                <View
-                  style={[
-                    styles.badgePill,
-                    {
-                      borderRadius: radii.full,
-                      backgroundColor: colors.primaryContainer,
-                      borderColor: colors.surfaceContainerLowest,
-                    },
-                  ]}
-                  testID="groups-unread-badge"
-                >
-                  <Text
-                    allowFontScaling={false}
-                    style={[
-                      getTextStyle('label-sm', fontsLoaded),
-                      TABULAR_NUMS_STYLE,
-                      styles.badgeText,
-                      { color: colors.onPrimary },
-                    ]}
-                  >
-                    {badgeText}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-            <Text
-              allowFontScaling
-              maxFontSizeMultiplier={1.35}
-              style={[
-                getTextStyle('label-sm', fontsLoaded),
-                {
-                  color: iconColor,
-                  fontFamily: isActive ? 'InstrumentSans_600SemiBold' : undefined,
-                },
-              ]}
-            >
-              {tab.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+        })}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: {
+    borderRadius: 28,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 10,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    shadowOffset: { width: 0, height: -4 },
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  row: {
+    height: 64,
     flexDirection: 'row',
     alignItems: 'center',
-    borderTopWidth: 1,
-    paddingHorizontal: 8,
+  },
+  pill: {
+    position: 'absolute',
+    borderRadius: 16,
+  },
+  iconWrapper: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabCell: {
     flex: 1,
+    height: 64,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    paddingVertical: 4,
+    minHeight: 64,
   },
-  iconWrapper: {
+  createCell: {
+    flex: 1,
+    height: 64,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
     position: 'relative',
+  },
+  createHit: {
+    position: 'absolute',
+    top: CREATE_TOP,
+    left: '50%',
+    marginLeft: -26,
+    width: 52,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
   },
   createFab: {
-    width: 48,
-    height: 48,
-    marginTop: -16,
-    borderWidth: 4,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: ROYAL,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  badgePill: {
+  createFabShadow: {
+    shadowColor: ROYAL,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.32,
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  fabCentered: {
     position: 'absolute',
-    top: -4,
-    right: -12,
-    minWidth: 18,
-    height: 16,
-    paddingHorizontal: 4,
-    borderWidth: 1.5,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: {
-    fontSize: 9,
-    lineHeight: 11,
+  label: {
+    fontSize: 11,
+    lineHeight: 14,
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  createLabel: {
+    position: 'absolute',
+    top: 38,
+    left: 0,
+    right: 0,
   },
 });

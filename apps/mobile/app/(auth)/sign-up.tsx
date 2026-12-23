@@ -146,6 +146,27 @@ export default function SignUpScreen(): React.JSX.Element {
     form.setValue('dob', isoDate, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
   };
 
+  const prepareGoogleSignUp = (): boolean => {
+    if (!dob) {
+      setSubmitError('Select your date of birth before continuing with Google.');
+      setShowDobPicker(true);
+      return false;
+    }
+    if (!ageIsAtLeast18InIst(dob, new Date())) {
+      goUnder18();
+      return false;
+    }
+    if (!consentChecked || !guidelinesChecked) {
+      setSubmitError(
+        'Please accept the Terms of Service, Privacy Policy, and Community Safety Guidelines.',
+      );
+      setShowConsentModal(true);
+      return false;
+    }
+    setSubmitError('');
+    return true;
+  };
+
   return (
     <>
       <AuthScreenShell
@@ -464,8 +485,14 @@ export default function SignUpScreen(): React.JSX.Element {
         />
         <GoogleOAuthButton
           mode="sign-up"
+          signupDetails={{
+            dob,
+            acceptedTerms: consentChecked,
+            safetyGuidelinesAccepted: guidelinesChecked,
+            weeklyDigestOptIn,
+          }}
+          onBeforeSignUp={prepareGoogleSignUp}
           disabled={register.isPending}
-          onError={(message) => setSubmitError(message)}
           testID="signup-google"
         />
         <View style={styles.signInRow}>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useAuthStore } from '../../src/features/auth/store/authStore';
 import { useInviteDetailQuery, useRedeemInviteMutation } from '../../src/features/social/hooks/usePhase23';
 import {
   Avatar,
@@ -19,11 +20,26 @@ export default function RedeemInviteCodeScreen(): React.JSX.Element {
   const inviteCode = Array.isArray(code) ? (code[0] ?? '') : (code ?? '');
   const { colors, fontsLoaded, radii } = useTheme();
   const showToast = useToastStore((state) => state.showToast);
+  const authStatus = useAuthStore((state) => state.status);
+  const setPendingDeepLinkPath = useAuthStore((state) => state.setPendingDeepLinkPath);
 
   const query = useInviteDetailQuery(inviteCode);
   const redeem = useRedeemInviteMutation();
 
   const handleAccept = async () => {
+    if (authStatus === 'bootstrapping') return;
+    if (authStatus !== 'authenticated') {
+      setPendingDeepLinkPath(`/invite/${inviteCode}`);
+      const authRoute =
+        authStatus === 'needs_verification'
+          ? '/(auth)/verify-otp'
+          : authStatus === 'needs_onboarding'
+            ? '/(onboarding)/about-you'
+            : '/(auth)/welcome';
+      router.replace(authRoute as Href);
+      showToast({ message: 'Sign in to accept this invite. We’ll return you here afterward.' });
+      return;
+    }
     try {
       const res = await redeem.mutateAsync(inviteCode);
       showToast({ message: 'Connected! Welcome to their circle.' });
@@ -77,9 +93,9 @@ export default function RedeemInviteCodeScreen(): React.JSX.Element {
               </Text>
             ) : null}
             <Button
-              label="Accept & Connect"
+              label={authStatus === 'authenticated' ? 'Accept & Connect' : 'Sign in to accept'}
               fullWidth
-              loading={redeem.isPending}
+              loading={redeem.isPending || authStatus === 'bootstrapping'}
               onPress={() => void handleAccept()}
             />
           </View>

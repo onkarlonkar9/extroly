@@ -49,6 +49,13 @@ export interface NewAccount {
   weeklyDigestOptIn?: boolean;
 }
 
+export interface OAuthSignupDetails {
+  dob: string;
+  acceptedAt: Date;
+  safetyGuidelinesAccepted: true;
+  weeklyDigestOptIn: boolean;
+}
+
 export interface NewSession {
   userId: string;
   tokenFamilyId: string;
@@ -60,6 +67,9 @@ export interface NewSession {
 }
 
 export type StoredSession = typeof userSessions.$inferSelect;
+
+const CURRENT_TOS_VERSION = '2026-01';
+const CURRENT_PRIVACY_VERSION = '2026-01';
 
 const accountColumns = {
   id: users.id,
@@ -144,8 +154,8 @@ export class AuthRepository {
     await tx.insert(notificationPreferences).values({ userId: user.id });
     await tx.insert(userLegalConsents).values({
       userId: user.id,
-      tosVersion: '2026-01',
-      privacyVersion: '2026-01',
+      tosVersion: CURRENT_TOS_VERSION,
+      privacyVersion: CURRENT_PRIVACY_VERSION,
       safetyGuidelinesAccepted: account.safetyGuidelinesAccepted ?? true,
       weeklyDigestOptIn: account.weeklyDigestOptIn ?? false,
       sourceScreen: 'sign_up',
@@ -335,18 +345,19 @@ export class AuthRepository {
       neighborhoodId?: string | null;
       provider: string;
       providerSubject: string;
+      signup: OAuthSignupDetails;
     },
   ): Promise<string> {
-    const now = new Date();
     const [user] = await tx
       .insert(users)
       .values({
         email: input.email.toLowerCase(),
         passwordHash: null,
+        dobDate: input.signup.dob,
         status: 'ACTIVE',
-        emailVerifiedAt: now,
-        tosAcceptedAt: now,
-        privacyAcceptedAt: now,
+        emailVerifiedAt: input.signup.acceptedAt,
+        tosAcceptedAt: input.signup.acceptedAt,
+        privacyAcceptedAt: input.signup.acceptedAt,
       })
       .returning({ id: users.id });
     if (!user) throw new Error('OAuth user insert returned no row');
@@ -356,6 +367,15 @@ export class AuthRepository {
       neighborhoodId: input.neighborhoodId ?? null,
     });
     await tx.insert(notificationPreferences).values({ userId: user.id });
+    await tx.insert(userLegalConsents).values({
+      userId: user.id,
+      tosVersion: CURRENT_TOS_VERSION,
+      privacyVersion: CURRENT_PRIVACY_VERSION,
+      safetyGuidelinesAccepted: input.signup.safetyGuidelinesAccepted,
+      weeklyDigestOptIn: input.signup.weeklyDigestOptIn,
+      sourceScreen: 'google_sign_up',
+      acceptedAt: input.signup.acceptedAt,
+    });
     await tx.insert(authOauthAccounts).values({
       userId: user.id,
       provider: input.provider,
@@ -364,6 +384,55 @@ export class AuthRepository {
       emailVerified: true,
     });
     return user.id;
+  }
+
+  async hasCompleteOAuthSignup(userId: string, db: DbExecutor = this.db): Promise<boolean> {
+    const [user] = await db
+      .select({ dobDate: users.dobDate })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    if (!user?.dobDate) return false;
+
+    const consent = await db
+      .select({ id: userLegalConsents.id })
+      .from(userLegalConsents)
+      .where(
+        and(
+          eq(userLegalConsents.userId, userId),
+          eq(userLegalConsents.safetyGuidelinesAccepted, true),
+        ),
+      )
+      .limit(1);
+    return consent.length > 0;
+  }
+
+  async completeOAuthSignup(
+    tx: DbTransaction,
+    userId: string,
+    details: OAuthSignupDetails,
+  ): Promise<void> {
+    const [user] = await tx
+      .update(users)
+      .set({
+        dobDate: details.dob,
+        tosAcceptedAt: details.acceptedAt,
+        privacyAcceptedAt: details.acceptedAt,
+        updatedAt: details.acceptedAt,
+      })
+      .where(eq(users.id, userId))
+      .returning({ id: users.id });
+    if (!user) throw new Error('OAuth account was not found while completing signup.');
+
+    await tx.insert(userLegalConsents).values({
+      userId,
+      tosVersion: CURRENT_TOS_VERSION,
+      privacyVersion: CURRENT_PRIVACY_VERSION,
+      safetyGuidelinesAccepted: details.safetyGuidelinesAccepted,
+      weeklyDigestOptIn: details.weeklyDigestOptIn,
+      sourceScreen: 'google_sign_up',
+      acceptedAt: details.acceptedAt,
+    });
   }
 
   async listActiveSessions(userId: string) {

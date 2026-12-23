@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ERROR_CODES, type SharedMediaItemDto } from '@extroly/contracts';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { apiPage } from '../../common/pagination/api-page';
 import { DatabaseService } from '../../infrastructure/database/database.service';

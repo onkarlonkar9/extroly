@@ -107,6 +107,7 @@ export default function CreateActivityPreviewScreen(): React.JSX.Element {
           ...(draft.communityId ? { communityId: draft.communityId } : {}),
           visibility: draft.visibility,
           waitlistEnabled: draft.waitlistEnabled,
+          recurrence: draft.recurrence,
         },
       });
       setPublishedId(created.id);
@@ -412,12 +413,15 @@ export default function CreateActivityPreviewScreen(): React.JSX.Element {
           testID="activity-publish"
         />
       </View>
-      <PublishSuccessSheet
-        visible={Boolean(publishedId)}
-        activityTitle={draft.title}
-        onViewPlan={goToCreatedActivity}
-        onMyActivities={goToMyActivities}
-      />
+      {publishedId ? (
+        <PublishSuccessSheet
+          visible
+          activityId={publishedId}
+          activityTitle={draft.title}
+          onViewPlan={goToCreatedActivity}
+          onMyActivities={goToMyActivities}
+        />
+      ) : null}
     </View>
   );
 }

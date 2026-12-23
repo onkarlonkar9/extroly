@@ -486,7 +486,7 @@ export function IncidentsPage(): React.JSX.Element {
 
   const [refundModalReportId, setRefundModalReportId] = useState<string | null>(null);
   const [refundReason, setRefundReason] = useState(
-    'Urgent safety takedown: automatic full ticket refunds issued to attendees.',
+    'Urgent safety takedown: request full ticket refunds for attendees.',
   );
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
 
@@ -496,7 +496,7 @@ export function IncidentsPage(): React.JSX.Element {
     onSuccess: (res) => {
       setRefundModalReportId(null);
       setBannerMsg(
-        `Emergency takedown applied. Refunded ${res.refundedCount} bookings (₹${res.refundedTotalInr}).`,
+        `Emergency takedown applied. Refunds processed: ${res.refundProcessedCount}; pending with Razorpay: ${res.refundPendingCount}; failed to request: ${res.refundFailedCount}. Total processed/requested: INR ${res.refundAmountInr}.`,
       );
       void qc.invalidateQueries({ queryKey: ['admin', 'reports'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
@@ -510,7 +510,7 @@ export function IncidentsPage(): React.JSX.Element {
     <div>
       <PageHeader
         title="P0 Safety Incident Management"
-        subtitle="Immediate escalation queue for urgent user incidents, private venue violations, and emergency bulk ticket refunds."
+        subtitle="Immediate escalation queue for urgent user incidents, private venue violations, and provider-backed emergency ticket refunds."
       />
 
       {bannerMsg ? (

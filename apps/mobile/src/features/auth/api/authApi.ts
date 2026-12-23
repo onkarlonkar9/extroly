@@ -77,7 +77,16 @@ export const authApi = {
   changePassword: (input: { currentPassword: string; newPassword: string }) =>
     apiClient.post<{ updated: true }>('/auth/change-password', input),
 
-  oauthGoogle: (input: { idToken?: string; email?: string; fullName?: string; deviceName?: string }) =>
+  oauthGoogle: (input: {
+    idToken?: string;
+    email?: string;
+    fullName?: string;
+    deviceName?: string;
+    dob?: string;
+    acceptedTerms?: true;
+    safetyGuidelinesAccepted?: true;
+    weeklyDigestOptIn?: boolean;
+  }) =>
     apiClient.post<AuthSessionResponse>(
       '/auth/oauth/google',
       { ...input, platform: getClientPlatform(), deviceName: input.deviceName ?? 'EXTROLY mobile app' },

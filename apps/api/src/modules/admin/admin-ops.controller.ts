@@ -263,6 +263,16 @@ export class AdminOpsController {
     return this.ops.listPayouts(query.status);
   }
 
+  @Post('payout-accounts/:id/verify')
+  @Roles(['ADMIN'])
+  @HttpCode(HttpStatus.OK)
+  verifyPayoutAccount(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param('id', { schema: UuidSchema }) payoutAccountId: string,
+  ) {
+    return this.ops.verifyPayoutAccount(admin.id, payoutAccountId);
+  }
+
   @Post('payouts/:id/settle')
   @Roles(['ADMIN'])
   @HttpCode(HttpStatus.OK)

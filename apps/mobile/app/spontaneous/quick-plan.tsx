@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '../../src/features/auth/store/authStore';
 import { useNeighborhoodsQuery } from '../../src/features/auth/hooks/useAuthMutations';
 import { activitiesApi } from '../../src/features/activities/api/activitiesApi';
+import { createActivityShareMessage } from '../../src/features/activities/activitySharing';
+import { useCreateInviteMutation } from '../../src/features/social/hooks/usePhase23';
 import { useHomeFeed } from '../../src/features/home/hooks/useHomeFeed';
 import {
   AppIcon,
@@ -53,6 +55,7 @@ export default function QuickPlanScreen(): React.JSX.Element {
   const userNeighborhoodId = useAuthStore((state) => state.userMeta?.neighborhoodId ?? '');
   const neighborhoodsQuery = useNeighborhoodsQuery();
   const homeFeed = useHomeFeed(userNeighborhoodId || undefined);
+  const createActivityShareInvite = useCreateInviteMutation();
 
   const neighborhoods = neighborhoodsQuery.data ?? [];
   const categories = homeFeed.data?.categories ?? [];
@@ -143,6 +146,28 @@ export default function QuickPlanScreen(): React.JSX.Element {
     }
   };
 
+  const shareQuickPlan = async () => {
+    if (!createdActivityId) return;
+    try {
+      const invite = await createActivityShareInvite.mutateAsync({
+        inviteType: 'ACTIVITY_INVITE',
+        targetActivityId: createdActivityId,
+        maxUses: 25,
+      });
+      await Share.share({
+        title: title.trim(),
+        message: createActivityShareMessage(
+          createdActivityId,
+          title,
+          selectedNeighborhood?.name ?? 'Pune',
+          invite.shareUrl,
+        ),
+      });
+    } catch {
+      showToast({ message: 'Could not create an activity invite. Please try again.' });
+    }
+  };
+
   return (
     <KeyboardAvoidingView
       style={[styles.root, { backgroundColor: colors.background }]}
@@ -218,17 +243,16 @@ export default function QuickPlanScreen(): React.JSX.Element {
                   onPress={() => router.replace(`/chat/${createdConversationId}` as Href)}
                 />
               ) : null}
-              <Button
-                label="Share with Friends"
-                variant="tertiary"
-                iconName="share"
-                fullWidth
-                onPress={() =>
-                  void Share.share({
-                    message: `Joining "${title.trim()}" at ${venueName.trim()} (${selectedNeighborhood?.name ?? 'Pune'}) on EXTROLY!`,
-                  }).catch(() => showToast({ message: 'Share unavailable right now.' }))
-                }
-              />
+              {createdActivityId ? (
+                <Button
+                  label="Share with Friends"
+                  variant="tertiary"
+                  iconName="share"
+                  fullWidth
+                  loading={createActivityShareInvite.isPending}
+                  onPress={() => void shareQuickPlan()}
+                />
+              ) : null}
             </View>
           </View>
         ) : step === 'preview' ? (

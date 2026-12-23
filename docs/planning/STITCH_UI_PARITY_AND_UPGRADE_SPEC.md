@@ -146,11 +146,11 @@ Below are concrete improvements drawn from both the full `315`-screen Stitch lib
 
 ## 5. Signed-Off Product Scope & Architectural Decisions
 
-Confirmed by product owner on 2026-12-01 (`all above`, `Tab 4 = Groups`, `both`, `Google OAuth + backend`):
+Original decisions confirmed by the product owner on 2026-12-01 (`all above`, `Tab 4 = Groups`, `both`, `Google OAuth + backend`). The current PRD's Section 21 supersedes the earlier Tab 4 choice in favor of Inbox:
 
 1. **Full Scope Approved Across All Tiers (A + B + C + Admin Console):**
    - **Tier A — 1:1 Stitch Visual & UX Parity:** Rebuild/polish all existing 47 MVP routes (`Splash`, `Welcome`, `Sign In`, `Sign Up`, `OTP`, `Onboarding 4-step with 2-col icon interests + map banner`, `Home`, `Explore`, `Interactive Web & Native Map`, `Activity Detail`, `Create Step 1..3`, `Chat & Inbox`, `Communities`, `Notifications`, `Profile`, `Person Profile`, `Safety Centre`, `Settings`), bespoke generated Pune artwork (`apps/mobile/assets/art/`) & host portraits, all `206` Material Symbols icons in `AppIcon.tsx`, **Dark Mode (`Light / Dark / Match system`)** via `AppearanceStore`, empty DM starter prompts, and active sessions list.
-   - **Tab 4 = `Groups` (`communities`):** `BottomTabBar` uses **`Home | Explore | Create | Groups | Profile`** (cobalt unread/notification badges); Messages inbox & composer are reached cleanly from the top-right `chat_bubble_outline` header icon on Home & Explore (`/(tabs)/../inbox` / `/inbox`) plus Activity Detail & Connections!
+   - **Current Tab 4 = `Inbox`:** `BottomTabBar` uses **`Home | Explore | Create | Inbox | Profile`** with an unread badge and retap-to-top behavior. The Communities directory remains a distinct route and is reachable from Home and Explore; legacy Groups and Inbox URLs redirect to their canonical destinations.
    - **Activity Detail Trust + Engagement (`both`):** Keep Extroly's clear **Bookmark (`bookmark`)** AND Stitch's **Favorite heart (`favorite`)** save/like affordance cleanly, AND display **Verified host badge (`verified`) + Hosted plan count + Community Star Rating (`4.9★` backed by real review aggregates!)**.
    - **Google OAuth (`Sign In` & `Sign Up`):** Render Stitch `"Continue with Google"` pill (`passkey` icon) wired to `POST /auth/oauth/google` supporting verified Google ID tokens in production plus explicit local dev/test mode when `GOOGLE_OAUTH_DEV_MODE=true`.
    - **Tier B — Phase 2 Social Features (FE + BE):**

@@ -7,14 +7,14 @@ const VALID_TAB_KEYS = new Set<CanonicalTabKey>([
   'index',
   'explore',
   'create-trigger',
-  'groups',
+  'communities',
   'profile',
 ]);
 
 const TAB_ROUTES: Record<Exclude<CanonicalTabKey, 'create-trigger'>, Href> = {
   index: '/(tabs)',
   explore: '/(tabs)/explore',
-  groups: '/(tabs)/groups',
+  communities: '/(tabs)/communities',
   profile: '/(tabs)/profile',
 };
 
@@ -52,7 +52,7 @@ export default function TabsLayout(): React.JSX.Element {
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="explore" options={{ title: 'Explore' }} />
       <Tabs.Screen name="create-trigger" options={{ title: 'Create' }} />
-      <Tabs.Screen name="groups" options={{ title: 'Groups' }} />
+      <Tabs.Screen name="communities" options={{ title: 'Communities' }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
     </Tabs>
   );

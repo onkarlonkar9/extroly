@@ -96,7 +96,7 @@ const CATEGORY_FILTERS: Array<{
 ];
 
 export interface CommunitiesDirectoryViewProps {
-  /** Render inside Tab 4 (`Groups`) without a back arrow and with bottom tab bar clearance. */
+  /** Render with tab-style spacing and without a back arrow for embedded directory experiences. */
   asTab?: boolean;
   onCreatePress?: () => void;
 }

@@ -38,11 +38,11 @@ Follow these steps to deploy EXTROLY backend to Render in under 10 minutes.
 1. Go to: extroly-api → Environment tab
 2. Add these 2 required variables:
 
-DATABASE_URL=postgresql://neondb_owner:npg_dQWbTXB8I6Ak@ep-dawn-field-bdy6kdya-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require
+DATABASE_URL=replace_with_neon_connection_string
 
-JWT_ACCESS_SECRET=3hTvt34pgDI6PKdsQvn1azTrvkKgucSllR0ILOoZw3c=
+JWT_ACCESS_SECRET=replace_with_a_random_32_plus_character_secret
 
-JWT_REFRESH_SECRET=zd064OTdNNBxIC1/mOqE4IKXRFbK/fyuJq7HGkaaLzI=
+JWT_REFRESH_SECRET=replace_with_a_different_random_32_plus_character_secret
 
 3. Click "Save Changes"
 ```

@@ -56,11 +56,12 @@
   "devDependencies": {
     "@nestjs/testing": "^12.6.3",
     "@standard-schema/spec": "^1.1.0",
+    "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
-    "@types/jest": "^30.0.0",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "compression": "^1.8.2",
     "jest": "^30.5.2",
     "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",

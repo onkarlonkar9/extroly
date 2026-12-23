@@ -3,6 +3,7 @@ import type {
   ActivityInviteAccessMode,
   ActivityVisibility,
   AnnouncementAudience,
+  BookingRefundStatus,
   BookingStatus,
   CheckInMethod,
   ClientPlatform,
@@ -16,6 +17,7 @@ import type {
   PaymentMethod,
   PayoutMethod,
   PayoutStatus,
+  RecurrenceRule,
   ReferralRewardStatus,
   ReferralRewardType,
   RefundPolicy,
@@ -156,6 +158,7 @@ export interface ExperienceBookingDto {
   refundPolicy: RefundPolicy;
   refundReason: string | null;
   refundAmountInr: number | null;
+  providerRefundStatus: BookingRefundStatus;
   paidAt: string | null;
   refundedAt: string | null;
   createdAt: string;
@@ -307,6 +310,12 @@ export interface PlatformSystemSettingDto {
   updatedAt: string;
 }
 
+export interface RecurrenceRuleDto {
+  rule: RecurrenceRule;
+  count: number | null;
+  until: string | null;
+}
+
 export interface ActivityPhase3Metadata {
   visibility: ActivityVisibility;
   waitlistEnabled: boolean;
@@ -316,6 +325,7 @@ export interface ActivityPhase3Metadata {
   refundPolicy: RefundPolicy;
   ratingAvg: number | null;
   reviewCount: number;
+  recurrence: RecurrenceRuleDto;
 }
 
 export interface LegalConsentDto {
@@ -544,10 +554,12 @@ export interface AdminPayoutItemDto {
   hostUserId: string;
   hostName: string;
   hostEmail: string;
+  payoutAccountId: string | null;
   method: PayoutMethod | null;
   upiId: string | null;
   bankAccountLast4: string | null;
   bankIfsc: string | null;
+  payoutAccountVerified: boolean;
   grossAmountInr: number;
   platformFeeInr: number;
   netAmountInr: number;
@@ -565,7 +577,7 @@ export interface AdminSupportTicketDto extends SupportTicketDto {
 export interface AdminAnalyticsOverviewDto {
   metrics: {
     weeklyActiveMeetups: number;
-    avgAttendanceFillPct: number;
+    avgRsvpFillPct: number;
     connections30d: number;
     activeCities: number;
   };
@@ -594,11 +606,30 @@ export interface AdminAnalyticsGrowthDto {
     totalUsers: number;
     emailVerifiedUsers: number;
     onboardingCompletedUsers: number;
-    firstPlanJoinedUsers: number;
+    membersJoinedMeetupCount: number;
     verifiedHosts: number;
   };
   dailySignups: Array<{ date: string; count: number }>;
   activeSessionsCount: number;
+  attendance: {
+    completedPlans30d: number;
+    trackedParticipantSlots30d: number;
+    participantSlots30d: number;
+    attendanceCoveragePct30d: number;
+    attendedMembers30d: number;
+    repeatAttendees30d: number;
+    repeatAttendanceRatePct30d: number;
+  };
+  activityInvites: {
+    codesCreated30d: number;
+    codesRedeemedAtLeastOnce30d: number;
+    codeRedemptionRatePct30d: number | null;
+    redemptions30d: number;
+    uniqueRedeemers30d: number;
+    confirmedJoinRedeemers30d: number;
+    redemptionToJoinRatePct30d: number | null;
+    referralCreditsAwardedInr30d: number;
+  };
 }
 
 export interface AdminAnalyticsBookingsDto {

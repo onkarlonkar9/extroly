@@ -195,7 +195,7 @@ OR use Retool / Forest Admin (faster for MVP)
 
 # apps/mobile/.env
 EXPO_PUBLIC_MAPBOX_PUBLIC_TOKEN=pk.ey...
-MAPBOX_DOWNLOADS_TOKEN=sk.ey... # Build-time only
+MAPBOX_DOWNLOADS_TOKEN=replace_with_mapbox_downloads_token # Build-time only
 
 # 2. Install Mapbox
 cd apps/mobile
@@ -1095,7 +1095,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      DATABASE_URL: postgresql://extroly:${DB_PASSWORD}@postgres:5432/extroly_prod
+      DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: redis://redis:6379
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}

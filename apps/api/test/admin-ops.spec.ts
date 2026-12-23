@@ -1,6 +1,7 @@
 import { Reflector } from '@nestjs/core';
 import { Roles } from '../src/common/decorators/roles.decorator';
 import type { DatabaseService } from '../src/infrastructure/database/database.service';
+import { BookingsService } from '../src/modules/bookings/bookings.service';
 import { AdminOpsController } from '../src/modules/admin/admin-ops.controller';
 import { AdminOpsService, escapeCsvCell } from '../src/modules/admin/admin-ops.service';
 
@@ -59,8 +60,11 @@ describe('AdminOpsController & AdminOpsService', () => {
         query: async () => ({ rows: [] }),
       },
     } as unknown as DatabaseService;
+    const bookings = {
+      requestSafetyRefund: async () => ({ refundAmountInr: 524, status: 'REFUNDED' }),
+    } as unknown as BookingsService;
 
-    const svc = new AdminOpsService(db);
+    const svc = new AdminOpsService(db, bookings);
     const created = await svc.addReportNote(
       'mod-1',
       'rpt-1',
@@ -86,17 +90,19 @@ describe('AdminOpsController & AdminOpsService', () => {
             ],
           };
         }
-        if (sql.includes('UPDATE experience_bookings')) {
+        if (sql.includes('experience_bookings')) {
           return {
             rows: [
-              { id: 'bk-1', refund_amount_inr: 524 },
-              { id: 'bk-2', refund_amount_inr: 524 },
+              { id: 'bk-1', user_id: 'usr-1', refund_amount_inr: 524 },
+              { id: 'bk-2', user_id: 'usr-2', refund_amount_inr: 524 },
             ],
           };
         }
-        if (sql.includes('FROM host_payouts WHERE id')) {
+        if (sql.includes('host_payouts hp')) {
           return {
-            rows: [{ id: 'pay-1', status: 'PENDING', net_amount_inr: 1900 }],
+            rows: [
+              { id: 'pay-1', status: 'PENDING', net_amount_inr: 1900, method: 'UPI', is_verified: true },
+            ],
           };
         }
         if (sql.includes('UPDATE host_payouts')) {
@@ -112,13 +118,16 @@ describe('AdminOpsController & AdminOpsService', () => {
         query: async () => ({ rows: [] }),
       },
     } as unknown as DatabaseService;
+    const bookings = {
+      requestSafetyRefund: async () => ({ refundAmountInr: 524, status: 'REFUNDED' }),
+    } as unknown as BookingsService;
 
-    const svc = new AdminOpsService(db);
+    const svc = new AdminOpsService(db, bookings);
     const refundRes = await svc.bulkRefundSafetyIncident('admin-1', 'rpt-p0', {
       reason: 'Private venue violation confirmed.',
     });
-    expect(refundRes.refundedCount).toBe(2);
-    expect(refundRes.refundedTotalInr).toBe(1048);
+    expect(refundRes.refundProcessedCount).toBe(2);
+    expect(refundRes.refundAmountInr).toBe(1048);
 
     const settleRes = await svc.settlePayout('admin-1', 'pay-1', 'UTR202612120001');
     expect(settleRes.status).toBe('SETTLED');

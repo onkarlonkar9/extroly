@@ -45,8 +45,8 @@ export abstract class ResourceOwnerGuard implements CanActivate {
    * Get the resource ID from the HTTP request
    * Override this if the resource ID is not in `request.params.id`
    */
-  protected getResourceIdFromRequest(request: any): string {
-    return request.params.id;
+  protected getResourceIdFromRequest(request: { params?: { id?: string } }): string {
+    return request.params?.id ?? '';
   }
 
   /**

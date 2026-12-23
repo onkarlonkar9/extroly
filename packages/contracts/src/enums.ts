@@ -104,6 +104,9 @@ export type ActivityStatus = (typeof ACTIVITY_STATUSES)[number];
 export const CREATABLE_ACTIVITY_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
 export type CreatableActivityStatus = (typeof CREATABLE_ACTIVITY_STATUSES)[number];
 
+export const RECURRENCE_RULES = ['NONE', 'DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY'] as const;
+export type RecurrenceRule = (typeof RECURRENCE_RULES)[number];
+
 export const JOIN_RULES = ['OPEN', 'APPROVAL_REQUIRED'] as const;
 export type JoinRule = (typeof JOIN_RULES)[number];
 
@@ -398,6 +401,9 @@ export const BOOKING_STATUSES = [
   'CANCELLED',
 ] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+export const BOOKING_REFUND_STATUSES = ['NONE', 'PENDING', 'PROCESSED', 'FAILED', 'UNVERIFIED'] as const;
+export type BookingRefundStatus = (typeof BOOKING_REFUND_STATUSES)[number];
 
 export const PAYMENT_METHODS = ['UPI', 'CARD', 'NETBANKING', 'WALLET', 'FREE'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];

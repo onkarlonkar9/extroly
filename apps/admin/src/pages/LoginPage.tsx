@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { adminApi } from '../lib/adminApi';
-import { setStoredSession } from '../lib/api';
+import { setAdminSession } from '../lib/api';
 import { AdminIcon } from '../components/AdminUi';
 import type { AuthSessionResponse } from '@extroly/contracts';
 
@@ -11,7 +11,6 @@ export function LoginPage({
 }): React.JSX.Element {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +31,7 @@ export function LoginPage({
         );
         return;
       }
-      setStoredSession(session, keepSignedIn);
+      setAdminSession(session);
       onLoggedIn(session);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in. Check credentials.');
@@ -116,15 +115,9 @@ export function LoginPage({
             />
           </div>
 
-          <label className="flex items-center gap-2 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={keepSignedIn}
-              onChange={(e) => setKeepSignedIn(e.target.checked)}
-              className="rounded"
-            />
-            <span style={{ color: 'var(--on-surface-variant)' }}>Keep me signed in on this browser</span>
-          </label>
+          <p className="text-xs" style={{ color: 'var(--on-surface-variant)' }}>
+            For security, this session ends when you reload or close this page.
+          </p>
 
           <button
             type="submit"

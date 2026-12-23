@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ActivityDetail } from '../../../src/features/activities/api/activitiesApi';
+import { startRepeatActivityDraft } from '../../../src/features/activities/repeatActivityDraft';
 import type { ActivitySummary } from '../../../src/shared/models/activity';
 import { useToggleSaveMutation } from '../../../src/features/discovery/hooks/useToggleSaveMutation';
 import { MeetupGateCard } from '../../../src/features/activities/components/MeetupGateCard';
@@ -13,10 +14,12 @@ import { RequestJoinSheet } from '../../../src/features/activities/components/Re
 import { SafetyChecklistSheet } from '../../../src/features/activities/components/SafetyChecklistSheet';
 import { SwipeToJoinButton } from '../../../src/features/activities/components/SwipeToJoinButton';
 import { useRespondActivityInvitationMutation } from '../../../src/features/activities/hooks/useActivityInvitations';
+import { useCreateInviteMutation } from '../../../src/features/social/hooks/usePhase23';
 import {
   activityQueryKeys,
   useActivityDetailQuery,
   useActivityParticipantsQuery,
+  useConnectionSuggestionsQuery,
   useJoinActivityMutation,
   useJoinWaitlistMutation,
   useLeaveActivityMutation,
@@ -44,6 +47,8 @@ import { BottomSheet } from '../../../src/shared/components/BottomSheet';
 import { resolveCategoryCoverIllustration } from '../../../src/shared/assets/illustrations';
 import { isApiClientError } from '../../../src/shared/api/types';
 import { joinErrorMessage } from '../../../src/features/activities/activityJoinErrors';
+import { createActivityShareMessage } from '../../../src/features/activities/activitySharing';
+import { buildGoogleCalendarUrl } from '../../../src/shared/utils/calendarExport';
 import { useNetworkStore } from '../../../src/shared/store/networkStore';
 import { useToastStore } from '../../../src/shared/store/toastStore';
 import { TOAST_MESSAGES } from '../../../src/shared/constants/toastMessages';
@@ -134,6 +139,10 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   const offline = useNetworkStore((state) => state.isConnected === false);
   const ownProfileQuery = useOwnProfileQuery();
   const participantsQuery = useActivityParticipantsQuery(activity.id, true);
+  const connectionSuggestionsQuery = useConnectionSuggestionsQuery(
+    activity.id,
+    activity.viewerStatus === 'JOINED' || activity.viewerStatus === 'HOST',
+  );
   const joinMutation = useJoinActivityMutation(activity.id);
   const withdrawMutation = useWithdrawActivityRequestMutation(activity.id);
   const leaveMutation = useLeaveActivityMutation(activity.id);
@@ -168,6 +177,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
   const [invitesVisible, setInvitesVisible] = useState(false);
   const directConversation = useCreateDirectConversationMutation();
   const respondInviteMutation = useRespondActivityInvitationMutation();
+  const createActivityShareInvite = useCreateInviteMutation();
 
   const messageHost = async () => {
     if (isHost) return;
@@ -192,7 +202,7 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
     () => formatSchedule(activity.startTime, activity.endTime),
     [activity.endTime, activity.startTime],
   );
-  const confirmedMembers = participantsQuery.data?.confirmed ?? [];
+  const confirmedMembers = participantsQuery.data?.items ?? [];
   const coverIllustration = resolveCategoryCoverIllustration(activity.category.slug);
   const hasRemoteCover = /^https?:\/\//i.test(activity.coverUrl);
   const loadingMutation =
@@ -279,8 +289,36 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
       await leaveWaitlistMutation.mutateAsync();
       showToast({ message: 'Removed you from the waitlist.' });
     } catch {
-      showToast({ message: 'Could not update your waitlist status. Please try again.' });
+      showToast({ message: 'Could not share this plan right now.' });
     }
+  };
+
+  const addToCalendar = async (): Promise<void> => {
+    try {
+      const url = buildGoogleCalendarUrl({
+        title: activity.title,
+        description: activity.description,
+        location: activity.venueName,
+        startTime: activity.startTime,
+        endTime: activity.endTime,
+      });
+      await Linking.openURL(url);
+    } catch {
+      showToast({ message: 'Could not open calendar.' });
+    }
+  };
+
+  const hostActivityAgain = (): void => {
+    const userId = ownProfileQuery.data?.id;
+    if (!userId) {
+      showToast({ message: 'Your profile is still loading. Please try again in a moment.' });
+      return;
+    }
+    if (!startRepeatActivityDraft(activity, userId)) {
+      showToast({ message: 'This plan’s schedule could not be copied. Start a new plan instead.' });
+      return;
+    }
+    router.push('/activities/create/step-1');
   };
 
   const openDirections = (): void => {
@@ -295,9 +333,22 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
 
   const shareActivity = async (): Promise<void> => {
     try {
-      await Share.share({ message: `${activity.title} · ${activity.neighborhood.name}` });
+      const invite = await createActivityShareInvite.mutateAsync({
+        inviteType: 'ACTIVITY_INVITE',
+        targetActivityId: activity.id,
+        maxUses: 25,
+      });
+      await Share.share({
+        title: activity.title,
+        message: createActivityShareMessage(
+          activity.id,
+          activity.title,
+          activity.neighborhood.name,
+          invite.shareUrl,
+        ),
+      });
     } catch {
-      showToast({ message: 'Sharing is unavailable right now.' });
+      showToast({ message: 'Could not create an activity invite. Please try again.' });
     }
   };
 
@@ -345,6 +396,16 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
           iconName="chat_bubble"
           onPress={() => setFeedbackVisible(true)}
           fullWidth
+        />
+      ) : activity.status === 'COMPLETED' && isHost ? (
+        <Button
+          label="Host it again"
+          variant="primary"
+          iconName="event"
+          disabled={offline || ownProfileQuery.isLoading}
+          onPress={hostActivityAgain}
+          fullWidth
+          testID="activity-host-again"
         />
       ) : (
         <Button label="This plan has ended" disabled fullWidth />
@@ -526,7 +587,15 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
                 iconName="share"
                 accessibilityLabel="Share activity"
                 surface="elevated"
+                disabled={createActivityShareInvite.isPending || offline}
                 onPress={() => void shareActivity()}
+              />
+              <IconButton
+                iconName="event"
+                accessibilityLabel="Add to calendar"
+                surface="elevated"
+                onPress={() => void addToCalendar()}
+                testID="activity-add-to-calendar"
               />
               <IconButton
                 iconName="more_vert"
@@ -631,6 +700,15 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
             ) : (
               <PillBadge label="Public" tone="primary" iconName="public" />
             )}
+            {activity.recurrence && activity.recurrence.rule !== 'NONE' ? (
+              <PillBadge
+                label={`Repeat · ${activity.recurrence.rule.charAt(0) + activity.recurrence.rule.slice(1).toLowerCase()}${
+                  activity.recurrence.count ? ` ×${activity.recurrence.count}` : ''
+                }`}
+                tone="secondary"
+                iconName="history"
+              />
+            ) : null}
             {activity.vibeTags.slice(0, 2).map((tag) => (
               <PillBadge key={tag} label={tag.replace(/_/g, ' ')} tone="tertiary" />
             ))}
@@ -965,6 +1043,43 @@ function ActivityDetailContent({ activity }: { activity: ActivityDetail }): Reac
               </Text>
               <AppIcon name="chevron_right" size={16} color={colors.onSecondaryContainer} />
             </Pressable>
+          ) : null}
+
+          {connectionSuggestionsQuery.data?.length && connectionSuggestionsQuery.data.length > 0 ? (
+            <View style={styles.connectionSuggestionsSection}>
+              <SectionTitle>You might also know</SectionTitle>
+              <View style={styles.connectionSuggestionsRow}>
+                {connectionSuggestionsQuery.data.map((suggestion) => (
+                  <Pressable
+                    key={suggestion.userId}
+                    style={[
+                      styles.connectionSuggestionCard,
+                      { backgroundColor: colors.surfaceContainerLowest },
+                    ]}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/people/[userId]',
+                        params: { userId: suggestion.userId },
+                      })
+                    }
+                  >
+                    <Avatar
+                      uri={suggestion.avatarUrl}
+                      name={suggestion.displayName}
+                      size={44}
+                    />
+                    <View style={styles.connectionSuggestionInfo}>
+                      <Text style={styles.connectionSuggestionName}>
+                        {suggestion.displayName}
+                      </Text>
+                      <Text style={[styles.connectionSuggestionShared, { color: colors.onSurfaceVariant }]}>
+                        {suggestion.sharedInterestCount} shared interest{suggestion.sharedInterestCount !== 1 ? 's' : ''}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
           ) : null}
         </View>
       </ScrollView>
@@ -1399,6 +1514,31 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
+  },
+  connectionSuggestionsSection: {
+    marginTop: 16,
+    paddingHorizontal: 16,
+  },
+  connectionSuggestionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  connectionSuggestionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  connectionSuggestionInfo: { gap: 2 },
+  connectionSuggestionName: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  connectionSuggestionShared: {
+    fontSize: 11,
   },
   footer: {
     position: 'absolute',

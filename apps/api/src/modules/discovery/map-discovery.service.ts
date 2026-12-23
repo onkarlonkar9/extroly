@@ -280,8 +280,8 @@ export class MapDiscoveryService {
               ma.public_url AS "avatarUrl",
               s.neighborhood_id AS "neighborhoodId",
               n.name AS "neighborhoodName",
-              COALESCE(s.lat, n.centroid_lat) AS "lat",
-              COALESCE(s.lng, n.centroid_lng) AS "lng",
+COALESCE(s.lat, ST_Y(n.centroid::geometry)) AS "lat",
+               COALESCE(s.lng, ST_X(n.centroid::geometry)) AS "lng",
               s.status,
               s.mood_tag AS "moodTag",
               s.duration_minutes AS "durationMinutes",
@@ -296,8 +296,8 @@ export class MapDiscoveryService {
          AND s.expires_at > NOW()
          AND u.status = 'ACTIVE'
          AND s.user_id != $1
-         AND COALESCE(s.lat, n.centroid_lat) BETWEEN $2 AND $3
-         AND COALESCE(s.lng, n.centroid_lng) BETWEEN $4 AND $5
+AND COALESCE(s.lat, ST_Y(n.centroid::geometry)) BETWEEN $2 AND $3
+          AND COALESCE(s.lng, ST_X(n.centroid::geometry)) BETWEEN $4 AND $5
          AND NOT EXISTS (
            SELECT 1 FROM user_blocks b
            WHERE (b.blocker_id = $1 AND b.blocked_id = s.user_id)

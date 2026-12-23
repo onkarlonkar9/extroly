@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { TabScreenTransition } from '../../src/shared/components/TabScreenTransition';
 import { router, type Href } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
@@ -91,7 +92,7 @@ function QuickLink({
   );
 }
 
-export default function ProfileTabScreen(): React.JSX.Element {
+function ProfileTabScreen(): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
   const { tabScrollPaddingBottom } = useKeyboardAndSafeArea();
   const profileQuery = useOwnProfileQuery();
@@ -571,3 +572,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
 });
+
+export default function ProfileTabScreenTransition(): React.JSX.Element {
+  return (
+    <TabScreenTransition>
+      <ProfileTabScreen />
+    </TabScreenTransition>
+  );
+}

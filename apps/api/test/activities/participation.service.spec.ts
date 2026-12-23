@@ -91,6 +91,7 @@ describe('ParticipationService', () => {
         { rows: [], rowCount: 0 }, // Pending request check
         { rows: [{ id: 'conversation-123' }], rowCount: 1 }, // Activity group conversation
         { rows: [], rowCount: 1 }, // Insert participant
+        { rows: [], rowCount: 0 }, // No prior activity invite redemption to attribute
         { rows: [{ joined_count: 6 }], rowCount: 1 }, // Update joined_count
         { rows: [], rowCount: 1 }, // Upsert conversation member
         { rows: [{ id: 'sys-msg-1', created_at: new Date() }], rowCount: 1 }, // writeSystemMessage insert
@@ -361,6 +362,7 @@ describe('ParticipationService', () => {
         { rows: [{ joined_count: 9, max_participants: 10 }], rowCount: 1 },
         { rows: [{ user_id: 'waitlisted-user-1' }], rowCount: 1 }, // Next waitlisted user
         { rows: [], rowCount: 1 }, // Promote participant
+        { rows: [], rowCount: 0 }, // No prior activity invite redemption to attribute
         { rows: [{ joined_count: 10 }], rowCount: 1 }, // Increment count
         { rows: [{ id: 'conversation-123' }], rowCount: 1 }, // Lookup conv for promoted user
         { rows: [], rowCount: 1 }, // Re-add promoted user to conversation

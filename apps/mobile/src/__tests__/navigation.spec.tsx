@@ -68,7 +68,7 @@ function stubNavigationFetch(): void {
     } else if (
       url.includes('/discovery/explore') ||
       url.includes('/activities/me') ||
-      url.includes('/messaging/conversations') ||
+      url.includes('/conversations') ||
       url.includes('/notifications') ||
       url.includes('/communities')
     ) {
@@ -105,11 +105,11 @@ describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
       expect(screen.getByTestId(`home-category-${category.slug}`)).toBeTruthy();
     }
 
-    // Verify all 5 canonical tabs matching Stitch Groups/Communities navigation
+    // Verify all 5 canonical tabs with Communities as the fourth destination.
     expect(screen.getByLabelText('Home tab')).toBeTruthy();
     expect(screen.getByLabelText('Explore tab')).toBeTruthy();
     expect(screen.getByLabelText('Create plan')).toBeTruthy();
-    expect(screen.getByLabelText('Groups tab')).toBeTruthy();
+    expect(screen.getByLabelText('Community tab')).toBeTruthy();
     expect(screen.getByLabelText('Profile tab')).toBeTruthy();
 
     // Tab switching
@@ -122,14 +122,11 @@ describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
       expect(screen.getByTestId(`explore-category-${category.slug}`)).toBeTruthy();
     }
 
-    await fireEvent.press(screen.getByLabelText('Groups tab'));
+    await fireEvent.press(screen.getByLabelText('Community tab'));
     await waitFor(() => {
       expect(screen.getByTestId('screen-SCR-COM-01')).toBeTruthy();
     });
-    expect(screen.getByTestId('communities-category-all')).toBeTruthy();
-    for (const category of CANONICAL_CATEGORIES) {
-      expect(screen.getByTestId(`communities-category-${category.slug}`)).toBeTruthy();
-    }
+    expect(screen.getByTestId('communities-directory-list')).toBeTruthy();
 
     // Intercept Tab 3 Create (+) -> must NOT render blank create-trigger view; opens modal step-1
     await fireEvent.press(screen.getByLabelText('Create plan'));
@@ -138,7 +135,7 @@ describe('TASK-003 Mobile Navigation Shell & Foundation', () => {
     });
     expect(screen.queryByTestId('create-trigger-placeholder')).toBeNull();
 
-    // Close modal back to Groups, then switch to Profile and push Settings (bottom bar hidden)
+    // Close modal back to Communities, then switch to Profile and push Settings (bottom bar hidden)
     await fireEvent.press(screen.getByLabelText('Close activity creation'));
     await waitFor(() => {
       expect(screen.getByTestId('screen-SCR-COM-01')).toBeTruthy();

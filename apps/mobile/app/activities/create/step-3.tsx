@@ -7,6 +7,7 @@ import { useHostableCommunitiesQuery } from '../../../src/features/activities/ho
 import { useCreateActivityDraftStore } from '../../../src/features/activities/store/createDraftStore';
 import { BottomSheet, Button, FilterChip, TextInputField } from '../../../src/shared/components';
 import { getTextStyle, useTheme } from '../../../src/shared/theme';
+import { RECURRENCE_RULES } from '@extroly/contracts';
 
 const SKILL_OPTIONS = [
   ['ALL_LEVELS', 'All levels'],
@@ -222,6 +223,47 @@ export default function CreateActivityStepThreeScreen(): React.JSX.Element {
               testID="create-waitlist-toggle"
             />
           </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[getTextStyle('label-md', fontsLoaded), { color: colors.onSurface }]}>
+            Repeat activity (optional)
+          </Text>
+          <View style={styles.chips}>
+            {RECURRENCE_RULES.map((rule) => (
+              <FilterChip
+                key={rule}
+                label={rule === 'NONE' ? 'No repeat' : rule.charAt(0) + rule.slice(1).toLowerCase()}
+                selected={draft.recurrence.rule === rule}
+                onPress={() =>
+                  update('recurrence', {
+                    rule,
+                    count: rule === 'NONE' ? null : draft.recurrence.count ?? 4,
+                    until: rule === 'NONE' ? null : draft.recurrence.until,
+                  })
+                }
+                testID={`create-recurrence-${rule.toLowerCase()}`}
+              />
+            ))}
+          </View>
+          {draft.recurrence.rule !== 'NONE' ? (
+            <TextInputField
+              label="How many occurrences?"
+              value={draft.recurrence.count != null ? String(draft.recurrence.count) : ''}
+              onChangeText={(value) =>
+                update('recurrence', {
+                  ...draft.recurrence,
+                  count: value.trim() === '' ? null : Math.max(2, Math.min(52, Number(value) || 4)),
+                })
+              }
+              keyboardType="number-pad"
+              maxLength={2}
+              placeholder="4"
+            />
+          ) : null}
+          <Text style={[getTextStyle('label-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+            Recurring series create a fresh instance per occurrence; guests join each one.
+          </Text>
         </View>
       </ActivityWizardFrame>
 

@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { AuthMe } from '@extroly/contracts';
 import { AdminLayout } from './components/AdminLayout';
 import { adminApi } from './lib/adminApi';
-import { clearStoredSession, getStoredSession, type StoredAdminSession } from './lib/api';
+import {
+  ADMIN_SESSION_EXPIRED_EVENT,
+  clearAdminSession,
+  getAdminSession,
+} from './lib/api';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { IncidentsPage, ReportDetailPage, ReportsPage } from './pages/ReportsPages';
@@ -43,7 +48,7 @@ const queryClient = new QueryClient({
 });
 
 export function App(): React.JSX.Element {
-  const [session, setSession] = useState<StoredAdminSession | null>(() => getStoredSession());
+  const [user, setUser] = useState<AuthMe | null>(() => getAdminSession()?.user ?? null);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('extroly_admin_dark') === 'true');
 
   useEffect(() => {
@@ -51,12 +56,22 @@ export function App(): React.JSX.Element {
     localStorage.setItem('extroly_admin_dark', darkMode ? 'true' : 'false');
   }, [darkMode]);
 
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setUser(null);
+      queryClient.clear();
+    };
+    window.addEventListener(ADMIN_SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => window.removeEventListener(ADMIN_SESSION_EXPIRED_EVENT, handleSessionExpired);
+  }, []);
+
   const handleSignOut = () => {
-    if (session?.refreshToken) {
-      void adminApi.logout(session.refreshToken).catch(() => undefined);
+    const currentSession = getAdminSession();
+    if (currentSession?.refreshToken) {
+      void adminApi.logout(currentSession.refreshToken).catch(() => undefined);
     }
-    clearStoredSession();
-    setSession(null);
+    clearAdminSession();
+    setUser(null);
     queryClient.clear();
   };
 
@@ -67,17 +82,11 @@ export function App(): React.JSX.Element {
           <Route
             path="/login"
             element={
-              session ? (
+              user ? (
                 <Navigate to="/" replace />
               ) : (
                 <LoginPage
-                  onLoggedIn={(next) =>
-                    setSession({
-                      accessToken: next.accessToken,
-                      refreshToken: next.refreshToken,
-                      user: next.user,
-                    })
-                  }
+                  onLoggedIn={(next) => setUser(next.user)}
                 />
               )
             }
@@ -86,9 +95,9 @@ export function App(): React.JSX.Element {
           <Route
             path="/"
             element={
-              session ? (
+              user ? (
                 <AdminLayout
-                  user={session.user}
+                  user={user}
                   onSignOut={handleSignOut}
                   darkMode={darkMode}
                   onToggleDark={() => setDarkMode((prev) => !prev)}
@@ -128,7 +137,7 @@ export function App(): React.JSX.Element {
             <Route path="settings" element={<SystemSettingsPage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to={session ? '/' : '/login'} replace />} />
+          <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>

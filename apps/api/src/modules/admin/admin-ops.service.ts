@@ -26,6 +26,7 @@ import {
 } from '@extroly/contracts';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { DatabaseService } from '../../infrastructure/database/database.service';
+import { BookingsService } from '../bookings/bookings.service';
 
 function toIso(value: Date | string | null | undefined): string | null {
   if (!value) return null;
@@ -41,7 +42,10 @@ export function escapeCsvCell(value: unknown): string {
 
 @Injectable()
 export class AdminOpsService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly bookings: BookingsService,
+  ) {}
 
   async getDashboard(): Promise<AdminDashboardSummaryDto> {
     const [kpiRes, signupsRes, activitiesRes, revRes, hoodsRes] = await Promise.all([
@@ -110,7 +114,7 @@ export class AdminOpsService {
     ]);
 
     return {
-      metrics: kpiRes.rows[0]!,
+      metrics: kpiRes.rows[0] as (typeof kpiRes.rows)[0],
       trends: {
         dailySignups: signupsRes.rows,
         dailyActivities: activitiesRes.rows,
@@ -897,7 +901,8 @@ export class AdminOpsService {
        VALUES ($1, 'SETTING_UPDATED', 'SYSTEM_SETTING', $2::jsonb)`,
       [adminUserId, JSON.stringify({ key: input.key, value: input.valueJson })],
     );
-    const row = res.rows[0]!;
+    const row = res.rows[0];
+    if (!row) throw new DomainException(ERROR_CODES.INTERNAL_ERROR, 'Setting update failed.');
     return {
       ...row,
       updatedAt: toIso(row.updatedAt) ?? new Date().toISOString(),
@@ -1169,6 +1174,8 @@ export class AdminOpsService {
     input: { reason: string; activityId?: string },
   ) {
     const client = await this.database.pool.connect();
+    let targetActivityId: string | null;
+    let refundTargets: Array<{ id: string; user_id: string }> = [];
     try {
       await client.query('BEGIN');
       const reportRes = await client.query<{
@@ -1185,29 +1192,20 @@ export class AdminOpsService {
         throw new DomainException(ERROR_CODES.NOT_FOUND, 'Incident report not found.');
       }
 
-      const targetActivityId =
+      targetActivityId =
         input.activityId ?? (report.target_type === 'ACTIVITY' ? report.target_id : null);
 
-      let refundedCount = 0;
-      let refundedTotalInr = 0;
-
       if (targetActivityId) {
-        const refundedRes = await client.query<{ id: string; refund_amount_inr: number }>(
-          `UPDATE experience_bookings
-           SET status = 'REFUNDED',
-               refund_reason = $2,
-               refund_amount_inr = total_amount_inr,
-               refunded_at = NOW(),
-               updated_at = NOW()
-           WHERE activity_id = $1 AND status = 'CONFIRMED'
-           RETURNING id, refund_amount_inr`,
-          [targetActivityId, input.reason.slice(0, 300)],
+        const bookingsRes = await client.query<{ id: string; user_id: string }>(
+          `SELECT id, user_id
+           FROM experience_bookings
+           WHERE activity_id = $1
+             AND (status = 'CONFIRMED' OR (status = 'REFUND_REQUESTED' AND provider_refund_status = 'FAILED'))
+           ORDER BY id
+           FOR UPDATE`,
+          [targetActivityId],
         );
-        refundedCount = refundedRes.rows.length;
-        refundedTotalInr = refundedRes.rows.reduce(
-          (sum, r) => sum + Number(r.refund_amount_inr ?? 0),
-          0,
-        );
+        refundTargets = bookingsRes.rows;
 
         await client.query(
           `UPDATE activities
@@ -1243,38 +1241,67 @@ export class AdminOpsService {
                resolved_at = NOW(),
                reporter_resolution_note = $3
            WHERE id = $1`,
-          [reportId, adminUserId, 'Safety incident actioned with participant refunds issued.'],
+          [reportId, adminUserId, 'Activity takedown applied; refund outcomes are recorded in the incident audit log.'],
         );
       }
-
-      await client.query(
-        `INSERT INTO admin_audit_logs (admin_user_id, action, resource_type, resource_id, metadata)
-         VALUES ($1, 'INCIDENT_BULK_REFUND', 'REPORT', $2, $3::jsonb)`,
-        [
-          adminUserId,
-          reportId,
-          JSON.stringify({
-            activityId: targetActivityId,
-            refundedCount,
-            refundedTotalInr,
-            reason: input.reason,
-          }),
-        ],
-      );
-
       await client.query('COMMIT');
-      return {
-        reportId,
-        activityId: targetActivityId,
-        refundedCount,
-        refundedTotalInr,
-      };
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
     } finally {
       client.release();
     }
+
+    let refundProcessedCount = 0;
+    let refundPendingCount = 0;
+    let refundFailedCount = 0;
+    let refundAmountInr = 0;
+    const refundFailures: Array<{ bookingId: string; message: string }> = [];
+    for (const booking of refundTargets) {
+      try {
+        const refunded = await this.bookings.requestSafetyRefund(
+          booking.user_id,
+          booking.id,
+          input.reason.slice(0, 300),
+        );
+        refundAmountInr += refunded.refundAmountInr ?? 0;
+        if (refunded.status === 'REFUNDED') refundProcessedCount += 1;
+        else if (refunded.status === 'REFUND_REQUESTED') refundPendingCount += 1;
+      } catch (error) {
+        refundFailedCount += 1;
+        refundFailures.push({
+          bookingId: booking.id,
+          message: error instanceof Error ? error.message : 'Refund request failed.',
+        });
+      }
+    }
+
+    await this.database.pool.query(
+      `INSERT INTO admin_audit_logs (admin_user_id, action, resource_type, resource_id, metadata)
+       VALUES ($1, 'INCIDENT_BULK_REFUND', 'REPORT', $2, $3::jsonb)`,
+      [
+        adminUserId,
+        reportId,
+        JSON.stringify({
+          activityId: targetActivityId,
+          refundProcessedCount,
+          refundPendingCount,
+          refundFailedCount,
+          refundAmountInr,
+          refundFailures,
+          reason: input.reason,
+        }),
+      ],
+    );
+
+    return {
+      reportId,
+      activityId: targetActivityId,
+      refundProcessedCount,
+      refundPendingCount,
+      refundFailedCount,
+      refundAmountInr,
+    };
   }
 
   async listPayouts(status?: string): Promise<AdminPayoutItemDto[]> {
@@ -1289,10 +1316,12 @@ export class AdminOpsService {
       hostUserId: string;
       hostName: string;
       hostEmail: string;
+      payoutAccountId: string | null;
       method: AdminPayoutItemDto['method'];
       upiId: string | null;
       bankAccountLast4: string | null;
       bankIfsc: string | null;
+      payoutAccountVerified: boolean | null;
       grossAmountInr: number;
       platformFeeInr: number;
       netAmountInr: number;
@@ -1305,10 +1334,12 @@ export class AdminOpsService {
               hp.host_user_id AS "hostUserId",
               p.display_name AS "hostName",
               u.email AS "hostEmail",
+              hpa.id AS "payoutAccountId",
               hpa.method,
               hpa.upi_id AS "upiId",
               hpa.bank_account_last4 AS "bankAccountLast4",
               hpa.bank_ifsc AS "bankIfsc",
+              hpa.is_verified AS "payoutAccountVerified",
               hp.gross_amount_inr AS "grossAmountInr",
               hp.platform_fee_inr AS "platformFeeInr",
               hp.net_amount_inr AS "netAmountInr",
@@ -1327,6 +1358,7 @@ export class AdminOpsService {
     );
     return res.rows.map((r) => ({
       ...r,
+      payoutAccountVerified: Boolean(r.payoutAccountVerified),
       settledAt: toIso(r.settledAt),
       createdAt: toIso(r.createdAt) ?? new Date().toISOString(),
     }));
@@ -1340,13 +1372,31 @@ export class AdminOpsService {
         id: string;
         status: string;
         net_amount_inr: number;
-      }>(`SELECT id, status, net_amount_inr FROM host_payouts WHERE id = $1 FOR UPDATE`, [payoutId]);
+        method: string | null;
+        is_verified: boolean | null;
+      }>(
+        `SELECT hp.id, hp.status, hp.net_amount_inr, hpa.method, hpa.is_verified
+         FROM host_payouts hp
+         LEFT JOIN host_payout_accounts hpa ON hpa.id = hp.payout_account_id
+         WHERE hp.id = $1
+         FOR UPDATE OF hp`,
+        [payoutId],
+      );
       const row = existing.rows[0];
       if (!row) {
         throw new DomainException(ERROR_CODES.NOT_FOUND, 'Host payout request not found.');
       }
       if (row.status === 'SETTLED') {
         throw new DomainException(ERROR_CODES.CONFLICT, 'This payout is already settled.');
+      }
+      if (!['PENDING', 'PROCESSING'].includes(row.status)) {
+        throw new DomainException(ERROR_CODES.CONFLICT, 'This payout is not available for settlement.');
+      }
+      if (row.method !== 'UPI' || row.is_verified !== true) {
+        throw new DomainException(ERROR_CODES.CONFLICT, 'Verify an available UPI destination before settlement.');
+      }
+      if (!referenceUtr.trim()) {
+        throw new DomainException(ERROR_CODES.BAD_REQUEST, 'Enter the actual transfer reference before settlement.');
       }
 
       const updated = await client.query<{ settled_at: Date | string }>(
@@ -1375,6 +1425,45 @@ export class AdminOpsService {
         referenceUtr: referenceUtr.trim(),
         settledAt: toIso(updated.rows[0]?.settled_at) ?? new Date().toISOString(),
       };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async verifyPayoutAccount(adminUserId: string, payoutAccountId: string) {
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const accountRes = await client.query<{ id: string; method: string; is_verified: boolean }>(
+        `SELECT id, method, is_verified FROM host_payout_accounts WHERE id = $1 FOR UPDATE`,
+        [payoutAccountId],
+      );
+      const account = accountRes.rows[0];
+      if (!account) {
+        throw new DomainException(ERROR_CODES.NOT_FOUND, 'Payout account not found.');
+      }
+      if (account.method !== 'UPI') {
+        throw new DomainException(
+          ERROR_CODES.BAD_REQUEST,
+          'Only UPI destinations can be manually verified with the current payout flow.',
+        );
+      }
+      if (account.is_verified) {
+        await client.query('COMMIT');
+        return { payoutAccountId, isVerified: true };
+      }
+
+      await client.query(`UPDATE host_payout_accounts SET is_verified = TRUE WHERE id = $1`, [payoutAccountId]);
+      await client.query(
+        `INSERT INTO admin_audit_logs (admin_user_id, action, resource_type, resource_id, metadata)
+         VALUES ($1, 'PAYOUT_ACCOUNT_VERIFIED', 'HOST_PAYOUT_ACCOUNT', $2, '{}'::jsonb)`,
+        [adminUserId, payoutAccountId],
+      );
+      await client.query('COMMIT');
+      return { payoutAccountId, isVerified: true };
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
@@ -1461,13 +1550,13 @@ export class AdminOpsService {
     const [summaryRes, zoneRes, dailyRes] = await Promise.all([
       this.database.pool.query<{
         weeklyActiveMeetups: number;
-        avgAttendanceFillPct: number;
+        avgRsvpFillPct: number;
         connections30d: number;
         activeCities: number;
       }>(`
         SELECT
-          (SELECT COUNT(*)::int FROM activities WHERE deleted_at IS NULL AND start_time >= NOW() - INTERVAL '7 days') AS "weeklyActiveMeetups",
-          (SELECT COALESCE(ROUND(AVG((joined_count::numeric / NULLIF(max_participants, 0)) * 100)), 0)::int FROM activities WHERE deleted_at IS NULL) AS "avgAttendanceFillPct",
+          (SELECT COUNT(*)::int FROM activities WHERE deleted_at IS NULL AND start_time >= NOW() - INTERVAL '7 days' AND start_time <= NOW() AND status IN ('IN_PROGRESS', 'COMPLETED')) AS "weeklyActiveMeetups",
+          (SELECT COALESCE(ROUND((SUM(joined_count)::numeric / NULLIF(SUM(max_participants), 0)) * 100), 0)::int FROM activities WHERE deleted_at IS NULL AND status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS', 'COMPLETED')) AS "avgRsvpFillPct",
           (SELECT COUNT(*)::int FROM user_connections WHERE connected_at >= NOW() - INTERVAL '30 days') AS "connections30d",
           (SELECT COUNT(DISTINCT city_code)::int FROM neighborhoods WHERE is_active = TRUE) AS "activeCities"
       `),
@@ -1485,13 +1574,15 @@ export class AdminOpsService {
         SELECT to_char(d::date, 'YYYY-MM-DD') AS date,
                COUNT(a.id)::int AS count
         FROM generate_series(NOW() - INTERVAL '13 days', NOW(), INTERVAL '1 day') d
-        LEFT JOIN activities a ON DATE(a.start_time) = d::date AND a.deleted_at IS NULL
+        LEFT JOIN activities a ON DATE(a.start_time) = d::date
+          AND a.deleted_at IS NULL AND a.start_time <= NOW()
+          AND a.status IN ('IN_PROGRESS', 'COMPLETED')
         GROUP BY d::date ORDER BY d::date ASC
       `),
     ]);
     const metrics = summaryRes.rows[0] ?? {
       weeklyActiveMeetups: 0,
-      avgAttendanceFillPct: 0,
+      avgRsvpFillPct: 0,
       connections30d: 0,
       activeCities: 1,
     };
@@ -1514,7 +1605,7 @@ export class AdminOpsService {
           COUNT(*)::int AS "totalActivities",
           COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS "completedActivities",
           COUNT(*) FILTER (WHERE status = 'CANCELLED')::int AS "cancelledActivities",
-          COALESCE(ROUND(AVG((joined_count::numeric / NULLIF(max_participants, 0)) * 100)), 0)::int AS "avgFillRatePct"
+          COALESCE(ROUND((SUM(joined_count) FILTER (WHERE status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS', 'COMPLETED'))::numeric / NULLIF(SUM(max_participants) FILTER (WHERE status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS', 'COMPLETED')), 0)) * 100), 0)::int AS "avgFillRatePct"
         FROM activities
         WHERE deleted_at IS NULL
       `),
@@ -1526,7 +1617,7 @@ export class AdminOpsService {
       }>(`
         SELECT c.name AS "categoryName",
                COUNT(a.id)::int AS "totalPlans",
-               COALESCE(ROUND(AVG((a.joined_count::numeric / NULLIF(a.max_participants, 0)) * 100)), 0)::int AS "avgFillPct",
+               COALESCE(ROUND((SUM(a.joined_count) FILTER (WHERE a.status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS', 'COMPLETED'))::numeric / NULLIF(SUM(a.max_participants) FILTER (WHERE a.status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS', 'COMPLETED')), 0)) * 100), 0)::int AS "avgFillPct",
                COUNT(*) FILTER (WHERE a.status = 'CANCELLED')::int AS "cancelledCount"
         FROM activity_categories c
         LEFT JOIN activities a ON a.category_id = c.id AND a.deleted_at IS NULL
@@ -1555,21 +1646,33 @@ export class AdminOpsService {
   }
 
   async getAnalyticsGrowth(): Promise<AdminAnalyticsGrowthDto> {
-    const [funnelRes, signupsRes] = await Promise.all([
+    const [funnelRes, signupsRes, attendanceRes, activityInvitesRes] = await Promise.all([
       this.database.pool.query<{
         totalUsers: number;
         emailVerifiedUsers: number;
         onboardingCompletedUsers: number;
-        firstPlanJoinedUsers: number;
+        membersJoinedMeetupCount: number;
         verifiedHosts: number;
         activeSessionsCount: number;
       }>(`
         SELECT
           (SELECT COUNT(*)::int FROM users WHERE deleted_at IS NULL) AS "totalUsers",
           (SELECT COUNT(*)::int FROM users WHERE deleted_at IS NULL AND email_verified_at IS NOT NULL) AS "emailVerifiedUsers",
-          (SELECT COUNT(*)::int FROM user_profiles WHERE onboarding_completed_at IS NOT NULL) AS "onboardingCompletedUsers",
-          (SELECT COUNT(DISTINCT user_id)::int FROM activity_participants WHERE status = 'CONFIRMED') AS "firstPlanJoinedUsers",
-          (SELECT COUNT(*)::int FROM user_profiles WHERE verified_host_badge = TRUE) AS "verifiedHosts",
+          (SELECT COUNT(*)::int
+           FROM user_profiles profile
+           INNER JOIN users account ON account.id = profile.user_id
+           WHERE profile.onboarding_completed_at IS NOT NULL AND account.deleted_at IS NULL) AS "onboardingCompletedUsers",
+          (SELECT COUNT(DISTINCT participant.user_id)::int
+           FROM activity_participants participant
+           INNER JOIN activities activity ON activity.id = participant.activity_id
+           INNER JOIN users account ON account.id = participant.user_id AND account.deleted_at IS NULL
+           WHERE participant.role = 'PARTICIPANT' AND participant.status = 'CONFIRMED'
+             AND activity.deleted_at IS NULL
+             AND activity.status IN ('PUBLISHED', 'FULL', 'IN_PROGRESS', 'COMPLETED')) AS "membersJoinedMeetupCount",
+          (SELECT COUNT(*)::int
+           FROM user_profiles profile
+           INNER JOIN users account ON account.id = profile.user_id
+           WHERE profile.verified_host_badge = TRUE AND account.deleted_at IS NULL) AS "verifiedHosts",
           (SELECT COUNT(*)::int FROM user_sessions WHERE revoked_at IS NULL AND expires_at > NOW()) AS "activeSessionsCount"
       `),
       this.database.pool.query<{ date: string; count: number }>(`
@@ -1579,25 +1682,170 @@ export class AdminOpsService {
         LEFT JOIN users u ON DATE(u.created_at) = d::date
         GROUP BY d::date ORDER BY d::date ASC
       `),
+      this.database.pool.query<{
+        completedPlans30d: number;
+        trackedParticipantSlots30d: number;
+        participantSlots30d: number;
+        attendanceCoveragePct30d: number;
+        attendedMembers30d: number;
+        repeatAttendees30d: number;
+        repeatAttendanceRatePct30d: number;
+      }>(`
+        WITH completed_activities AS (
+          SELECT id
+          FROM activities
+          WHERE deleted_at IS NULL
+            AND status = 'COMPLETED'
+            AND completed_at >= NOW() - INTERVAL '30 days'
+            AND completed_at <= NOW()
+        ),
+        participant_attendance AS (
+          SELECT participant.activity_id, participant.user_id, participant.attendance_status
+          FROM activity_participants participant
+          INNER JOIN completed_activities activity ON activity.id = participant.activity_id
+          INNER JOIN users account ON account.id = participant.user_id AND account.deleted_at IS NULL
+          WHERE participant.role = 'PARTICIPANT' AND participant.status = 'CONFIRMED'
+        ),
+        member_attendance AS (
+          SELECT user_id, COUNT(DISTINCT activity_id)::int AS attended_plan_count
+          FROM participant_attendance
+          WHERE attendance_status = 'ATTENDED'
+          GROUP BY user_id
+        ),
+        activity_stats AS (
+          SELECT COUNT(*)::int AS completed_plans FROM completed_activities
+        ),
+        participant_stats AS (
+          SELECT
+            COUNT(*)::int AS participant_slots,
+            COUNT(*) FILTER (WHERE attendance_status IN ('ATTENDED', 'NO_SHOW'))::int AS tracked_slots
+          FROM participant_attendance
+        ),
+        member_stats AS (
+          SELECT
+            COUNT(*)::int AS attended_members,
+            COUNT(*) FILTER (WHERE attended_plan_count >= 2)::int AS repeat_attendees
+          FROM member_attendance
+        )
+        SELECT activity_stats.completed_plans AS "completedPlans30d",
+               participant_stats.tracked_slots AS "trackedParticipantSlots30d",
+               participant_stats.participant_slots AS "participantSlots30d",
+               COALESCE(ROUND(100.0 * participant_stats.tracked_slots / NULLIF(participant_stats.participant_slots, 0)), 0)::int AS "attendanceCoveragePct30d",
+               member_stats.attended_members AS "attendedMembers30d",
+               member_stats.repeat_attendees AS "repeatAttendees30d",
+               COALESCE(ROUND(100.0 * member_stats.repeat_attendees / NULLIF(member_stats.attended_members, 0)), 0)::int AS "repeatAttendanceRatePct30d"
+        FROM activity_stats CROSS JOIN participant_stats CROSS JOIN member_stats
+      `),
+      this.database.pool.query<{
+        codesCreated30d: number;
+        codesRedeemedAtLeastOnce30d: number;
+        codeRedemptionRatePct30d: number | null;
+        redemptions30d: number;
+        uniqueRedeemers30d: number;
+        confirmedJoinRedeemers30d: number;
+        redemptionToJoinRatePct30d: number | null;
+        referralCreditsAwardedInr30d: number;
+      }>(`
+        WITH activity_invite_cohort AS (
+          SELECT id
+          FROM friend_invites
+          WHERE invite_type = 'ACTIVITY_INVITE'
+            AND target_activity_id IS NOT NULL
+            AND created_at >= NOW() - INTERVAL '30 days'
+            AND created_at <= NOW()
+        ),
+        redeemed_activity_invites AS (
+          SELECT DISTINCT invite.id
+          FROM activity_invite_cohort invite
+          INNER JOIN friend_invite_redemptions redemption ON redemption.invite_id = invite.id
+        ),
+        recent_activity_redemptions AS (
+          SELECT redemption.id,
+                 redemption.redeemed_by_user_id,
+                 redemption.activity_joined_at
+          FROM friend_invites invite
+          INNER JOIN friend_invite_redemptions redemption ON redemption.invite_id = invite.id
+          WHERE invite.invite_type = 'ACTIVITY_INVITE'
+            AND invite.target_activity_id IS NOT NULL
+            AND redemption.created_at >= NOW() - INTERVAL '30 days'
+            AND redemption.created_at >= (
+              SELECT applied_at FROM schema_migrations WHERE version = '0019'
+            )
+            AND redemption.created_at <= NOW()
+        ),
+        recent_activity_redemption_summary AS (
+          SELECT
+            COUNT(*)::int AS redemption_count,
+            COUNT(DISTINCT redeemed_by_user_id)::int AS unique_redeemers,
+            COUNT(DISTINCT redeemed_by_user_id) FILTER (WHERE activity_joined_at IS NOT NULL)::int AS confirmed_join_redeemers
+          FROM recent_activity_redemptions
+        ),
+        recent_activity_invite_credits AS (
+          SELECT COALESCE(SUM(reward.amount_inr), 0)::int AS awarded_inr
+          FROM referral_rewards reward
+          INNER JOIN friend_invite_redemptions redemption ON redemption.id = reward.invite_redemption_id
+          INNER JOIN friend_invites invite ON invite.id = redemption.invite_id
+          WHERE invite.invite_type = 'ACTIVITY_INVITE'
+            AND invite.target_activity_id IS NOT NULL
+            AND reward.reward_type = 'CREDIT_INR'
+            AND reward.status IN ('EARNED', 'REDEEMED')
+            AND reward.created_at >= NOW() - INTERVAL '30 days'
+            AND reward.created_at <= NOW()
+        )
+        SELECT
+          (SELECT COUNT(*)::int FROM activity_invite_cohort) AS "codesCreated30d",
+          (SELECT COUNT(*)::int FROM redeemed_activity_invites) AS "codesRedeemedAtLeastOnce30d",
+          ROUND(100.0 *
+            (SELECT COUNT(*) FROM redeemed_activity_invites) /
+            NULLIF((SELECT COUNT(*) FROM activity_invite_cohort), 0))::int AS "codeRedemptionRatePct30d",
+          (SELECT redemption_count FROM recent_activity_redemption_summary) AS "redemptions30d",
+          (SELECT unique_redeemers FROM recent_activity_redemption_summary) AS "uniqueRedeemers30d",
+          (SELECT confirmed_join_redeemers FROM recent_activity_redemption_summary) AS "confirmedJoinRedeemers30d",
+          ROUND(100.0 *
+            (SELECT confirmed_join_redeemers FROM recent_activity_redemption_summary) /
+            NULLIF((SELECT unique_redeemers FROM recent_activity_redemption_summary), 0))::int AS "redemptionToJoinRatePct30d",
+          (SELECT awarded_inr FROM recent_activity_invite_credits) AS "referralCreditsAwardedInr30d"
+      `),
     ]);
     const f = funnelRes.rows[0] ?? {
       totalUsers: 0,
       emailVerifiedUsers: 0,
       onboardingCompletedUsers: 0,
-      firstPlanJoinedUsers: 0,
+      membersJoinedMeetupCount: 0,
       verifiedHosts: 0,
       activeSessionsCount: 0,
+    };
+    const attendance = attendanceRes.rows[0] ?? {
+      completedPlans30d: 0,
+      trackedParticipantSlots30d: 0,
+      participantSlots30d: 0,
+      attendanceCoveragePct30d: 0,
+      attendedMembers30d: 0,
+      repeatAttendees30d: 0,
+      repeatAttendanceRatePct30d: 0,
+    };
+    const activityInvites = activityInvitesRes.rows[0] ?? {
+      codesCreated30d: 0,
+      codesRedeemedAtLeastOnce30d: 0,
+      codeRedemptionRatePct30d: null,
+      redemptions30d: 0,
+      uniqueRedeemers30d: 0,
+      confirmedJoinRedeemers30d: 0,
+      redemptionToJoinRatePct30d: null,
+      referralCreditsAwardedInr30d: 0,
     };
     return {
       funnel: {
         totalUsers: f.totalUsers,
         emailVerifiedUsers: f.emailVerifiedUsers,
         onboardingCompletedUsers: f.onboardingCompletedUsers,
-        firstPlanJoinedUsers: f.firstPlanJoinedUsers,
+        membersJoinedMeetupCount: f.membersJoinedMeetupCount,
         verifiedHosts: f.verifiedHosts,
       },
       dailySignups: signupsRes.rows,
       activeSessionsCount: f.activeSessionsCount,
+      attendance,
+      activityInvites,
     };
   }
 

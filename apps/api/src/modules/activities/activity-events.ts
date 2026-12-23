@@ -20,6 +20,7 @@ export interface ActivityLeftEvent {
   activityTitle: string;
   hostUserId: string;
   userId: string;
+  promotedUserId: string | null;
   joinedCount: number;
   isLateCancel: boolean;
 }

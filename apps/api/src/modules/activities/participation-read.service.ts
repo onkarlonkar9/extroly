@@ -3,6 +3,8 @@ import { ERROR_CODES } from '@extroly/contracts';
 import { sql } from 'drizzle-orm';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { DatabaseService } from '../../infrastructure/database/database.service';
+import { apiPage } from '../../common/pagination/api-page';
+import type { ParticipantsQuery } from './dto/participants-query.dto';
 
 interface ActivityDetailRow extends Record<string, unknown> {
   id: string;
@@ -50,6 +52,9 @@ interface ActivityDetailRow extends Record<string, unknown> {
   viewerWaitlistPosition: number | null;
   waitlistEnabled: boolean;
   waitlistCount: number;
+  recurrenceRule: string;
+  recurrenceCount: number | null;
+  recurrenceUntil: Date | string | null;
   viewerRequestId: string | null;
   viewerRequestStatus: string | null;
   viewerRequestIntroNote: string | null;
@@ -162,6 +167,9 @@ export class ParticipationReadService {
         a.joined_count AS "joinedCount",
         a.waitlist_enabled AS "waitlistEnabled",
         a.waitlist_count AS "waitlistCount",
+        a.recurrence_rule AS "recurrenceRule",
+        a.recurrence_count AS "recurrenceCount",
+        a.recurrence_until AS "recurrenceUntil",
         category.id AS "categoryId",
         category.slug AS "categorySlug",
         category.name AS "categoryName",
@@ -298,6 +306,11 @@ export class ParticipationReadService {
       isFull: row.status === 'FULL' || row.joinedCount >= row.maxParticipants,
       waitlistEnabled: row.waitlistEnabled,
       waitlistCount: row.waitlistCount,
+      recurrence: {
+        rule: row.recurrenceRule ?? 'NONE',
+        count: row.recurrenceCount ?? null,
+        until: row.recurrenceUntil ? iso(row.recurrenceUntil) : null,
+      },
       viewerWaitlistPosition:
         row.viewerParticipantStatus === 'WAITLISTED' ? row.viewerWaitlistPosition : null,
       coverUrl: row.coverUrl || row.defaultCoverKey,
@@ -350,7 +363,7 @@ export class ParticipationReadService {
     };
   }
 
-  async getParticipants(viewerId: string, activityId: string) {
+  async getParticipants(viewerId: string, activityId: string, query: ParticipantsQuery) {
     const activityResult = await this.database.db.execute<{
       hostUserId: string;
       visibility: string;
@@ -433,9 +446,13 @@ export class ParticipationReadService {
           WHERE (block.blocker_id = ${viewerId}::uuid AND block.blocked_id = participant.user_id)
              OR (block.blocker_id = participant.user_id AND block.blocked_id = ${viewerId}::uuid)
         )
-      ORDER BY CASE WHEN participant.role = 'HOST' THEN 0 ELSE 1 END, participant.joined_at ASC`);
+      ORDER BY CASE WHEN participant.role = 'HOST' THEN 0 ELSE 1 END, participant.joined_at ASC
+      LIMIT ${query.limit + 1} OFFSET ${query.offset}`);
 
-    const confirmed = participantsResult.rows.map((participant) => ({
+    const hasMore = participantsResult.rows.length > query.limit;
+    const rows = hasMore ? participantsResult.rows.slice(0, query.limit) : participantsResult.rows;
+
+    const confirmed = rows.map((participant) => ({
       userId: participant.userId,
       displayName: participant.displayName,
       avatarUrl: participant.avatarUrl,
@@ -443,7 +460,7 @@ export class ParticipationReadService {
       joinedAt: iso(participant.joinedAt),
     }));
 
-    if (activity.hostUserId !== viewerId) return { confirmed };
+    if (activity.hostUserId !== viewerId) return apiPage(confirmed, null, hasMore);
 
     const requestsResult = await this.database.db.execute<JoinRequestRow>(sql`
       SELECT
@@ -468,7 +485,7 @@ export class ParticipationReadService {
       ORDER BY request.created_at ASC, request.id ASC`);
 
     return {
-      confirmed,
+      ...apiPage(confirmed, null, hasMore),
       pendingRequests: requestsResult.rows.map((request) => ({
         requestId: request.requestId,
         userId: request.userId,

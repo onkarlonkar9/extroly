@@ -20,22 +20,22 @@ export function AnalyticsOverviewPage(): React.JSX.Element {
     <div>
       <PageHeader
         title="City Analytics Overview"
-        subtitle="Pune activity health, attendance fill rates, and neighborhood zone distribution."
+        subtitle="Pune activity health, RSVP capacity fill, and neighborhood zone distribution."
       />
       {!data ? (
         <div className="card-surface p-8 text-sm">Loading city overview...</div>
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KpiCard label="7d Active Meetups" value={data.metrics.weeklyActiveMeetups} icon="event" />
-            <KpiCard label="Avg Attendance Fill" value={`${data.metrics.avgAttendanceFillPct}%`} icon="groups" tone="success" />
+            <KpiCard label="Meetups Started (7d)" value={data.metrics.weeklyActiveMeetups} icon="event" />
+            <KpiCard label="Avg RSVP Fill Rate" value={`${data.metrics.avgRsvpFillPct}%`} icon="groups" tone="success" />
             <KpiCard label="30d Friend Connections" value={data.metrics.connections30d} icon="handshake" tone="secondary" />
             <KpiCard label="Active City Nodes" value={data.metrics.activeCities} icon="location_on" />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="card-surface p-6">
-              <h2 className="font-display text-base font-semibold mb-3">14-Day Meetup Schedule Density</h2>
+              <h2 className="font-display text-base font-semibold mb-3">Meetups Started in the Last 14 Days</h2>
               <MiniBarChart data={data.dailyMeetups.map((d) => ({ label: d.date, value: d.count }))} />
             </div>
             <div className="card-surface p-6 space-y-3">
@@ -65,7 +65,7 @@ export function AnalyticsActivitiesPage(): React.JSX.Element {
     <div>
       <PageHeader
         title="Activity Analytics"
-        subtitle="Category completion rates, capacity utilization, and cancellation breakdown."
+        subtitle="Category-level RSVP capacity utilization and cancellation breakdown."
       />
       {!data ? (
         <div className="card-surface p-8 text-sm">Loading activity metrics...</div>
@@ -75,7 +75,7 @@ export function AnalyticsActivitiesPage(): React.JSX.Element {
             <KpiCard label="Total Plans Created" value={data.summary.totalActivities} icon="event" />
             <KpiCard label="Completed Plans" value={data.summary.completedActivities} icon="check_circle" tone="success" />
             <KpiCard label="Cancelled Plans" value={data.summary.cancelledActivities} icon="cancel" tone="error" />
-            <KpiCard label="Avg Fill Rate" value={`${data.summary.avgFillRatePct}%`} icon="bar_chart" tone="secondary" />
+            <KpiCard label="Avg RSVP Fill Rate" value={`${data.summary.avgFillRatePct}%`} icon="bar_chart" tone="secondary" />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -85,7 +85,7 @@ export function AnalyticsActivitiesPage(): React.JSX.Element {
                   <tr>
                     <th className="px-4 py-3">Category</th>
                     <th className="px-4 py-3">Plans</th>
-                    <th className="px-4 py-3">Avg Fill</th>
+                    <th className="px-4 py-3">Avg RSVP Fill</th>
                     <th className="px-4 py-3">Cancelled</th>
                   </tr>
                 </thead>
@@ -130,27 +130,27 @@ export function AnalyticsGrowthPage(): React.JSX.Element {
     <div>
       <PageHeader
         title="User Growth Analytics"
-        subtitle="Member onboarding funnel from signup -> email OTP -> completed profile -> first plan joined."
+        subtitle="Member onboarding through plan participation, with explicit attendance and repeat activity measured separately."
       />
       {!data ? (
-        <div className="card-surface p-8 text-sm">Loading growth funnel...</div>
+        <div className="card-surface p-8 text-sm">Loading growth metrics...</div>
       ) : (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <KpiCard label="Registered Accounts" value={data.funnel.totalUsers} icon="group_add" />
             <KpiCard label="Onboarding Completed" value={data.funnel.onboardingCompletedUsers} icon="task_alt" tone="success" />
-            <KpiCard label="Activated Members" value={data.funnel.firstPlanJoinedUsers} icon="celebration" tone="secondary" />
+            <KpiCard label="Members with a Confirmed Plan" value={data.funnel.membersJoinedMeetupCount} icon="celebration" tone="secondary" />
+            <KpiCard label="Verified Hosts" value={data.funnel.verifiedHosts} icon="verified" tone="success" />
             <KpiCard label="Live Auth Sessions" value={data.activeSessionsCount} icon="devices" />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="card-surface p-6 space-y-3">
-              <h2 className="font-display text-base font-semibold">Activation Conversion Funnel</h2>
+              <h2 className="font-display text-base font-semibold">All-time Member Milestones</h2>
               <HorizontalBarRow label="1. Total Signups" value={data.funnel.totalUsers} max={Math.max(1, data.funnel.totalUsers)} />
               <HorizontalBarRow label="2. Email Verified" value={data.funnel.emailVerifiedUsers} max={Math.max(1, data.funnel.totalUsers)} />
               <HorizontalBarRow label="3. Profile Onboarded" value={data.funnel.onboardingCompletedUsers} max={Math.max(1, data.funnel.totalUsers)} />
-              <HorizontalBarRow label="4. Joined First Meetup" value={data.funnel.firstPlanJoinedUsers} max={Math.max(1, data.funnel.totalUsers)} />
-              <HorizontalBarRow label="5. Verified Paid Hosts" value={data.funnel.verifiedHosts} max={Math.max(1, data.funnel.totalUsers)} />
+              <HorizontalBarRow label="4. Has a Confirmed Plan" value={data.funnel.membersJoinedMeetupCount} max={Math.max(1, data.funnel.totalUsers)} />
             </div>
 
             <div className="card-surface p-6">
@@ -161,6 +161,71 @@ export function AnalyticsGrowthPage(): React.JSX.Element {
               />
             </div>
           </div>
+
+          <section className="card-surface p-6 space-y-4">
+            <div>
+              <h2 className="font-display text-base font-semibold">Attendance and Repeat Participation (Rolling 30 Days)</h2>
+              <p className="mt-1 text-xs" style={{ color: 'var(--on-surface-variant)' }}>
+                Repeat attendees have at least two completed plans explicitly marked Attended. Coverage is the share of confirmed participant records marked Attended or No-show.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              <KpiCard label="Completed Plans" value={data.attendance.completedPlans30d} icon="event" />
+              <KpiCard label="Attended Members" value={data.attendance.attendedMembers30d} icon="groups" tone="secondary" />
+              <KpiCard label="Repeat Attendees" value={data.attendance.repeatAttendees30d} icon="replay" tone="success" />
+              <KpiCard label="Repeat Attendance Rate" value={`${data.attendance.repeatAttendanceRatePct30d}%`} icon="trending_up" tone="success" />
+              <KpiCard label="Attendance Data Coverage" value={`${data.attendance.attendanceCoveragePct30d}%`} icon="fact_check" />
+            </div>
+            <p className="text-xs" style={{ color: 'var(--on-surface-variant)' }}>
+              {data.attendance.trackedParticipantSlots30d} of {data.attendance.participantSlots30d} confirmed participant records have a final attendance status.
+            </p>
+          </section>
+
+          <section className="card-surface p-6 space-y-4">
+            <div>
+              <h2 className="font-display text-base font-semibold">Activity Invite Conversion (Rolling 30 Days)</h2>
+              <p className="mt-1 text-xs" style={{ color: 'var(--on-surface-variant)' }}>
+                Code conversion counts invite codes created in this period with at least one redemption so far. Join conversion counts unique tracked redeemers with a confirmed spot within 30 days. Some generated codes may not have been sent; newer redemptions have had less time to join.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              <KpiCard label="Invite Codes Created" value={data.activityInvites.codesCreated30d} icon="share" />
+              <KpiCard label="Codes Redeemed" value={data.activityInvites.codesRedeemedAtLeastOnce30d} icon="check_circle" tone="success" />
+              <KpiCard
+                label="Code Redemption Rate"
+                value={
+                  data.activityInvites.codeRedemptionRatePct30d === null
+                    ? '—'
+                    : `${data.activityInvites.codeRedemptionRatePct30d}%`
+                }
+                icon="trending_up"
+                tone="success"
+              />
+              <KpiCard label="Tracked Redemptions" value={data.activityInvites.redemptions30d} icon="how_to_reg" tone="secondary" />
+              <KpiCard label="Tracked Unique Redeemers" value={data.activityInvites.uniqueRedeemers30d} icon="groups" />
+            </div>
+            <p className="text-xs" style={{ color: 'var(--on-surface-variant)' }}>
+              Code-rate denominator: activity invite codes created in the last 30 days. Join-rate denominator: unique activity invite redeemers tracked since confirmed-seat attribution launched. Confirmed seats are recorded after a successful join, host approval, or waitlist promotion within 30 days of redemption. Referral credits awarded on activity invite redemptions in this period: ₹{data.activityInvites.referralCreditsAwardedInr30d}.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <KpiCard
+                label="Redeemers with a Confirmed Plan Spot"
+                value={data.activityInvites.confirmedJoinRedeemers30d}
+                icon="event_available"
+                tone="success"
+              />
+              <KpiCard
+                label="Redemption-to-Join Rate"
+                value={
+                  data.activityInvites.redemptionToJoinRatePct30d === null
+                    ? '—'
+                    : `${data.activityInvites.redemptionToJoinRatePct30d}%`
+                }
+                icon="trending_up"
+                tone="secondary"
+              />
+            </div>
+          </section>
         </div>
       )}
     </div>

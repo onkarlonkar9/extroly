@@ -49,6 +49,33 @@ export class InvitesService {
   constructor(private readonly database: DatabaseService) {}
 
   async createInvite(userId: string, input: CreateFriendInviteInput): Promise<FriendInviteDto> {
+    if (input.targetActivityId) {
+      const activityRes = await this.database.pool.query<{
+        hostUserId: string;
+        visibility: string;
+      }>(
+        `SELECT host_user_id AS "hostUserId", visibility
+         FROM activities
+         WHERE id = $1 AND deleted_at IS NULL
+         LIMIT 1`,
+        [input.targetActivityId],
+      );
+      const activity = activityRes.rows[0];
+      if (!activity) {
+        throw new DomainException(ERROR_CODES.ACTIVITY_UNAVAILABLE, 'This activity is unavailable.');
+      }
+      if (
+        activity.hostUserId !== userId &&
+        activity.visibility !== 'PUBLIC' &&
+        activity.visibility !== 'UNLISTED'
+      ) {
+        throw new DomainException(
+          ERROR_CODES.FORBIDDEN,
+          'Only the activity host can share an invite to this restricted activity.',
+        );
+      }
+    }
+
     const code = `EXT${randomBytes(4).toString('hex').toUpperCase()}`;
     const res = await this.database.pool.query<InviteRow>(
       `INSERT INTO friend_invites (
@@ -186,6 +213,15 @@ export class InvitesService {
         throw new DomainException(ERROR_CODES.INVITE_EXPIRED, 'This invite has expired or reached its limit.');
       }
 
+      // Keep activity -> redemption lock order consistent with normal joins, which hold the
+      // activity row while attaching a confirmed join to its invite redemption.
+      if (invite.target_activity_id) {
+        await client.query(
+          `SELECT id FROM activities WHERE id = $1 FOR UPDATE`,
+          [invite.target_activity_id],
+        );
+      }
+
       const redemption = await client.query<{ id: string }>(
         `INSERT INTO friend_invite_redemptions (invite_id, redeemed_by_user_id)
          VALUES ($1, $2)
@@ -287,6 +323,12 @@ export class InvitesService {
                 [convRes.rows[0].id, viewerId],
               );
             }
+            await client.query(
+              `UPDATE friend_invite_redemptions
+               SET activity_joined_at = NOW()
+               WHERE invite_id = $1 AND redeemed_by_user_id = $2 AND activity_joined_at IS NULL`,
+              [invite.id, viewerId],
+            );
             joined = true;
           }
         }

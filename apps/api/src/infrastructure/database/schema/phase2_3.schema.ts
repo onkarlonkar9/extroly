@@ -13,7 +13,6 @@ import type {
   PayoutStatus,
   ReferralRewardStatus,
   ReferralRewardType,
-  RefundPolicy,
   ReviewModerationStatus,
   SpontaneousMoodTag,
   SpontaneousStatus,
@@ -110,6 +109,7 @@ export const friendInviteRedemptions = pgTable('friend_invite_redemptions', {
   redeemedByUserId: uuid('redeemed_by_user_id')
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
+  activityJoinedAt: timestamptz('activity_joined_at'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),
 });
 
@@ -256,6 +256,11 @@ export const experienceBookings = pgTable('experience_bookings', {
   bookingCode: varchar('booking_code', { length: 20 }).notNull(),
   refundReason: varchar('refund_reason', { length: 300 }),
   refundAmountInr: integer('refund_amount_inr'),
+  providerRefundId: varchar('provider_refund_id', { length: 120 }),
+  providerRefundStatus: varchar('provider_refund_status', { length: 20 })
+    .$type<'NONE' | 'PENDING' | 'PROCESSED' | 'FAILED' | 'UNVERIFIED'>()
+    .notNull()
+    .default('NONE'),
   paidAt: timestamptz('paid_at'),
   refundedAt: timestamptz('refunded_at'),
   createdAt: timestamptz('created_at').notNull().defaultNow(),

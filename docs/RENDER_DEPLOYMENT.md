@@ -1,115 +1,71 @@
-# EXTROLY Backend Deployment on Render
+# Deploy the EXTROLY API on Render
 
-## Quick Fix for Current Issue
+The root-level render.yaml defines the Node web service. It builds the API workspace, runs the
+forward-only database migrator, starts the API, and checks readiness at
+/api/v1/health/ready.
 
-You created the Render service manually, and it's trying to use Docker auto-detection. Here's how to fix it:
+## 1. Provision dependencies
 
-### Step 1: Configure Build Settings
+Provide PostgreSQL with PostGIS, Redis, and a Cloudflare R2 bucket. The API expects these
+services to be reachable from Render. The blueprint does not create these dependencies.
 
-1. Go to your Render service: https://dashboard.render.com
-2. Click on **"extroly-api"** service
-3. Go to **"Settings"** tab
-4. Scroll to **"Build & Deploy"** section
-5. Update these settings:
+## 2. Create or sync the Blueprint
 
-```
-Build Command:
-npm install && npm run build --workspace=@extroly/api
+In Render, create a Blueprint from this repository and select the root render.yaml. The service
+uses Node, npm ci, and the API workspace build. The production email provider is Resend.
 
-Start Command:
-node apps/api/dist/main.js
+During first Blueprint creation, Render prompts for each variable marked sync: false:
 
-Environment:
-Node
-```
+| Variable | Value to provide |
+|---|---|
+| DATABASE_URL | PostgreSQL connection URL for the production database with PostGIS enabled |
+| REDIS_URL | Production Redis connection URL |
+| EMAIL_API_KEY | Resend API key |
+| EMAIL_FROM | Sender address verified with Resend |
+| CORS_ORIGINS | Comma-separated exact origins for deployed browser clients, including the admin console |
+| GOOGLE_OAUTH_CLIENT_IDS | Comma-separated Google OAuth client IDs accepted by the API |
+| R2_ACCOUNT_ID | Cloudflare account ID |
+| R2_BUCKET_NAME | Existing R2 bucket name |
+| R2_ACCESS_KEY_ID | R2 access key ID |
+| R2_SECRET_ACCESS_KEY | R2 secret access key |
+| R2_PUBLIC_BASE_URL | Public base URL for the R2 media bucket |
 
-6. Click **"Save Changes"**
+The Blueprint generates fresh JWT access and refresh secrets. Keep those generated values in
+Render and do not copy them into source files.
 
-### Step 2: Add Environment Variables
+If the service already exists, Render does not prompt again for newly added sync: false
+variables. Add any missing values in the service's Environment page before deploying.
 
-Go to **"Environment"** tab and add:
+Paid bookings are disabled by default with PAID_BOOKINGS_ENABLED=false. Keep this disabled
+until pending-seat reservations, late-payment reconciliation, and native checkout support are
+complete. Refunds use Razorpay and payouts require an admin-verified UPI destination plus a real
+transfer UTR. To use Razorpay in a later release, configure the key ID, key secret, and the
+separate webhook secret together; the API rejects incomplete live credentials.
 
-```bash
-NODE_ENV=production
-PORT=10000
-API_VERSION=v1
-API_PREFIX=api
-DEFAULT_LAUNCH_CITY=pune
-LOG_LEVEL=info
-EMAIL_PROVIDER=console
-EMAIL_FROM=noreply@extroly.app
-JWT_ACCESS_TTL_SEC=900
-JWT_REFRESH_TTL_DAYS=30
+## 3. Deploy and check readiness
 
-# Required secrets
-DATABASE_URL=postgresql://neondb_owner:npg_dQWbTXB8I6Ak@ep-dawn-field-bdy6kdya-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require
-JWT_ACCESS_SECRET=3hTvt34pgDI6PKdsQvn1azTrvkKgucSllR0ILOoZw3c=
-JWT_REFRESH_SECRET=zd064OTdNNBxIC1/mOqE4IKXRFbK/fyuJq7HGkaaLzI=
-```
+The start command applies pending migrations before launching the API. The migration runner
+uses a PostgreSQL advisory lock, records checksums, and skips migrations already applied.
+Do not edit an applied migration; add a new numbered migration instead.
 
-### Step 3: Create Redis Database
+After deployment, check:
 
-1. From Render Dashboard, click **"New +"** → **"Redis"**
-2. Name: `extroly-redis`
-3. Plan: **Free**
-4. Click **"Create Redis"**
-5. Copy the **Connection String** (Internal or External)
-6. Add to your service environment variables:
-   ```
-   REDIS_URL=redis://red-xxxxx:6379
-   ```
+- /api/v1/health for process liveness.
+- /api/v1/health/ready for PostgreSQL, PostGIS, and Redis readiness.
 
-### Step 4: Manual Deploy
+The readiness check intentionally returns an error if a dependency is unavailable. Check the
+Render service logs for migration output and named dependency checks; do not paste secret
+values into logs, issues, or support messages.
 
-1. Click **"Manual Deploy"** → **"Clear build cache & deploy"**
-2. Watch the logs - should show:
-   ```
-   npm install
-   npm run build --workspace=@extroly/api
-   node apps/api/dist/main.js
-   ```
+The current Blueprint uses a free web service, where Render does not support a pre-deploy
+command. Migrations therefore run in the start command before the API process. If the service
+is moved to paid compute or scaled to multiple instances, move migration execution to a
+pre-deploy command and keep the API start command limited to starting the server.
 
----
+## Security note
 
-## Alternative: Fresh Start with render.yaml (Recommended)
-
-If manual configuration keeps failing, delete the service and use Blueprint:
-
-### Step 1: Delete Existing Service
-
-1. Go to **extroly-api** → **Settings** → **Delete Web Service**
-2. Confirm deletion
-
-### Step 2: Create from Blueprint
-
-1. Dashboard → **"New +"** → **"Blueprint"**
-2. Connect repository: **onkarlonkar9/extroly**
-3. Render will detect `render.yaml`
-4. Click **"Apply"**
-
-This creates everything automatically:
-- ✅ Web service with correct build commands
-- ✅ Redis database
-- ✅ All environment variables (except secrets)
-
-### Step 3: Add Secret Variables
-
-After blueprint creates the service, add only these 3 secrets:
-
-```bash
-DATABASE_URL=postgresql://neondb_owner:npg_dQWbTXB8I6Ak@ep-dawn-field-bdy6kdya-pooler.c-8.us-east-2.aws.neon.tech/neondb?sslmode=require
-JWT_ACCESS_SECRET=3hTvt34pgDI6PKdsQvn1azTrvkKgucSllR0ILOoZw3c=
-JWT_REFRESH_SECRET=zd064OTdNNBxIC1/mOqE4IKXRFbK/fyuJq7HGkaaLzI=
-```
-
-Everything else is configured from `render.yaml`.
-
----
-
-## Why the Docker Error Happened
-
-Render tried to auto-detect your build method and found some Docker-related files in your project history or from Railway config. When you don't specify `env: node` in render.yaml or manual settings, it defaults to Docker.
-
-The fix is explicitly telling Render: **"This is a Node.js project, not Docker"**.
-
----
+An earlier revision of this guide and a tracked test environment file contained
+credential-shaped values. Treat any values that were ever active as exposed: rotate the
+database password, JWT secrets, and Redis token. Removing a value from the current file does
+not remove it from Git history; coordinate a history scrub if the repository or its history
+was shared.

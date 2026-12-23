@@ -4,10 +4,12 @@ import type { AuthenticatedUser } from '../../common/auth/authenticated-user';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ExploreQuerySchema, type ExploreQuery } from './dto/explore-query.dto';
 import { HomeQuerySchema, type HomeQuery } from './dto/home-query.dto';
+import { MapPreviewQuerySchema, type MapPreviewQuery } from './dto/map-bounds.dto';
+import { SemanticSearchQuerySchema, type SemanticSearchQuery } from './dto/semantic-search-query.dto';
 import { ExploreService } from './explore.service';
 import { HomeFeedService } from './home-feed.service';
 import { MapDiscoveryService } from './map-discovery.service';
-import { MapPreviewQuerySchema, type MapPreviewQuery } from './dto/map-bounds.dto';
+import { SemanticMatchingService } from './semantic-matching.service';
 
 /** Authenticated discovery, map previews, and saved activity bookmarks (`BACKEND_SCHEMA_API` §11.4). */
 @Controller('discovery')
@@ -16,6 +18,7 @@ export class DiscoveryController {
     private readonly home: HomeFeedService,
     private readonly explore: ExploreService,
     private readonly map: MapDiscoveryService,
+    private readonly semantic: SemanticMatchingService,
   ) {}
 
   @Get('home')
@@ -32,6 +35,14 @@ export class DiscoveryController {
     @Query({ schema: ExploreQuerySchema }) query: ExploreQuery,
   ) {
     return this.explore.search(viewer.id, query);
+  }
+
+  @Get('search-semantic')
+  async searchSemantic(
+    @CurrentUser() viewer: AuthenticatedUser,
+    @Query({ schema: SemanticSearchQuerySchema }) query: SemanticSearchQuery,
+  ) {
+    return this.semantic.searchActivities(query.q, query.cityCode, query.limit);
   }
 
   @Get('map')

@@ -1,3 +1,4 @@
+import compression from 'compression';
 import { EXTROLY_API_PREFIX } from '@extroly/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger } from 'nestjs-pino';
@@ -28,6 +29,10 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
   app.useLogger(app.get(Logger));
   app.setGlobalPrefix(EXTROLY_API_PREFIX.replace(/^\//, ''));
   app.disable('x-powered-by');
+  // Trust the first hop proxy (Render, Cloudflare, nginx) so request.ip
+  // reflects the real client IP via X-Forwarded-For instead of the proxy IP.
+  app.set('trust proxy', true);
+  app.use(compression());
   const config = app.get<AppConfig>(APP_CONFIG);
   app.enableCors({
     origin: (origin, callback) => {

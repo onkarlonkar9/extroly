@@ -16,6 +16,9 @@ export interface SanitizedImage {
   height: number;
 }
 
+/** Long-edge cap applied at confirm time; keeps the original format for client compatibility. */
+export const MAX_STORED_EDGE_PX = 2048;
+
 const FORMAT_BY_MIME: Record<MediaMimeType, 'jpeg' | 'png' | 'webp'> = {
   'image/jpeg': 'jpeg',
   'image/png': 'png',
@@ -74,9 +77,18 @@ export async function sanitizeImage(
       throw new InvalidImageError();
     }
 
-    const { data, info } = await image
-      .rotate()
-      .toFormat(format)
+    let pipeline = image.rotate().toFormat(format);
+    // Downscale oversized edges to cap stored bandwidth (L-016); no-op for already-small images.
+    const longestEdge = Math.max(sourceMetadata.width, sourceMetadata.height);
+    if (longestEdge > MAX_STORED_EDGE_PX) {
+      pipeline = pipeline.resize({
+        width: Math.min(sourceMetadata.width, MAX_STORED_EDGE_PX),
+        height: Math.min(sourceMetadata.height, MAX_STORED_EDGE_PX),
+        fit: 'inside',
+        withoutEnlargement: true,
+      });
+    }
+    const { data, info } = await pipeline
       .toBuffer({ resolveWithObject: true });
     if (data.byteLength === 0 || data.byteLength > MAX_MEDIA_UPLOAD_BYTES) {
       throw new InvalidImageError();

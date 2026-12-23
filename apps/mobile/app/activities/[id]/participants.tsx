@@ -140,7 +140,11 @@ export default function ActivityParticipantsScreen(): React.JSX.Element {
   const detailQuery = useActivityDetailQuery(activityId);
   const activity = detailQuery.data;
   const isHost = activity?.viewerStatus === 'HOST';
-  const participantsQuery = useActivityParticipantsQuery(activityId, Boolean(activity));
+  const [participantOffset, setParticipantOffset] = useState(0);
+  const participantsQuery = useActivityParticipantsQuery(activityId, Boolean(activity), {
+    limit: 20,
+    offset: participantOffset,
+  });
   const interestsQuery = useInterestsQuery();
   const queryClient = useQueryClient();
   const approveMutation = useApproveActivityRequestMutation(activityId);
@@ -158,7 +162,8 @@ export default function ActivityParticipantsScreen(): React.JSX.Element {
   const [invitesVisible, setInvitesVisible] = useState(false);
 
   const requests = isHost ? (participantsQuery.data?.pendingRequests ?? []) : [];
-  const confirmed = participantsQuery.data?.confirmed ?? [];
+  const confirmed = participantsQuery.data?.items ?? [];
+  const hasMore = participantsQuery.data?.hasMore ?? false;
   const interestsById = new Map(
     (interestsQuery.data ?? []).map((interest) => [interest.id, interest.name]),
   );
@@ -169,6 +174,10 @@ export default function ActivityParticipantsScreen(): React.JSX.Element {
   useEffect(() => {
     if (!isHost) setTab('confirmed');
   }, [isHost]);
+
+  useEffect(() => {
+    setParticipantOffset(0);
+  }, [activityId]);
 
   const refreshRoster = async (): Promise<void> => {
     await Promise.all([
@@ -407,7 +416,18 @@ export default function ActivityParticipantsScreen(): React.JSX.Element {
                 </View>
               );
             })}
-          </View>
+              {hasMore && (
+                <View style={{ padding: 12 }}>
+                  <Button
+                    label="Load more"
+                    variant="secondary"
+                    fullWidth
+                    onPress={() => setParticipantOffset((o) => o + 20)}
+                    disabled={participantsQuery.isPending}
+                  />
+                </View>
+              )}
+            </View>
         ) : (
           <EmptyState
             title="No confirmed participants yet"

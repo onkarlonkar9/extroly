@@ -1,26 +1,43 @@
 import React from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
+import { useCreateInviteMutation } from '../../social/hooks/usePhase23';
 import { BottomSheet, Button, EditorialIllustration } from '../../../shared/components';
 import { getTextStyle, useTheme } from '../../../shared/theme';
+import { createActivityShareMessage } from '../activitySharing';
+import { useToastStore } from '../../../shared/store/toastStore';
 
 export function PublishSuccessSheet({
   visible,
+  activityId,
   activityTitle,
   onViewPlan,
   onMyActivities,
 }: {
   visible: boolean;
+  activityId: string;
   activityTitle?: string;
   onViewPlan: () => void;
   onMyActivities: () => void;
 }): React.JSX.Element | null {
   const { colors, fontsLoaded, radii } = useTheme();
+  const createInvite = useCreateInviteMutation();
+  const showToast = useToastStore((state) => state.showToast);
 
-  const sharePlan = () => {
+  const sharePlan = async () => {
     const title = activityTitle?.trim() || 'my new plan on Extroly';
-    void Share.share({
-      message: `Join me for ${title} in Pune on Extroly!`,
-    });
+    try {
+      const invite = await createInvite.mutateAsync({
+        inviteType: 'ACTIVITY_INVITE',
+        targetActivityId: activityId,
+        maxUses: 25,
+      });
+      await Share.share({
+        title,
+        message: createActivityShareMessage(activityId, title, 'Pune', invite.shareUrl),
+      });
+    } catch {
+      showToast({ message: 'Could not create an activity invite. Please try again.' });
+    }
   };
 
   return (
@@ -48,9 +65,10 @@ export function PublishSuccessSheet({
         <Button
           label="Share & invite"
           variant="secondary"
-          onPress={sharePlan}
+          onPress={() => void sharePlan()}
           fullWidth
           iconName="share"
+          loading={createInvite.isPending}
         />
         <Button label="My Activities" variant="tertiary" onPress={onMyActivities} fullWidth />
       </View>

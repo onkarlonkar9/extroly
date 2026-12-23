@@ -91,6 +91,9 @@ const ALL_MIGRATIONS = [
   '0014_reconcile_spontaneous.sql',
   '0015_parity_tables.sql',
   '0016_experience_sessions_referrals.sql',
+  '0017_activity_community_management.sql',
+  '0018_payment_refund_state.sql',
+  '0019_activity_invite_join_attribution.sql',
 ];
 
 const BANER = { lat: 18.559, lng: 73.7868 };

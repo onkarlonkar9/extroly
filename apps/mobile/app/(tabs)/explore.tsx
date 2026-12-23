@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TabScreenTransition } from '../../src/shared/components/TabScreenTransition';
 import {
   ActivityIndicator,
   FlatList,
@@ -109,7 +110,7 @@ function createDraftHref(query: string, categorySlug?: string): Href {
   return `/activities/create/step-1${suffix}` as Href;
 }
 
-export default function ExploreTabScreen(): React.JSX.Element {
+function ExploreTabScreen(): React.JSX.Element {
   const { colors, fontsLoaded, radii } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -490,7 +491,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
                 iconName="chat_bubble_outline"
                 accessibilityLabel="Messages"
                 surface="neutral"
-                onPress={() => router.push('/inbox' as Href)}
+                  onPress={() => router.navigate('/(tabs)/inbox' as Href)}
                 testID="explore-inbox"
               />
             </View>
@@ -731,7 +732,7 @@ export default function ExploreTabScreen(): React.JSX.Element {
         contentContainerStyle={[
           styles.listContent,
           items.length === 0 && styles.emptyListContent,
-          { paddingBottom: 104 },
+          { paddingBottom: Math.max(104, insets.bottom + 84) },
         ]}
         refreshControl={
           <RefreshControl
@@ -1069,3 +1070,11 @@ const styles = StyleSheet.create({
     opacity: 0.82,
   },
 });
+
+export default function ExploreTabScreenTransition(): React.JSX.Element {
+  return (
+    <TabScreenTransition>
+      <ExploreTabScreen />
+    </TabScreenTransition>
+  );
+}

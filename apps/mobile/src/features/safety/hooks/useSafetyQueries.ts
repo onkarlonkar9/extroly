@@ -1,10 +1,11 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { safetyApi } from '../api/safetyApi';
 
 export const safetyQueryKeys = {
   root: ['safety'] as const,
   reports: ['safety', 'reports', 'me'] as const,
   blocks: ['safety', 'blocks'] as const,
+  checkIn: (activityId: string) => ['safety', 'check-ins', activityId] as const,
 };
 
 export function useSafetyReportsQuery() {
@@ -26,5 +27,14 @@ export function useBlockedUsersQuery() {
     getNextPageParam: (lastPage) =>
       lastPage.hasMore && lastPage.cursor ? lastPage.cursor : undefined,
     staleTime: 15_000,
+  });
+}
+
+export function usePendingSafetyCheckInQuery(activityId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: safetyQueryKeys.checkIn(activityId),
+    queryFn: ({ signal: _signal }) => safetyApi.getPendingSafetyCheckIn(activityId),
+    enabled: activityId.length > 0 && enabled,
+    staleTime: 30_000,
   });
 }

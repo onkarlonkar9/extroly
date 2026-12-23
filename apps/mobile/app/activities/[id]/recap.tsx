@@ -19,6 +19,7 @@ import {
   useCompleteActivityMutation,
   useSubmitActivityFeedbackMutation,
 } from '../../../src/features/activities/hooks/useActivityDetail';
+import { startRepeatActivityDraft } from '../../../src/features/activities/repeatActivityDraft';
 import { useOwnProfileQuery } from '../../../src/features/profile/hooks/useProfileQueries';
 import { useNetworkStore } from '../../../src/shared/store/networkStore';
 import { useToastStore } from '../../../src/shared/store/toastStore';
@@ -46,10 +47,10 @@ export default function ActivityRecapScreen(): React.JSX.Element {
   const isHost = activity?.viewerStatus === 'HOST';
   const attendees = useMemo(
     () =>
-      (participantsQuery.data?.confirmed ?? []).filter(
+      (participantsQuery.data?.items ?? []).filter(
         (participant) => participant.role !== 'HOST',
       ),
-    [participantsQuery.data?.confirmed],
+    [participantsQuery.data?.items],
   );
   const started = activity ? new Date(activity.startTime).getTime() <= Date.now() : false;
 
@@ -77,6 +78,20 @@ export default function ActivityRecapScreen(): React.JSX.Element {
     } catch {
       // Keep the form mounted so its answers stay available for retry.
     }
+  };
+
+  const planAgain = (): void => {
+    if (!activity) return;
+    const userId = ownProfileQuery.data?.id;
+    if (!userId) {
+      showToast({ message: 'Your profile is still loading. Please try again in a moment.' });
+      return;
+    }
+    if (!startRepeatActivityDraft(activity, userId)) {
+      showToast({ message: 'This plan’s schedule could not be copied. Start a new plan instead.' });
+      return;
+    }
+    router.push('/activities/create/step-1');
   };
 
   if (detailQuery.isPending || !activity || (participantsQuery.isPending && isHost)) {
@@ -284,6 +299,27 @@ export default function ActivityRecapScreen(): React.JSX.Element {
             </Text>
           </View>
         )}
+
+        {isCompleted && (isHost || activity.viewerStatus === 'JOINED') ? (
+          <View style={styles.section}>
+            <Text style={[getTextStyle('title-md', fontsLoaded), { color: colors.onSurface }]}>
+              Keep this circle going
+            </Text>
+            <Text style={[getTextStyle('body-sm', fontsLoaded), { color: colors.onSurfaceVariant }]}>
+              {isHost
+                ? 'Start a fresh draft with the same details. Review the date and confirm the public venue before publishing.'
+                : 'Start a fresh draft with this plan’s activity and neighborhood. Choose a public venue, then invite the people you met.'}
+            </Text>
+            <Button
+              label={isHost ? 'Host it again' : 'Plan another with this circle'}
+              iconName="event"
+              fullWidth
+              disabled={offline || ownProfileQuery.isLoading}
+              onPress={planAgain}
+              testID="activity-repeat-circle"
+            />
+          </View>
+        ) : null}
 
         {isCompleted && attendees.length > 0 && !isHost ? (
           <View style={styles.section}>

@@ -13,7 +13,7 @@ if (-not (Test-Path ".env")) {
     Write-Host ""
     Write-Host "Then add your tokens:" -ForegroundColor Yellow
     Write-Host "  EXPO_PUBLIC_MAPBOX_TOKEN=pk.your_token" -ForegroundColor Gray
-    Write-Host "  MAPBOX_DOWNLOADS_TOKEN=sk.your_token" -ForegroundColor Gray
+    Write-Host "  MAPBOX_DOWNLOADS_TOKEN=<set privately in .env>" -ForegroundColor Gray
     Write-Host ""
     exit 1
 }

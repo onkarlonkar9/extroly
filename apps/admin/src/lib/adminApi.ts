@@ -190,8 +190,10 @@ export const adminApi = {
     apiRequest<{
       reportId: string;
       activityId: string | null;
-      refundedCount: number;
-      refundedTotalInr: number;
+      refundProcessedCount: number;
+      refundPendingCount: number;
+      refundFailedCount: number;
+      refundAmountInr: number;
     }>(`/admin/safety-incidents/${reportId}/bulk-refund`, {
       method: 'POST',
       body: input,
@@ -252,6 +254,11 @@ export const adminApi = {
     apiRequest<{ id: string; status: string; referenceUtr: string; settledAt: string }>(
       `/admin/payouts/${payoutId}/settle`,
       { method: 'POST', body: { referenceUtr } },
+    ),
+  verifyPayoutAccount: (payoutAccountId: string) =>
+    apiRequest<{ payoutAccountId: string; isVerified: boolean }>(
+      `/admin/payout-accounts/${payoutAccountId}/verify`,
+      { method: 'POST' },
     ),
 
   // Announcements & Support

@@ -4,6 +4,7 @@ import type {
   ActivityVisibility,
   CostType,
   HostCancellationReason,
+  RecurrenceRule,
   RefundPolicy,
   UpdateActivityInput,
 } from '@extroly/contracts';
@@ -45,6 +46,7 @@ export interface ActivityDetail {
   visibility?: ActivityVisibility | string;
   waitlistEnabled?: boolean;
   waitlistCount?: number;
+  recurrence?: { rule: string; count: number | null; until: string | null };
   viewerWaitlistPosition?: number | null;
   viewerInvitation?: {
     id: string;
@@ -87,7 +89,9 @@ export interface ActivityParticipant {
 }
 
 export interface ActivityParticipantsResponse {
-  confirmed: ActivityParticipant[];
+  items: ActivityParticipant[];
+  cursor: string | null;
+  hasMore: boolean;
   pendingRequests?: Array<{
     requestId: string;
     userId: string;
@@ -96,6 +100,11 @@ export interface ActivityParticipantsResponse {
     introNote: string | null;
     createdAt: string;
   }>;
+}
+
+export interface ParticipantsQueryInput {
+  limit?: number;
+  offset?: number;
 }
 
 export interface JoinActivityInput {
@@ -130,6 +139,7 @@ export interface CreateActivityRequest {
   waitlistEnabled?: boolean;
   isPaidExperience?: boolean;
   refundPolicy?: RefundPolicy;
+  recurrence?: { rule: RecurrenceRule; count?: number | null; until?: string | null };
 }
 
 export interface CreateActivityResponse {
@@ -196,6 +206,13 @@ export interface ActivityInviteLinkItem {
   createdAt: string;
 }
 
+export interface ConnectionSuggestion {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  sharedInterestCount: number;
+}
+
 export const activitiesApi = {
   hostableCommunities: (signal?: AbortSignal) =>
     apiClient.get<HostableCommunity[]>('/activities/communities/hostable', { signal }),
@@ -209,8 +226,9 @@ export const activitiesApi = {
     apiClient.post<CancelActivityResponse>(`/activities/${activityId}/cancel`, input),
   detail: (activityId: string, signal?: AbortSignal) =>
     apiClient.get<ActivityDetail>(`/activities/${activityId}`, { signal }),
-  participants: (activityId: string, signal?: AbortSignal) =>
+  participants: (activityId: string, input?: ParticipantsQueryInput, signal?: AbortSignal) =>
     apiClient.get<ActivityParticipantsResponse>(`/activities/${activityId}/participants`, {
+      query: { limit: input?.limit ?? 20, offset: input?.offset ?? 0 },
       signal,
     }),
   join: (activityId: string, input: JoinActivityInput = {}) =>
@@ -301,4 +319,6 @@ export const activitiesApi = {
       safetyFlagged?: boolean;
     },
   ) => apiClient.post(`/activities/${activityId}/feedback`, input),
+  connectionSuggestions: (activityId: string) =>
+    apiClient.get<ConnectionSuggestion[]>(`/activities/${activityId}/connection-suggestions`),
 };

@@ -1,4 +1,9 @@
-import type { ReportReason, ReportStatus, ReportTargetType } from '@extroly/contracts';
+import type {
+  ReportReason,
+  ReportStatus,
+  ReportTargetType,
+  SafetyCheckInResponse,
+} from '@extroly/contracts';
 import { apiClient } from '../../../shared/api/client';
 import type { ApiPage } from '../../../shared/api/types';
 
@@ -41,6 +46,11 @@ export interface BlockedUserItem {
   blockedAt: string;
 }
 
+export interface CreateSafetyCheckInInput {
+  activityId: string;
+  deadlineMinutes?: number;
+}
+
 export const safetyApi = {
   reports: (
     cursor?: string | null,
@@ -64,4 +74,12 @@ export const safetyApi = {
     ),
   unblock: (userId: string) =>
     apiClient.delete<{ unblocked: true; userId: string }>(`/safety/blocks/${userId}`),
+  createSafetyCheckIn: (input: CreateSafetyCheckInInput) =>
+    apiClient.post<SafetyCheckInResponse>('/safety/check-ins', input),
+  getPendingSafetyCheckIn: (activityId: string) =>
+    apiClient.get<SafetyCheckInResponse | null>(
+      `/safety/check-ins/pending/${activityId}`,
+    ),
+  confirmSafetyCheckIn: (checkInId: string) =>
+    apiClient.post<SafetyCheckInResponse>(`/safety/check-ins/${checkInId}/confirm`),
 };

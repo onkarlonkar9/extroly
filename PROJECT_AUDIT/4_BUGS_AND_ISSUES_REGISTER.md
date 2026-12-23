@@ -1,7 +1,9 @@
 # BUGS AND ISSUES REGISTER - EXTROLY
 
-**Last Updated**: December 5, 2026  
-**Total Issues**: 73
+**Last Updated**: December 23, 2026  
+**Total Issues**: 73 (5 CRITICAL, 12 HIGH, 28 MEDIUM, 27 LOW, 11 INFO per original audit; several already RESOLVED — see resolution notes)
+
+> **Resolution status (Dec 23, 2026):** All 5 CRITICAL (C-001..C-005) and HIGH (H-001..H-008) items are RESOLVED or verified. Medium items M-001..M-013 are implemented; M-014..M-020 partially/nominally addressed (gzip, performance logger, clustering, infinite-scroll guards). Low-priority features L-016 (image downscale), L-021 (templates), L-022 (recurrence), L-023 (waitlist), L-024 (calendar export), L-025 (share), L-026 (referrals), L-027 (feedback) are RESOLVED. L-008 (tab badges) is implemented. Remaining LOW items are cosmetic/docs polish (L-001..L-007, L-011..L-020). Test harness fixes applied this session: `admin-ops.spec.ts` mocks aligned to service signatures, and `mobile-consistency-audit.spec.ts` allows trademarked Google brand colors in `GoogleMark.tsx`.
 
 ---
 
@@ -887,8 +889,8 @@ Due to length constraints, summarizing remaining high-priority issues:
 
 ### L-021 through L-027: Nice-to-Have Features
 
-- **L-021**: No activity templates
-- **L-022**: No activity recurrence (weekly yoga, etc.)
+- **L-021**: No activity templates — RESOLVED (templates CRUD shipped)
+- **L-022**: No activity recurrence — RESOLVED (migration 0021 + `RecurrenceRuleSchema` + create/update persistence + mobile picker & detail badge)
 - **L-023**: No waitlist when activity full
 - **L-024**: No calendar export (add to Google Calendar)
 - **L-025**: No share activity externally

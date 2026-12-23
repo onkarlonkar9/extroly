@@ -20,6 +20,7 @@ export interface ButtonProps {
   onPress?: (event: GestureResponderEvent) => void;
   variant?: ButtonVariant;
   iconName?: AppIconName;
+  customIcon?: React.ReactNode;
   loading?: boolean;
   disabled?: boolean;
   fullWidth?: boolean;
@@ -39,6 +40,7 @@ export function Button({
   onPress,
   variant = 'primary',
   iconName,
+  customIcon,
   loading = false,
   disabled = false,
   fullWidth = false,
@@ -198,6 +200,8 @@ export function Button({
           <View style={styles.contentRow}>
             {loading ? (
               <ActivityIndicator size="small" color={palette.spinnerColor} />
+            ) : customIcon ? (
+              customIcon
             ) : iconName ? (
               <AppIcon name={iconName} size={18} color={palette.textColor} />
             ) : null}

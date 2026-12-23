@@ -1,5 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { ActivityVibeTag, ActivityVisibility, CostType, JoinRule, SkillLevel } from '@extroly/contracts';
+import type {
+  ActivityVibeTag,
+  ActivityVisibility,
+  CostType,
+  JoinRule,
+  RecurrenceRule,
+  SkillLevel,
+} from '@extroly/contracts';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { createRequestId } from '../../../shared/api/client';
@@ -34,6 +41,7 @@ export interface ActivityCreateDraft {
   communityId: string | null;
   visibility: ActivityVisibility;
   waitlistEnabled: boolean;
+  recurrence: { rule: RecurrenceRule; count: number | null; until: string | null };
 }
 
 export type ActivityCreateDraftField = keyof Omit<
@@ -92,6 +100,7 @@ function newDraft(ownerUserId: string, prefill?: ActivityDraftPrefill): Activity
     communityId: null,
     visibility: 'PUBLIC',
     waitlistEnabled: true,
+    recurrence: { rule: 'NONE', count: null, until: null },
   };
 }
 

@@ -17,6 +17,16 @@
 - Build & run iOS Dev Build (macOS): `npm run ios --workspace=@extroly/mobile`
 - Typecheck & tests: `npm run typecheck --workspace=@extroly/mobile` / `npm run test --workspace=@extroly/mobile`
 
+## Google OAuth
+
+Google signup requires a date of birth plus explicit Terms/Privacy and Community Safety Guidelines consent. The API enforces the 18+ rule and stores the current versioned consent record before opening a session; existing Google accounts missing either requirement are sent to signup completion.
+
+- Android and iOS use Google's native sign-in SDK through `react-native-nitro-google-signin`; web uses `expo-auth-session`. Expo Go cannot load the native sign-in module. Use an Extroly development build on mobile.
+- Create Web, Android, and iOS OAuth clients in the same Google Cloud project. The Android client must match package `com.extroly.app` and the installed build's signing SHA-1. The iOS client must match bundle ID `com.extroly.app`.
+- Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` to the Web client ID. The native SDK uses it to return an ID token. Set the Android and iOS IDs too; the iOS URL scheme is generated from the iOS client ID during prebuild.
+- Set API `GOOGLE_OAUTH_CLIENT_IDS` to include the Web client ID (and optionally the Android and iOS IDs). The API verifies token signatures, issuer, expiry, and audience. `GOOGLE_OAUTH_CLIENT_ID` remains supported for deployments with one audience.
+- Restart Metro after changing `.env` client IDs: `npx expo start --dev-client --clear`. Rebuild the development app after native dependency/config changes; Metro alone cannot add native modules. For EAS cloud builds, add the Google client IDs, `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WS_URL`, and Mapbox build variables to the EAS `development` environment; ignored local `.env` files are not uploaded to cloud builders.
+
 ## Session & API Client (TASK-011)
 
 - `src/shared/api/client.ts`: `apiClient` for `EXPO_PUBLIC_API_URL`. Sends a UUID `X-Request-Id` and `Authorization: Bearer <accessToken>`, unwraps `{ success, data }`, and throws `ApiClientError` (`status`, `code`, `details`, `requestId`, `retryAfterSec`; `status 0` + `NETWORK_ERROR`/`TIMEOUT` for transport failures).

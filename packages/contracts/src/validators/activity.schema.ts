@@ -15,6 +15,7 @@ import {
   HOST_CANCELLATION_REASONS,
   JOIN_RULES,
   PARTICIPANT_REMOVAL_REASONS,
+  RECURRENCE_RULES,
   REFUND_POLICIES,
   SKILL_LEVELS,
 } from '../enums.js';
@@ -34,6 +35,15 @@ export interface ActivityBoundsOptions {
   deferVenueAndScheduleValidation?: boolean;
   now?: () => Date;
 }
+
+/** Recurrence rule for repeating activities (weekly yoga, etc.). `count` is occurrences; `until` is an ISO date. */
+export const RecurrenceRuleSchema = z
+  .object({
+    rule: z.enum(RECURRENCE_RULES).default('NONE'),
+    count: z.number().int().min(2).max(52).nullable().optional(),
+    until: z.string().datetime({ offset: true }).nullable().optional(),
+  })
+  .optional();
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -203,6 +213,7 @@ export function createActivityBoundsSchema(options: ActivityBoundsOptions = {}) 
       waitlistEnabled: z.boolean().default(true).optional(),
       isPaidExperience: z.boolean().default(false).optional(),
       refundPolicy: z.enum(REFUND_POLICIES).default('FLEXIBLE_24H').optional(),
+      recurrence: RecurrenceRuleSchema,
     })
     .superRefine((data, ctx) => {
       if (!deferVenueAndScheduleValidation) {
@@ -302,6 +313,7 @@ export const UpdateActivitySchema = z
     communityId: UuidSchema.nullable().optional(),
     visibility: z.enum(ACTIVITY_VISIBILITIES).optional(),
     waitlistEnabled: z.boolean().optional(),
+    recurrence: RecurrenceRuleSchema,
     confirmNotifyParticipants: z.boolean().optional(),
   })
   .strict()
@@ -477,3 +489,51 @@ export const MapDiscoveryQuerySchema = z
     }
   });
 export type MapDiscoveryQuery = z.infer<typeof MapDiscoveryQuerySchema>;
+
+/** Activity templates: reusable activity blueprints for quick creation. */
+export const ActivityTemplateSchema = z.object({
+  id: UuidSchema,
+  userId: UuidSchema,
+  title: sanitizedTextSchema({ min: 5, max: 70, label: 'Template title' }),
+  description: sanitizedTextSchema({
+    min: 20,
+    max: 800,
+    multiline: true,
+    label: 'Description',
+  }),
+  categoryId: UuidSchema.nullable().optional(),
+  neighborhoodId: UuidSchema.nullable().optional(),
+  venueName: sanitizedTextSchema({ min: 3, max: 100, label: 'Venue name' }).nullable().optional(),
+  venueAddress: sanitizedTextSchema({ min: 5, max: 200, label: 'Venue address' })
+    .nullable()
+    .optional(),
+  lat: PuneLatSchema.nullable().optional(),
+  lng: PuneLngSchema.nullable().optional(),
+  meetingPointInstructions: sanitizedTextSchema({ max: 160, label: 'Meeting point instructions' })
+    .nullable()
+    .optional(),
+  startTimeOffsetMinutes: z.number().int().min(0).max(525600).optional(), // offset from now in minutes
+  durationMinutes: z.number().int().min(15).max(480).optional(),
+  maxParticipants: z.number().int().min(2).max(50).optional(),
+  skillLevel: z.enum(SKILL_LEVELS).optional(),
+  costType: z.enum(COST_TYPES).optional(),
+  costAmountInr: z.number().int().min(1).max(10_000).nullable().optional(),
+  costNote: sanitizedTextSchema({ max: 80, label: 'Cost note' }).nullable().optional(),
+  joinRule: z.enum(JOIN_RULES).optional(),
+  isPublic: z.boolean().default(true),
+  vibeTags: z.array(z.enum(ACTIVITY_VIBE_TAGS)).max(ACTIVITY_VIBE_TAGS.length).default([]),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type ActivityTemplate = z.infer<typeof ActivityTemplateSchema>;
+
+export const CreateActivityTemplateSchema = ActivityTemplateSchema.omit({
+  id: true,
+  userId: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type CreateActivityTemplateInput = z.infer<typeof CreateActivityTemplateSchema>;
+
+export const UpdateActivityTemplateSchema = CreateActivityTemplateSchema.partial();
+export type UpdateActivityTemplateInput = z.infer<typeof UpdateActivityTemplateSchema>;
